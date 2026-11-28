@@ -1,0 +1,268 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/Widescreen_Ornament.png" id="2_orn"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/MainBG.jpg" id="3_bg"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DragonBack.png" id="4_dback"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DragonBody.png" id="5_dbody"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DragonFront.png" id="6_dfront"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Menu_p1.png" id="7_canopy"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Roadmark_02.png" id="8_rshadow"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Roadmark_01.png" id="9_rpost"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Roadmark_03.png" id="10_rmush"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Roadmark_b1.png" id="11_b1"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Roadmark_b2.png" id="12_b2"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Roadmark_b3.png" id="13_b3"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Roadmark_b4.png" id="14_b4"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/TimeButton_normal.png" id="15_tnorm"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/TimeButton_over.png" id="16_tover"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/TimeButton_down.png" id="17_tdown"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.16, 0.11, 0.06, 1)
+
+[node name="LeftOrn" type="TextureRect" parent="."]
+layout_mode = 0
+texture = ExtResource("2_orn")
+expand_mode = 1
+
+[node name="RightOrn" type="TextureRect" parent="."]
+layout_mode = 0
+texture = ExtResource("2_orn")
+expand_mode = 1
+flip_h = true
+
+[node name="Stage" type="Control" parent="."]
+layout_mode = 0
+offset_right = 1024.0
+offset_bottom = 768.0
+clip_contents = true
+
+[node name="BG" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_right = 1024.0
+offset_bottom = 768.0
+texture = ExtResource("3_bg")
+
+[node name="DragonBack" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = 112.0
+offset_top = 472.0
+offset_right = 409.0
+offset_bottom = 678.0
+texture = ExtResource("4_dback")
+
+[node name="DragonBody" type="Sprite2D" parent="Stage"]
+position = Vector2(224, 584)
+texture = ExtResource("5_dbody")
+vframes = 8
+
+[node name="DragonFront" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 562.0
+offset_right = 676.0
+offset_bottom = 713.0
+texture = ExtResource("6_dfront")
+
+[node name="Canopy" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_right = 1024.0
+offset_bottom = 242.0
+mouse_filter = 2
+texture = ExtResource("7_canopy")
+
+[node name="Title" type="Label" parent="Stage"]
+layout_mode = 0
+offset_left = 230.0
+offset_top = 28.0
+offset_right = 830.0
+offset_bottom = 122.0
+horizontal_alignment = 1
+text = "奇迹小镇"
+theme_override_font_sizes/font_size = 66
+theme_override_colors/font_color = Color(1, 0.87, 0.36, 1)
+theme_override_colors/font_outline_color = Color(0.24, 0.11, 0.03, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 10
+theme_override_constants/shadow_offset_x = 3
+theme_override_constants/shadow_offset_y = 4
+
+[node name="Subtitle" type="Label" parent="Stage"]
+layout_mode = 0
+offset_left = 230.0
+offset_top = 112.0
+offset_right = 830.0
+offset_bottom = 148.0
+horizontal_alignment = 1
+text = "WONDERBURG  ·  手机移植版"
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.11, 0.03, 1)
+theme_override_constants/outline_size = 5
+
+[node name="RoadShadow" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = 635.0
+offset_top = 602.0
+offset_right = 928.0
+offset_bottom = 767.0
+mouse_filter = 2
+texture = ExtResource("8_rshadow")
+
+[node name="RoadPost" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = 725.0
+offset_top = 278.0
+offset_right = 831.0
+offset_bottom = 705.0
+mouse_filter = 2
+texture = ExtResource("9_rpost")
+
+[node name="RoadMushroom" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = 628.0
+offset_top = 615.0
+offset_right = 853.0
+offset_bottom = 740.0
+mouse_filter = 2
+texture = ExtResource("10_rmush")
+
+[node name="PlayBtn" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 622.0
+offset_top = 290.0
+offset_right = 926.0
+offset_bottom = 397.0
+texture_normal = ExtResource("11_b1")
+texture_hover = ExtResource("11_b1")
+texture_pressed = ExtResource("11_b1")
+
+[node name="Label" type="Label" parent="Stage/PlayBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 2.0
+offset_right = -10.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "开始第 1 关"
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
+theme_override_constants/outline_size = 5
+
+[node name="LevelsBtn" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 620.0
+offset_top = 388.0
+offset_right = 927.0
+offset_bottom = 504.0
+texture_normal = ExtResource("12_b2")
+texture_hover = ExtResource("12_b2")
+texture_pressed = ExtResource("12_b2")
+
+[node name="Label" type="Label" parent="Stage/LevelsBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "选择关卡"
+theme_override_font_sizes/font_size = 25
+theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
+theme_override_constants/outline_size = 5
+
+[node name="ModeBtn" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 665.0
+offset_top = 492.0
+offset_right = 893.0
+offset_bottom = 594.0
+texture_normal = ExtResource("13_b3")
+texture_hover = ExtResource("13_b3")
+texture_pressed = ExtResource("13_b3")
+
+[node name="Label" type="Label" parent="Stage/ModeBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 4.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "计时模式"
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
+theme_override_constants/outline_size = 5
+
+[node name="AudioBtn" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 655.0
+offset_top = 584.0
+offset_right = 905.0
+offset_bottom = 699.0
+texture_normal = ExtResource("14_b4")
+texture_hover = ExtResource("14_b4")
+texture_pressed = ExtResource("14_b4")
+
+[node name="Label" type="Label" parent="Stage/AudioBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -8.0
+offset_top = 4.0
+offset_right = -14.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "声音：全开"
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
+theme_override_constants/outline_size = 5
+
+[node name="ModeMedallion" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 26.0
+offset_top = 632.0
+offset_right = 138.0
+offset_bottom = 744.0
+texture_normal = ExtResource("15_tnorm")
+texture_hover = ExtResource("16_tover")
+texture_pressed = ExtResource("17_tdown")
+
+[connection signal="pressed" from="Stage/PlayBtn" to="." method="_on_play_btn_pressed"]
+[connection signal="pressed" from="Stage/LevelsBtn" to="." method="_on_levels_btn_pressed"]
+[connection signal="pressed" from="Stage/ModeBtn" to="." method="_on_mode_btn_pressed"]
+[connection signal="pressed" from="Stage/AudioBtn" to="." method="_on_audio_btn_pressed"]
+[connection signal="pressed" from="Stage/ModeMedallion" to="." method="_on_mode_btn_pressed"]

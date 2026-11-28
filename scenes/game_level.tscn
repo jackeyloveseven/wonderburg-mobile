@@ -1,0 +1,657 @@
+[gd_scene load_steps=27 format=3]
+
+[ext_resource type="Script" path="res://scripts/game/game_level.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/Widescreen_Ornament.png" id="2_orn"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TopUI_back.png" id="3_topback"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TopUI_arrow.png" id="4_toparrow"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TopUI_front.png" id="5_topfront"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/MenuBtnNormal.png" id="6_mbtn_n"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/MenuBtnOver.png" id="7_mbtn_o"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/MenuBtnDown.png" id="8_mbtn_d"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TabMoneyGoals.png" id="9_tabdesk"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/BtnTabMoneyGoals.png" id="10_tgoals"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/BtnTabMaterials.png" id="11_tmat"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/BtnTabBlueprints.png" id="12_tbp"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/BtnTabSpells.png" id="13_tspells"]
+[ext_resource type="Texture2D" path="res://assets/images/avatars/AvatarMoney.png" id="14_avmoney"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/AvatarCircle.png" id="15_avcircle"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/Rent_back.png" id="16_rback"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/Rent_arrow.png" id="17_rarrow"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/Rent_front.png" id="18_rfront"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/Rent_dot.png" id="19_rdot"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/LevelFinished.png" id="20_lf"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/LF_Button.png" id="21_lfbtn"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBox.png" id="22_dlg"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnNormal.png" id="23_dbtn_n"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnOver.png" id="24_dbtn_o"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnDown.png" id="25_dbtn_d"]
+[ext_resource type="Texture2D" path="res://assets/images/dialogs/1_Witch.png" id="26_witch"]
+
+[node name="GameLevel" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.16, 0.11, 0.06, 1)
+
+[node name="LeftOrn" type="TextureRect" parent="."]
+layout_mode = 0
+texture = ExtResource("2_orn")
+expand_mode = 1
+
+[node name="RightOrn" type="TextureRect" parent="."]
+layout_mode = 0
+texture = ExtResource("2_orn")
+expand_mode = 1
+flip_h = true
+
+[node name="Stage" type="Control" parent="."]
+layout_mode = 0
+offset_right = 1024.0
+offset_bottom = 768.0
+clip_contents = true
+
+[node name="MapStage" type="Node2D" parent="Stage"]
+
+[node name="MapBG" type="Sprite2D" parent="Stage/MapStage"]
+centered = false
+
+[node name="PlotsLayer" type="Node2D" parent="Stage/MapStage"]
+
+[node name="WorkersLayer" type="Node2D" parent="Stage/MapStage"]
+
+[node name="TopUI" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_right = 444.0
+offset_bottom = 85.0
+mouse_filter = 2
+texture = ExtResource("3_topback")
+
+[node name="TimerArrow" type="TextureRect" parent="Stage/TopUI"]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 82.0
+offset_bottom = 82.0
+pivot_offset = Vector2(40, 40)
+mouse_filter = 2
+texture = ExtResource("4_toparrow")
+
+[node name="TimerFront" type="TextureRect" parent="Stage/TopUI"]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 82.0
+offset_bottom = 82.0
+mouse_filter = 2
+texture = ExtResource("5_topfront")
+
+[node name="TimeLabel" type="Label" parent="Stage/TopUI"]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 24.0
+offset_right = 74.0
+offset_bottom = 56.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "03:00"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 0.96, 0.85, 1)
+theme_override_colors/font_outline_color = Color(0.15, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 4
+
+[node name="GoldLabel" type="Label" parent="Stage/TopUI"]
+layout_mode = 0
+offset_left = 122.0
+offset_top = 8.0
+offset_right = 194.0
+offset_bottom = 36.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "1000"
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 0.95, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.2, 0.1, 0.02, 1)
+theme_override_constants/outline_size = 4
+
+[node name="MatLabel" type="Label" parent="Stage/TopUI"]
+layout_mode = 0
+offset_left = 236.0
+offset_top = 8.0
+offset_right = 306.0
+offset_bottom = 36.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "180"
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 0.95, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.2, 0.1, 0.02, 1)
+theme_override_constants/outline_size = 4
+
+[node name="WorkerLabel" type="Label" parent="Stage/TopUI"]
+layout_mode = 0
+offset_left = 352.0
+offset_top = 8.0
+offset_right = 424.0
+offset_bottom = 36.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "2/2"
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 0.95, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.2, 0.1, 0.02, 1)
+theme_override_constants/outline_size = 4
+
+[node name="LevelBannerBox" type="PanelContainer" parent="Stage"]
+layout_mode = 0
+offset_left = 454.0
+offset_top = 8.0
+offset_right = 748.0
+offset_bottom = 44.0
+
+[node name="LevelBanner" type="Label" parent="Stage/LevelBannerBox"]
+layout_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "第 1 关：重建村庄"
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(1, 0.94, 0.74, 1)
+
+[node name="PauseBtn" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 924.0
+offset_top = 10.0
+offset_right = 1010.0
+offset_bottom = 48.0
+texture_normal = ExtResource("6_mbtn_n")
+texture_hover = ExtResource("7_mbtn_o")
+texture_pressed = ExtResource("8_mbtn_d")
+
+[node name="Label" type="Label" parent="Stage/PauseBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "菜单"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 0.95, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0.18, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 4
+
+[node name="IntroDialog" type="PanelContainer" parent="Stage"]
+layout_mode = 0
+offset_left = 240.0
+offset_top = 56.0
+offset_right = 880.0
+offset_bottom = 158.0
+
+[node name="HBox" type="HBoxContainer" parent="Stage/IntroDialog"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Avatar" type="TextureRect" parent="Stage/IntroDialog/HBox"]
+custom_minimum_size = Vector2(78, 78)
+layout_mode = 2
+texture = ExtResource("26_witch")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="VBox" type="VBoxContainer" parent="Stage/IntroDialog/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Speaker" type="Label" parent="Stage/IntroDialog/HBox/VBox"]
+layout_mode = 2
+text = "艾丽莎"
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(1, 0.86, 0.4, 1)
+
+[node name="Text" type="Label" parent="Stage/IntroDialog/HBox/VBox"]
+layout_mode = 2
+autowrap_mode = 3
+text = "你好！咱们的王国要出大乱子了！"
+theme_override_font_sizes/font_size = 15
+
+[node name="CloseBtn" type="Button" parent="Stage/IntroDialog/HBox"]
+custom_minimum_size = Vector2(96, 44)
+layout_mode = 2
+size_flags_vertical = 4
+text = "点击继续"
+theme_override_font_sizes/font_size = 15
+
+[node name="DeskBG" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = -7.0
+offset_top = 598.0
+offset_right = 1031.0
+offset_bottom = 768.0
+mouse_filter = 2
+texture = ExtResource("9_tabdesk")
+
+[node name="TabBtnGoals" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 222.0
+offset_top = 609.0
+offset_right = 274.0
+offset_bottom = 671.0
+texture_normal = ExtResource("10_tgoals")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="TabBtnMaterials" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 276.0
+offset_top = 603.0
+offset_right = 328.0
+offset_bottom = 665.0
+texture_normal = ExtResource("11_tmat")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="TabBtnBlueprints" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 330.0
+offset_top = 603.0
+offset_right = 382.0
+offset_bottom = 665.0
+texture_normal = ExtResource("12_tbp")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="TabBtnSpells" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 384.0
+offset_top = 603.0
+offset_right = 436.0
+offset_bottom = 665.0
+texture_normal = ExtResource("13_tspells")
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="AvatarImg" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = 38.0
+offset_top = 568.0
+offset_right = 172.0
+offset_bottom = 702.0
+mouse_filter = 2
+texture = ExtResource("14_avmoney")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AvatarCircle" type="TextureRect" parent="Stage"]
+layout_mode = 0
+offset_left = -14.0
+offset_top = 546.0
+offset_right = 226.0
+offset_bottom = 776.0
+mouse_filter = 2
+texture = ExtResource("15_avcircle")
+
+[node name="AvatarNameLabel" type="Label" parent="Stage"]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 708.0
+offset_right = 162.0
+offset_bottom = 734.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "关卡目标"
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.28, 0.14, 0.04, 1)
+
+[node name="RentClock" type="Control" parent="Stage"]
+layout_mode = 0
+offset_left = 848.0
+offset_top = 566.0
+offset_right = 968.0
+offset_bottom = 686.0
+mouse_filter = 2
+
+[node name="RentBack" type="TextureRect" parent="Stage/RentClock"]
+layout_mode = 0
+offset_right = 120.0
+offset_bottom = 120.0
+mouse_filter = 2
+texture = ExtResource("16_rback")
+
+[node name="RentArrow" type="TextureRect" parent="Stage/RentClock"]
+layout_mode = 0
+offset_right = 120.0
+offset_bottom = 120.0
+pivot_offset = Vector2(60, 60)
+mouse_filter = 2
+texture = ExtResource("17_rarrow")
+
+[node name="RentFront" type="TextureRect" parent="Stage/RentClock"]
+layout_mode = 0
+offset_right = 120.0
+offset_bottom = 120.0
+mouse_filter = 2
+texture = ExtResource("18_rfront")
+
+[node name="RentDot" type="TextureRect" parent="Stage/RentClock"]
+layout_mode = 0
+offset_right = 120.0
+offset_bottom = 120.0
+mouse_filter = 2
+texture = ExtResource("19_rdot")
+
+[node name="RentValBox" type="PanelContainer" parent="Stage/RentClock"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 124.0
+offset_right = 102.0
+offset_bottom = 152.0
+
+[node name="RentValLabel" type="Label" parent="Stage/RentClock/RentValBox"]
+layout_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "$180"
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.92, 0.45, 1)
+
+[node name="DeskInfoPanel" type="PanelContainer" parent="Stage"]
+layout_mode = 0
+offset_left = 222.0
+offset_top = 676.0
+offset_right = 436.0
+offset_bottom = 756.0
+
+[node name="Margin" type="MarginContainer" parent="Stage/DeskInfoPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="Stage/DeskInfoPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="DeskTitle" type="Label" parent="Stage/DeskInfoPanel/Margin/VBox"]
+layout_mode = 2
+text = "目标:"
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.88, 0.42, 1)
+
+[node name="DeskHint" type="Label" parent="Stage/DeskInfoPanel/Margin/VBox"]
+layout_mode = 2
+autowrap_mode = 3
+text = "达成所有目标即可通关"
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.96, 0.92, 0.80, 1)
+
+[node name="DeskScroll" type="ScrollContainer" parent="Stage"]
+layout_mode = 0
+offset_left = 446.0
+offset_top = 618.0
+offset_right = 842.0
+offset_bottom = 756.0
+clip_contents = true
+horizontal_scroll_mode = 1
+vertical_scroll_mode = 0
+
+[node name="DeskRow" type="HBoxContainer" parent="Stage/DeskScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="EndModal" type="Control" parent="Stage"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="Stage/EndModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.52)
+
+[node name="ScrollBG" type="TextureRect" parent="Stage/EndModal"]
+layout_mode = 0
+offset_left = 192.0
+offset_top = 124.0
+offset_right = 832.0
+offset_bottom = 604.0
+texture = ExtResource("20_lf")
+
+[node name="Stamp" type="TextureRect" parent="Stage/EndModal"]
+layout_mode = 0
+offset_left = 668.0
+offset_top = 196.0
+offset_right = 768.0
+offset_bottom = 296.0
+
+[node name="Title" type="Label" parent="Stage/EndModal"]
+layout_mode = 0
+offset_left = 278.0
+offset_top = 248.0
+offset_right = 660.0
+offset_bottom = 310.0
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+text = "关卡胜利！"
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.28, 0.13, 0.03, 1)
+
+[node name="Detail" type="Label" parent="Stage/EndModal"]
+layout_mode = 0
+offset_left = 250.0
+offset_top = 312.0
+offset_right = 774.0
+offset_bottom = 412.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "获得评价：★★★"
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.24, 0.12, 0.04, 1)
+
+[node name="ReplayBtn" type="TextureButton" parent="Stage/EndModal"]
+layout_mode = 0
+offset_left = 280.0
+offset_top = 430.0
+offset_right = 420.0
+offset_bottom = 509.0
+texture_normal = ExtResource("21_lfbtn")
+
+[node name="Label" type="Label" parent="Stage/EndModal/ReplayBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "重玩"
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.26, 0.12, 0.03, 1)
+
+[node name="NextBtn" type="TextureButton" parent="Stage/EndModal"]
+layout_mode = 0
+offset_left = 442.0
+offset_top = 430.0
+offset_right = 582.0
+offset_bottom = 509.0
+texture_normal = ExtResource("21_lfbtn")
+
+[node name="Label" type="Label" parent="Stage/EndModal/NextBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "下一关"
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.26, 0.12, 0.03, 1)
+
+[node name="MapBtn" type="TextureButton" parent="Stage/EndModal"]
+layout_mode = 0
+offset_left = 604.0
+offset_top = 430.0
+offset_right = 744.0
+offset_bottom = 509.0
+texture_normal = ExtResource("21_lfbtn")
+
+[node name="Label" type="Label" parent="Stage/EndModal/MapBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "地图"
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.26, 0.12, 0.03, 1)
+
+[node name="PauseModal" type="Control" parent="Stage"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="Stage/PauseModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.52)
+
+[node name="Box" type="TextureRect" parent="Stage/PauseModal"]
+layout_mode = 0
+offset_left = 325.0
+offset_top = 160.0
+offset_right = 699.0
+offset_bottom = 590.0
+texture = ExtResource("22_dlg")
+
+[node name="Title" type="Label" parent="Stage/PauseModal"]
+layout_mode = 0
+offset_left = 365.0
+offset_top = 200.0
+offset_right = 659.0
+offset_bottom = 246.0
+horizontal_alignment = 1
+text = "暂停"
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.26, 0.12, 0.03, 1)
+
+[node name="ResumeBtn" type="TextureButton" parent="Stage/PauseModal"]
+layout_mode = 0
+offset_left = 412.0
+offset_top = 280.0
+offset_right = 612.0
+offset_bottom = 332.0
+texture_normal = ExtResource("23_dbtn_n")
+texture_hover = ExtResource("24_dbtn_o")
+texture_pressed = ExtResource("25_dbtn_d")
+stretch_mode = 0
+
+[node name="Label" type="Label" parent="Stage/PauseModal/ResumeBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "继续"
+theme_override_font_sizes/font_size = 20
+
+[node name="RestartBtn" type="TextureButton" parent="Stage/PauseModal"]
+layout_mode = 0
+offset_left = 412.0
+offset_top = 352.0
+offset_right = 612.0
+offset_bottom = 404.0
+texture_normal = ExtResource("23_dbtn_n")
+texture_hover = ExtResource("24_dbtn_o")
+texture_pressed = ExtResource("25_dbtn_d")
+stretch_mode = 0
+
+[node name="Label" type="Label" parent="Stage/PauseModal/RestartBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "重新开始"
+theme_override_font_sizes/font_size = 20
+
+[node name="ExitBtn" type="TextureButton" parent="Stage/PauseModal"]
+layout_mode = 0
+offset_left = 412.0
+offset_top = 424.0
+offset_right = 612.0
+offset_bottom = 476.0
+texture_normal = ExtResource("23_dbtn_n")
+texture_hover = ExtResource("24_dbtn_o")
+texture_pressed = ExtResource("25_dbtn_d")
+stretch_mode = 0
+
+[node name="Label" type="Label" parent="Stage/PauseModal/ExitBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "返回地图"
+theme_override_font_sizes/font_size = 20
+
+[connection signal="pressed" from="Stage/PauseBtn" to="." method="_on_pause_btn_pressed"]
+[connection signal="pressed" from="Stage/IntroDialog/HBox/CloseBtn" to="." method="_on_intro_close_pressed"]
+[connection signal="pressed" from="Stage/TabBtnGoals" to="." method="_on_tab_goals_pressed"]
+[connection signal="pressed" from="Stage/TabBtnMaterials" to="." method="_on_tab_materials_pressed"]
+[connection signal="pressed" from="Stage/TabBtnBlueprints" to="." method="_on_tab_blueprints_pressed"]
+[connection signal="pressed" from="Stage/TabBtnSpells" to="." method="_on_tab_spells_pressed"]
+[connection signal="pressed" from="Stage/EndModal/ReplayBtn" to="." method="_on_replay_btn_pressed"]
+[connection signal="pressed" from="Stage/EndModal/NextBtn" to="." method="_on_next_btn_pressed"]
+[connection signal="pressed" from="Stage/EndModal/MapBtn" to="." method="_on_map_btn_pressed"]
+[connection signal="pressed" from="Stage/PauseModal/ResumeBtn" to="." method="_on_resume_btn_pressed"]
+[connection signal="pressed" from="Stage/PauseModal/RestartBtn" to="." method="_on_replay_btn_pressed"]
+[connection signal="pressed" from="Stage/PauseModal/ExitBtn" to="." method="_on_map_btn_pressed"]
