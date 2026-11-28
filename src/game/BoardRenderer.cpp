@@ -216,15 +216,16 @@ static void DrawCharacterSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, c
     int cx = (int)std::round(a.pos.x);
     int cy = (int)std::round(a.pos.y);
 
-    // Subtle soft ground shadow under feet
-    g->SetColor(Sexy::Color(0, 0, 0, 55));
-    g->FillRect(Sexy::Rect(cx - 9, cy - 2, 18, 5));
-    g->SetColor(Sexy::Color(0, 0, 0, 45));
-    g->FillRect(Sexy::Rect(cx - 6, cy - 3, 12, 7));
+    // Subtle tight foot-contact shadow right beneath planted feet
+    g->SetColor(Sexy::Color(0, 0, 0, 28));
+    g->FillRect(Sexy::Rect(cx - 7, cy, 14, 2));
+    g->SetColor(Sexy::Color(0, 0, 0, 42));
+    g->FillRect(Sexy::Rect(cx - 5, cy - 1, 10, 3));
 
     int cel = ((int)a.animFrame) % std::max(1, img->mNumRows * img->mNumCols);
-    int dx = cx - img->GetCelWidth() / 2;
-    int dy = cy - img->GetCelHeight() + 6;
+    Sexy::Rect ob = img->GetOpaqueBounds(cel);
+    int dx = cx - (ob.mX + ob.mWidth / 2);
+    int dy = cy - (ob.mY + ob.mHeight);
     g->DrawImageCel(img, dx, dy, cel);
 }
 
@@ -286,28 +287,28 @@ static void DrawBoardLeftInfo(Sexy::Graphics* g, Sexy::ResourceManager* res, con
     Sexy::ImageFont* fntLbl = GetFnt(res, "FONT_LABEL");
     if (!fntLbl) fntLbl = fntTxt;
 
-    int y = 656;
+    int y = 668;
     if (fntTxt && !info.title.empty()) {
         g->SetFont(fntTxt);
-        DrawShadowString(g, info.title, 20, y, Sexy::Color(255, 240, 175, 255));
-        y += 23;
+        DrawShadowString(g, info.title, 22, y, Sexy::Color(255, 240, 175, 255));
+        y += 22;
     }
     if (fntLbl) {
         g->SetFont(fntLbl);
         for (const auto& line : info.descLines) {
-            DrawShadowString(g, line, 20, y, Sexy::Color::White);
-            y += 21;
+            DrawShadowString(g, line, 22, y, Sexy::Color::White);
+            y += 20;
         }
         for (const auto& row : info.costRows) {
             if (Sexy::Image* icon = GetImg(res, row.iconId)) {
-                g->DrawImage(icon, 18, y - 20);
+                g->DrawImage(icon, 20, y - 19);
             }
             if (Sexy::Image* mark = GetImg(res, row.met ? "IMAGE_ICON_OVER_OK" : "IMAGE_ICON_OVER_NO")) {
-                g->DrawImage(mark, 18, y - 20);
+                g->DrawImage(mark, 20, y - 19);
             }
             Sexy::Color col = row.met ? Sexy::Color::White : Sexy::Color(255, 82, 52, 255);
-            DrawShadowString(g, row.text, 52, y, col);
-            y += 26;
+            DrawShadowString(g, row.text, 54, y, col);
+            y += 24;
         }
     }
 }
@@ -465,7 +466,7 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
                 const Sexy::Rect& r = boxes[i];
                 int tw = fnt->StringWidth(strs[i]);
                 int tx = r.mX + (r.mWidth - tw) / 2;
-                int ty = r.mY + (r.mHeight - fnt->GetHeight()) / 2 + fnt->GetAscent() - 4;
+                int ty = r.mY + (r.mHeight - fnt->GetHeight()) / 2 + fnt->GetAscent() + 1;
                 DrawShadowString(g, strs[i], tx, ty, col);
             }
         }
