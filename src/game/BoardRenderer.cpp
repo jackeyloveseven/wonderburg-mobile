@@ -228,12 +228,11 @@ static void DrawCharacterSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, c
     g->DrawImageCel(img, dx, dy, cel);
 }
 
-static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res, const PlotState& p, float gearAngle) {
-    const auto& db = MetaDB::Inst();
+static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res, const PlotState& p, float gearAngle, int previewBldgType) {
     const int ax = 830;
     const int ay = 556;
-    const int aw = 148;
-    const int ah = 148;
+    const int cx = 904; // AvatarCircle hole center
+    const int cy = 628;
 
     if (Sexy::Image* avEmpty = GetImg(res, "IMAGE_AVATAR_EMPTY")) {
         g->DrawImage(avEmpty, ax, ay);
@@ -242,28 +241,73 @@ static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res
         g->DrawImageRotatedF(eff, (float)ax, (float)ay, (double)(gearAngle * 0.45f));
     }
 
-    int bType = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
-    const Sexy::Point* offArr = db.GetPointArray(0x17);
-    int offLen = db.GetArrayLen(0x17);
-    Sexy::Point fine = (offArr && offLen > 0) ? offArr[std::clamp(bType, 0, offLen - 1)] : Sexy::Point{0, -9};
-
-    Sexy::Rect dst(ax + fine.x, ay + fine.y, aw, ah);
+    int bType = (previewBldgType >= 1) ? previewBldgType
+              : ((p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType);
+    Sexy::Image* sprite = nullptr;
+    int cel = 0;
     if (bType == 0) {
-        Sexy::Image* slotImg = GetImg(res, p.isOwned ? "IMAGE_EMPTYSLOT_PLAYER" : "IMAGE_EMPTYSLOT_NONPLAYER");
-        if (slotImg) {
-            g->DrawImageStretched(slotImg, dst, Sexy::Rect(0, 0, slotImg->mWidth, slotImg->mHeight));
-        }
+        sprite = GetImg(res, p.isOwned ? "IMAGE_EMPTYSLOT_PLAYER" : "IMAGE_EMPTYSLOT_NONPLAYER");
     } else {
-        std::string bId = "IMAGE_BUILDING_" + std::to_string(bType);
-        if (Sexy::Image* bImg = GetImg(res, bId)) {
-            int cel = GetPlotCel(p, bImg);
-            g->DrawImageStretched(bImg, dst, bImg->GetCelRect(cel));
+        sprite = GetImg(res, "IMAGE_BUILDING_" + std::to_string(bType));
+        if (sprite) {
+            cel = (previewBldgType >= 1) ? 5 : GetPlotCel(p, sprite);
         }
-        if (p.isBroken) {
+    }
+
+    if (sprite) {
+        Sexy::Rect src = sprite->GetCelRect(cel);
+        Sexy::Rect ob = sprite->GetOpaqueBounds(cel);
+        float maxContent = (float)std::max({1, ob.mWidth, ob.mHeight});
+        float scale = std::min(1.0f, 102.0f / maxContent);
+
+        int dw = std::max(1, (int)std::round((float)src.mWidth * scale));
+        int dh = std::max(1, (int)std::round((float)src.mHeight * scale));
+        float obCenterX = ((float)ob.mX + (float)ob.mWidth * 0.5f) * scale;
+        float obCenterY = ((float)ob.mY + (float)ob.mHeight * 0.5f) * scale;
+        int dx = cx - (int)std::round(obCenterX);
+        int dy = cy - (int)std::round(obCenterY);
+
+        g->PushState();
+        g->SetClipRect(828, 554, 152, 148);
+        g->DrawImageStretched(sprite, Sexy::Rect(dx, dy, dw, dh), src);
+        if (bType > 0 && p.isBroken && previewBldgType < 1) {
             if (Sexy::Image* broken = GetImg(res, "IMAGE_BUILDING_BROKEN")) {
-                g->DrawImageStretched(broken, Sexy::Rect(ax + 88, ay + 88, 40, 40),
+                g->DrawImageStretched(broken, Sexy::Rect(ax + 88, ay + 88, 38, 38),
                                       Sexy::Rect(0, 0, broken->mWidth, broken->mHeight));
             }
+        }
+        g->PopState();
+    }
+}
+
+static void DrawBoardLeftInfo(Sexy::Graphics* g, Sexy::ResourceManager* res, const LeftPanelInfo& info) {
+    if (info.title.empty() && info.descLines.empty() && info.costRows.empty()) return;
+    Sexy::ImageFont* fntTxt = GetFnt(res, "FONT_TEXT");
+    Sexy::ImageFont* fntLbl = GetFnt(res, "FONT_LABEL");
+    if (!fntLbl) fntLbl = fntTxt;
+
+    int y = 656;
+    if (fntTxt && !info.title.empty()) {
+        g->SetFont(fntTxt);
+        DrawShadowString(g, info.title, 20, y, Sexy::Color(255, 240, 175, 255));
+        y += 23;
+    }
+    if (fntLbl) {
+        g->SetFont(fntLbl);
+        for (const auto& line : info.descLines) {
+            DrawShadowString(g, line, 20, y, Sexy::Color::White);
+            y += 21;
+        }
+        for (const auto& row : info.costRows) {
+            if (Sexy::Image* icon = GetImg(res, row.iconId)) {
+                g->DrawImage(icon, 18, y - 20);
+            }
+            if (Sexy::Image* mark = GetImg(res, row.met ? "IMAGE_ICON_OVER_OK" : "IMAGE_ICON_OVER_NO")) {
+                g->DrawImage(mark, 18, y - 20);
+            }
+            Sexy::Color col = row.met ? Sexy::Color::White : Sexy::Color(255, 82, 52, 255);
+            DrawShadowString(g, row.text, 52, y, col);
+            y += 26;
         }
     }
 }
@@ -551,12 +595,14 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
 
     if (gl.mActiveTab == BottomTab::GOALS) {
         DrawBoardGoals(g);
+    } else {
+        DrawBoardLeftInfo(g, mRes, gl.mLeftInfo);
     }
 
-    // Bottom-right Avatar portrait or scaled selected plot preview (FUN_004552e0 / FUN_004553c0)
+    // Bottom-right Avatar portrait or centered selected plot preview (FUN_004552e0 / FUN_004553c0)
     if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size() &&
         gl.mActiveTab >= BottomTab::PLOT_ROOT) {
-        DrawSelectedPlotAvatar(g, mRes, gl.mPlots[gl.mSelectedPlot], gearAngle);
+        DrawSelectedPlotAvatar(g, mRes, gl.mPlots[gl.mSelectedPlot], gearAngle, gl.mLeftInfo.previewBldgType);
     } else {
         const char* avId = "IMAGE_AVATAR_MONEY";
         if (gl.mActiveTab == BottomTab::SPELLS) avId = "IMAGE_AVATAR_SPELLS";

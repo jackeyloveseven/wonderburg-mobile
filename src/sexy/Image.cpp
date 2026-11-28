@@ -56,4 +56,31 @@ bool Image::IsPixelOpaque(int x, int y, int cel) const {
     return mAlpha[static_cast<size_t>(ay) * mWidth + ax] > 16;
 }
 
+Rect Image::GetOpaqueBounds(int cel) const {
+    Rect cr = GetCelRect(cel);
+    if (mAlpha.empty() || cr.mWidth <= 0 || cr.mHeight <= 0) {
+        return Rect(0, 0, cr.mWidth, cr.mHeight);
+    }
+    int minX = cr.mWidth, minY = cr.mHeight, maxX = -1, maxY = -1;
+    for (int ly = 0; ly < cr.mHeight; ++ly) {
+        int ay = cr.mY + ly;
+        if (ay < 0 || ay >= mHeight) continue;
+        const uint8_t* row = mAlpha.data() + static_cast<size_t>(ay) * mWidth;
+        for (int lx = 0; lx < cr.mWidth; ++lx) {
+            int ax = cr.mX + lx;
+            if (ax < 0 || ax >= mWidth) continue;
+            if (row[ax] > 15) {
+                if (lx < minX) minX = lx;
+                if (lx > maxX) maxX = lx;
+                if (ly < minY) minY = ly;
+                if (ly > maxY) maxY = ly;
+            }
+        }
+    }
+    if (maxX < minX || maxY < minY) {
+        return Rect(0, 0, cr.mWidth, cr.mHeight);
+    }
+    return Rect(minX, minY, maxX - minX + 1, maxY - minY + 1);
+}
+
 } // namespace Sexy

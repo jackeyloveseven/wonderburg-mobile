@@ -31,6 +31,7 @@ public:
     std::vector<ActionSlotBtn> mActionBtns;
     Sexy::ButtonWidget* mModalBtns[3] = {};
     bool mShowPauseModal = false;
+    int mHoveredBtnId = -1;
 
     Board(WonderburgApp* app, int levelIdx, bool skipTutorial = false);
     ~Board() override;
@@ -48,6 +49,7 @@ public:
 
     void RebuildActionButtons();
     void UpdateTabPositions();
+    void UpdateLeftPanelInfo();
 
 private:
     int HitTestPlot(int x, int y) const;

@@ -34,6 +34,19 @@ struct TutorialState {
     std::u16string text;
 };
 
+struct CostRow {
+    std::string iconId;
+    std::u16string text;
+    bool met = true;
+};
+
+struct LeftPanelInfo {
+    std::u16string title;
+    std::vector<std::u16string> descLines;
+    std::vector<CostRow> costRows;
+    int previewBldgType = -1;
+};
+
 class GameLogic {
 public:
     EconomyConfig mEcon;
@@ -75,6 +88,7 @@ public:
     BottomTab mActiveTab = BottomTab::GOALS;
     bool mUnlockedBlueprints[19] = {};
     std::u16string mStatusHint;
+    LeftPanelInfo mLeftInfo;
     bool mPaused = false;
     LevelOutcome mOutcome = LevelOutcome::PLAYING;
 
