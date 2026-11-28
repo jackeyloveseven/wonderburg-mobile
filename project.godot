@@ -19,6 +19,7 @@ config/icon="res://assets/images/game_ui/IconBuilding.png"
 
 GameState="*res://scripts/autoload/game_state.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
+OtaManager="*res://scripts/autoload/ota_manager.gd"
 
 [display]
 

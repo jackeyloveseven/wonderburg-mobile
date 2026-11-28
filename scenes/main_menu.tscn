@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/images/game_ui/Widescreen_Ornament.png" id="2_orn"]
@@ -17,6 +17,10 @@
 [ext_resource type="Texture2D" path="res://assets/images/interface/TimeButton_normal.png" id="15_tnorm"]
 [ext_resource type="Texture2D" path="res://assets/images/interface/TimeButton_over.png" id="16_tover"]
 [ext_resource type="Texture2D" path="res://assets/images/interface/TimeButton_down.png" id="17_tdown"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnNormal.png" id="18_dbtn_n"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnOver.png" id="19_dbtn_o"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnDown.png" id="20_dbtn_d"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DialogBox.png" id="21_dlg"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -261,8 +265,143 @@ texture_normal = ExtResource("15_tnorm")
 texture_hover = ExtResource("16_tover")
 texture_pressed = ExtResource("17_tdown")
 
+[node name="OtaBtn" type="TextureButton" parent="Stage"]
+layout_mode = 0
+offset_left = 836.0
+offset_top = 708.0
+offset_right = 1008.0
+offset_bottom = 752.0
+texture_normal = ExtResource("18_dbtn_n")
+texture_hover = ExtResource("19_dbtn_o")
+texture_pressed = ExtResource("20_dbtn_d")
+stretch_mode = 0
+
+[node name="Label" type="Label" parent="Stage/OtaBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "v0.2.0 检查更新"
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.95, 0.8, 1)
+theme_override_colors/font_outline_color = Color(0.18, 0.08, 0.02, 1)
+theme_override_constants/outline_size = 4
+
+[node name="OtaModal" type="Control" parent="Stage"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="Stage/OtaModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="Box" type="TextureRect" parent="Stage/OtaModal"]
+layout_mode = 0
+offset_left = 325.0
+offset_top = 160.0
+offset_right = 699.0
+offset_bottom = 590.0
+texture = ExtResource("21_dlg")
+
+[node name="Title" type="Label" parent="Stage/OtaModal"]
+layout_mode = 0
+offset_left = 365.0
+offset_top = 198.0
+offset_right = 659.0
+offset_bottom = 240.0
+horizontal_alignment = 1
+text = "在线热更新 (OTA)"
+theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(0.26, 0.12, 0.03, 1)
+
+[node name="StatusLabel" type="Label" parent="Stage/OtaModal"]
+layout_mode = 0
+offset_left = 365.0
+offset_top = 252.0
+offset_right = 659.0
+offset_bottom = 358.0
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+text = "正在检查更新..."
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.24, 0.12, 0.04, 1)
+
+[node name="ProgressBar" type="ProgressBar" parent="Stage/OtaModal"]
+visible = false
+layout_mode = 0
+offset_left = 376.0
+offset_top = 370.0
+offset_right = 648.0
+offset_bottom = 394.0
+max_value = 1.0
+show_percentage = true
+
+[node name="ActionBtn" type="TextureButton" parent="Stage/OtaModal"]
+layout_mode = 0
+offset_left = 412.0
+offset_top = 412.0
+offset_right = 612.0
+offset_bottom = 458.0
+texture_normal = ExtResource("18_dbtn_n")
+texture_hover = ExtResource("19_dbtn_o")
+texture_pressed = ExtResource("20_dbtn_d")
+stretch_mode = 0
+
+[node name="Label" type="Label" parent="Stage/OtaModal/ActionBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "立即热更新"
+theme_override_font_sizes/font_size = 18
+
+[node name="CloseBtn" type="TextureButton" parent="Stage/OtaModal"]
+layout_mode = 0
+offset_left = 412.0
+offset_top = 474.0
+offset_right = 612.0
+offset_bottom = 520.0
+texture_normal = ExtResource("18_dbtn_n")
+texture_hover = ExtResource("19_dbtn_o")
+texture_pressed = ExtResource("20_dbtn_d")
+stretch_mode = 0
+
+[node name="Label" type="Label" parent="Stage/OtaModal/CloseBtn"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "稍后再说"
+theme_override_font_sizes/font_size = 18
+
 [connection signal="pressed" from="Stage/PlayBtn" to="." method="_on_play_btn_pressed"]
 [connection signal="pressed" from="Stage/LevelsBtn" to="." method="_on_levels_btn_pressed"]
 [connection signal="pressed" from="Stage/ModeBtn" to="." method="_on_mode_btn_pressed"]
 [connection signal="pressed" from="Stage/AudioBtn" to="." method="_on_audio_btn_pressed"]
 [connection signal="pressed" from="Stage/ModeMedallion" to="." method="_on_mode_btn_pressed"]
+[connection signal="pressed" from="Stage/OtaBtn" to="." method="_on_ota_btn_pressed"]
+[connection signal="pressed" from="Stage/OtaModal/ActionBtn" to="." method="_on_ota_action_pressed"]
+[connection signal="pressed" from="Stage/OtaModal/CloseBtn" to="." method="_on_ota_close_pressed"]

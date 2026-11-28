@@ -123,5 +123,16 @@ func _run_checks() -> void:
 	_assert(game.euphoria_active > 0.0, "Euphoria spell should be active")
 
 	game.queue_free()
-	print("OK: All gameplay simulation assertions passed!")
+	assert_ota_helpers()
+	print("OK: All gameplay simulation & OTA assertions passed!")
 	quit(0)
+
+
+func assert_ota_helpers() -> void:
+	var ota: Node = (load("res://scripts/autoload/ota_manager.gd") as GDScript).new()
+	_assert(ota.get_current_version() == "0.2.0", "Base OTA version should be 0.2.0")
+	_assert(ota.is_newer_version("0.2.1", "0.2.0"), "0.2.1 > 0.2.0")
+	_assert(ota.is_newer_version("1.0.0", "0.2.9"), "1.0.0 > 0.2.9")
+	_assert(not ota.is_newer_version("0.2.0", "0.2.0"), "0.2.0 == 0.2.0")
+	_assert(not ota.is_newer_version("0.1.9", "0.2.0"), "0.1.9 < 0.2.0")
+	ota.free()
