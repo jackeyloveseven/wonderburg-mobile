@@ -141,11 +141,11 @@ func _run_checks() -> void:
 
 func assert_ota_helpers() -> void:
 	var ota: Node = (load("res://scripts/autoload/ota_manager.gd") as GDScript).new()
-	_assert(ota.get_current_version() == "0.4.0", "Base OTA version should be 0.4.0")
-	_assert(ota.is_newer_version("0.4.1", "0.4.0"), "0.4.1 > 0.4.0")
+	_assert(ota.get_current_version() == "0.4.1", "Base OTA version should be 0.4.1")
+	_assert(ota.is_newer_version("0.4.2", "0.4.1"), "0.4.2 > 0.4.1")
 	_assert(ota.is_newer_version("1.0.0", "0.4.9"), "1.0.0 > 0.4.9")
-	_assert(not ota.is_newer_version("0.4.0", "0.4.0"), "0.4.0 == 0.4.0")
-	_assert(not ota.is_newer_version("0.3.9", "0.4.0"), "0.3.9 < 0.4.0")
+	_assert(not ota.is_newer_version("0.4.1", "0.4.1"), "0.4.1 == 0.4.1")
+	_assert(not ota.is_newer_version("0.4.0", "0.4.1"), "0.4.0 < 0.4.1")
 	ota.free()
 
 	var rg := RoadGraph.new()
