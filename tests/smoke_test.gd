@@ -108,11 +108,22 @@ func _run_checks() -> void:
 	p6.tick(3.1, 1.0)
 	_assert(not p6.is_damaged, "Plot 6 should no longer be damaged")
 
-	# Sell plot 6
+	# Sell plot 6 via buyer offer flow
 	var gold_before_sell: int = game.gold
-	_assert(game.try_sell_selected(), "Should sell plot 6")
+	_assert(game.try_sell_selected(), "Should list plot 6 for sale")
+	_assert(p6.state == PlotNode.State.LISTED_FOR_SALE, "Plot 6 should be LISTED_FOR_SALE")
+	p6.tick(2.7, 1.0)
+	_assert(p6.state == PlotNode.State.BUYER_OFFER, "Plot 6 should receive BUYER_OFFER")
+	_assert(game.try_accept_offer_selected(), "Should accept buyer offer on plot 6")
 	_assert(game.gold > gold_before_sell, "Gold should increase after selling")
 	_assert(p6.state == PlotNode.State.EMPTY_PLAYER, "Plot 6 should revert to EMPTY_PLAYER")
+
+	# Timed dwarf hire flow
+	var w_before: int = game.total_workers
+	_assert(game.try_hire_worker(1, 400), "Should start hiring 1 dwarf")
+	for i in range(40):
+		game._process(0.06)
+	_assert(game.total_workers == w_before + 1, "Dwarf should arrive after delivery timer")
 
 	# Test spells on Level 3
 	game._setup_level(3)
@@ -130,11 +141,11 @@ func _run_checks() -> void:
 
 func assert_ota_helpers() -> void:
 	var ota: Node = (load("res://scripts/autoload/ota_manager.gd") as GDScript).new()
-	_assert(ota.get_current_version() == "0.3.0", "Base OTA version should be 0.3.0")
-	_assert(ota.is_newer_version("0.3.1", "0.3.0"), "0.3.1 > 0.3.0")
-	_assert(ota.is_newer_version("1.0.0", "0.3.9"), "1.0.0 > 0.3.9")
-	_assert(not ota.is_newer_version("0.3.0", "0.3.0"), "0.3.0 == 0.3.0")
-	_assert(not ota.is_newer_version("0.2.9", "0.3.0"), "0.2.9 < 0.3.0")
+	_assert(ota.get_current_version() == "0.4.0", "Base OTA version should be 0.4.0")
+	_assert(ota.is_newer_version("0.4.1", "0.4.0"), "0.4.1 > 0.4.0")
+	_assert(ota.is_newer_version("1.0.0", "0.4.9"), "1.0.0 > 0.4.9")
+	_assert(not ota.is_newer_version("0.4.0", "0.4.0"), "0.4.0 == 0.4.0")
+	_assert(not ota.is_newer_version("0.3.9", "0.4.0"), "0.3.9 < 0.4.0")
 	ota.free()
 
 	var rg := RoadGraph.new()

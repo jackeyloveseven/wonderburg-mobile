@@ -51,8 +51,8 @@ var selected_plot: PlotNode = null
 var workers: Array[WorkerAgent] = []
 var villagers: Array[VillagerAgent] = []
 var road_graph: RoadGraph = RoadGraph.new()
-var _order_bar_timer: float = 0.0
-var _order_bar_duration: float = 1.2
+var _active_order: Dictionary = {}
+var _tut_t: float = 0.0
 
 @onready var _stage: Control = $Stage
 @onready var _left_orn: TextureRect = $LeftOrn
@@ -83,6 +83,14 @@ var _order_bar_duration: float = 1.2
 @onready var _desk_hint: Label = $Stage/DeskInfoPanel/Margin/VBox/DeskHint
 @onready var _order_bar: TextureProgressBar = $Stage/DeskInfoPanel/Margin/VBox/OrderBar
 @onready var _desk_row: HBoxContainer = $Stage/DeskScroll/DeskRow
+@onready var _gear_a: Sprite2D = $Stage/GearA
+@onready var _gear_b: Sprite2D = $Stage/GearB
+@onready var _tut_arrow: Node2D = $Stage/TutorialArrow
+@onready var _goal_medals: Array = [
+	$Stage/GoalMedals/M1,
+	$Stage/GoalMedals/M2,
+	$Stage/GoalMedals/M3,
+]
 
 @onready var _intro_dialog: PanelContainer = $Stage/IntroDialog
 @onready var _intro_avatar: TextureRect = $Stage/IntroDialog/HBox/Avatar
@@ -176,6 +184,7 @@ func _setup_level(level_id: int) -> void:
 		p.setup(i, plot_configs[i])
 		p.plot_tapped.connect(_on_plot_tapped)
 		p.work_finished.connect(_on_plot_work_finished)
+		p.buyer_arrived.connect(_on_plot_buyer_arrived)
 		plots.append(p)
 
 	if _level_banner != null:
@@ -234,10 +243,24 @@ func _process(delta: float) -> void:
 		if is_instance_valid(v):
 			v.tick(delta)
 
-	if _order_bar != null and _order_bar_timer > 0.0:
-		_order_bar_timer = maxf(0.0, _order_bar_timer - delta)
-		_order_bar.visible = _order_bar_timer > 0.0
-		_order_bar.value = 1.0 - (_order_bar_timer / maxf(0.1, _order_bar_duration))
+	if _order_bar != null:
+		if not _active_order.is_empty():
+			_active_order["elapsed"] = float(_active_order["elapsed"]) + delta
+			var dur := maxf(0.1, float(_active_order["duration"]))
+			var elapsed := float(_active_order["elapsed"])
+			_order_bar.visible = true
+			_order_bar.value = clampf(elapsed / dur, 0.0, 1.0)
+			if elapsed >= dur:
+				_complete_active_order()
+		else:
+			_order_bar.visible = false
+
+	if _gear_a != null and _gear_b != null:
+		if busy_workers > 0 or not _active_order.is_empty():
+			_gear_a.rotation += delta * 2.4
+			_gear_b.rotation -= delta * 3.0
+
+	_update_tutorial_arrow(delta)
 
 	rent_timer += delta
 	if rent_timer >= RENT_CYCLE_SECONDS:
@@ -302,6 +325,7 @@ func collect_rent_cycle() -> Dictionary:
 			if rent > 0:
 				p.spawn_floating_text("+$%d" % rent, Color(1.0, 0.90, 0.25))
 				p.play_rent_fx()
+				p.play_door_anim()
 
 	if total_gold_gain > 0:
 		gold += total_gold_gain
@@ -382,14 +406,6 @@ func _spawn_worker_for_plot(plot: PlotNode, count: int) -> void:
 		w.assign_plot(plot)
 		workers.append(w)
 		assigned += 1
-
-
-func _trigger_order_bar(duration: float = 1.2) -> void:
-	_order_bar_duration = duration
-	_order_bar_timer = duration
-	if _order_bar != null:
-		_order_bar.visible = true
-		_order_bar.value = 0.0
 
 
 func try_build_on_selected(b_id: String) -> bool:
@@ -493,18 +509,48 @@ func try_buy_selected() -> bool:
 	return true
 
 
+func _on_plot_buyer_arrived(plot: PlotNode) -> void:
+	plot.spawn_floating_text("买主出价 $%d!" % plot.buyer_offer_price, Color(0.55, 1.0, 0.55))
+	AudioManager.play_sfx("customer_call")
+	if selected_plot == plot:
+		_refresh_desk()
+
+
 func try_sell_selected() -> bool:
 	if selected_plot == null or selected_plot.state != PlotNode.State.READY or selected_plot.is_damaged:
 		AudioManager.play_sfx("blocked")
 		return false
 	var price := BuildingCatalog.get_sell_price(selected_plot.building_id, selected_plot.building_level)
+	selected_plot.start_list_for_sale(price)
+	selected_plot.spawn_floating_text("挂牌待售", Color(1.0, 0.92, 0.4))
+	AudioManager.play_sfx("for_sale_player")
+	_refresh_desk()
+	return true
+
+
+func try_accept_offer_selected() -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.BUYER_OFFER:
+		return false
+	var price := selected_plot.buyer_offer_price
 	gold += price
 	selected_plot.complete_sell()
-	selected_plot.spawn_floating_text("+$%d" % price, Color(1.0, 0.9, 0.35))
+	selected_plot.spawn_floating_text("成交 +$%d" % price, Color(1.0, 0.9, 0.35))
 	AudioManager.play_sfx("sold")
 	_refresh_hud()
 	_refresh_desk()
 	_check_goals()
+	return true
+
+
+func try_reject_offer_selected() -> bool:
+	if selected_plot == null:
+		return false
+	if not (selected_plot.state in [PlotNode.State.LISTED_FOR_SALE, PlotNode.State.BUYER_OFFER]):
+		return false
+	selected_plot.cancel_sale()
+	selected_plot.spawn_floating_text("取消出售", Color(0.95, 0.85, 0.65))
+	AudioManager.play_sfx("click")
+	_refresh_desk()
 	return true
 
 
@@ -524,19 +570,14 @@ func try_demolish_selected() -> bool:
 
 
 func try_hire_worker(count: int = 1, cost: int = HIRE_WORKER_COST) -> bool:
+	if not _active_order.is_empty():
+		AudioManager.play_sfx("blocked")
+		return false
 	if gold < cost or total_workers + count > 6:
 		AudioManager.play_sfx("blocked")
 		return false
 	gold -= cost
-	total_workers += count
-	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
-	var entry: Vector2 = road_graph.nodes[0] if not road_graph.nodes.is_empty() else hub
-	for i in range(count):
-		var w := WorkerAgent.new()
-		_workers_layer.add_child(w)
-		w.setup(road_graph, hub, entry + Vector2(i * 14, 0))
-		workers.append(w)
-	_trigger_order_bar(1.2)
+	_active_order = {"kind": "worker", "count": count, "elapsed": 0.0, "duration": 2.0}
 	AudioManager.play_sfx("order_workers")
 	_refresh_hud()
 	_refresh_desk()
@@ -548,17 +589,40 @@ func _effective_mat_cost(base_cost: int) -> int:
 
 
 func try_buy_materials(amount: int = BUY_MATERIALS_AMOUNT, base_cost: int = BUY_MATERIALS_COST) -> bool:
+	if not _active_order.is_empty():
+		AudioManager.play_sfx("blocked")
+		return false
 	var cost := _effective_mat_cost(base_cost)
 	if gold < cost:
 		AudioManager.play_sfx("blocked")
 		return false
 	gold -= cost
-	materials += amount
-	_trigger_order_bar(0.9)
+	_active_order = {"kind": "materials", "amount": amount, "elapsed": 0.0, "duration": 1.5}
 	AudioManager.play_sfx("order_materials")
 	_refresh_hud()
 	_refresh_desk()
 	return true
+
+
+func _complete_active_order() -> void:
+	var kind := str(_active_order.get("kind", ""))
+	if kind == "worker":
+		var count := int(_active_order.get("count", 1))
+		total_workers += count
+		var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
+		var entry: Vector2 = road_graph.nodes[0] if not road_graph.nodes.is_empty() else hub
+		for i in range(count):
+			var w := WorkerAgent.new()
+			_workers_layer.add_child(w)
+			w.setup(road_graph, hub, entry + Vector2(i * 14, 0))
+			workers.append(w)
+	elif kind == "materials":
+		var amount := int(_active_order.get("amount", 100))
+		materials += amount
+	_active_order.clear()
+	AudioManager.play_sfx("order_ready")
+	_refresh_hud()
+	_refresh_desk()
 
 
 func try_unlock_blueprint(b_id: String) -> bool:
@@ -711,6 +775,13 @@ func _check_goals() -> void:
 
 	if active_tab == "goals":
 		_refresh_desk()
+	for i in range(mini(_goal_medals.size(), goals.size())):
+		var medal: TextureRect = _goal_medals[i]
+		var done := completed_goals.has(i)
+		medal.modulate = Color(1.0, 1.0, 1.0) if done else Color(0.55, 0.52, 0.48, 0.75)
+		var glow := medal.get_node_or_null("Glow")
+		if glow != null:
+			glow.visible = done
 	if all_done:
 		_finish_level(true)
 
@@ -1069,6 +1140,48 @@ func _populate_slot_actions() -> void:
 				_free_workers() >= 1,
 				try_demolish_selected
 			)
+		PlotNode.State.LISTED_FOR_SALE:
+			var def := BuildingCatalog.get_def(selected_plot.building_id)
+			_avatar_img.texture = GameState.make_house_icon(int(def.get("icon_index", 0)), false)
+			_avatar_name.text = "%s (待售)" % str(def["name"])
+			_desk_title.text = "正在招揽买主..."
+			_desk_hint.text = "买主即将前来出价，也可取消出售"
+			_add_glossy_btn(
+				"res://assets/images/btns/Reject.png",
+				"res://assets/images/btns/Reject_over.png",
+				"res://assets/images/btns/Reject_down.png",
+				"res://assets/images/btns/Reject_disabled.png",
+				null,
+				"取消出售",
+				true,
+				try_reject_offer_selected
+			)
+		PlotNode.State.BUYER_OFFER:
+			var def := BuildingCatalog.get_def(selected_plot.building_id)
+			_avatar_img.texture = GameState.make_house_icon(int(def.get("icon_index", 0)), false)
+			_avatar_name.text = "%s (出价)" % str(def["name"])
+			_desk_title.text = "确定交易?"
+			_desk_hint.text = "买主出价：$%d" % selected_plot.buyer_offer_price
+			_add_glossy_btn(
+				"res://assets/images/btns/Accept.png",
+				"res://assets/images/btns/Accept_over.png",
+				"res://assets/images/btns/Accept_down.png",
+				"res://assets/images/btns/Accept_disabled.png",
+				null,
+				"成交\n+$%d" % selected_plot.buyer_offer_price,
+				true,
+				try_accept_offer_selected
+			)
+			_add_glossy_btn(
+				"res://assets/images/btns/Reject.png",
+				"res://assets/images/btns/Reject_over.png",
+				"res://assets/images/btns/Reject_down.png",
+				"res://assets/images/btns/Reject_disabled.png",
+				null,
+				"拒绝",
+				true,
+				try_reject_offer_selected
+			)
 		_:
 			var def := BuildingCatalog.get_def(selected_plot.building_id)
 			if not def.is_empty():
@@ -1183,3 +1296,40 @@ func _on_next_btn_pressed() -> void:
 func _on_map_btn_pressed() -> void:
 	AudioManager.play_sfx("click")
 	get_tree().change_scene_to_file("res://scenes/level_select.tscn")
+
+
+func _update_tutorial_arrow(delta: float) -> void:
+	if _tut_arrow == null:
+		return
+	if int(level_data.get("id", 0)) != 1 or (_intro_dialog != null and _intro_dialog.visible):
+		_tut_arrow.visible = false
+		return
+
+	var cottages := 0
+	for p in plots:
+		if p.state == PlotNode.State.READY and p.building_id == "cottage":
+			cottages += 1
+
+	var target_pos := Vector2(-999, -999)
+	if total_workers < 2 and _active_order.is_empty():
+		if active_tab != "spells":
+			target_pos = Vector2(410, 588)
+		else:
+			target_pos = Vector2(495, 620)
+	elif cottages < 2 and plots.size() > 1 and plots[1].state == PlotNode.State.EMPTY_PLAYER:
+		if selected_plot != plots[1]:
+			target_pos = plots[1].position + Vector2(0, -48)
+		else:
+			target_pos = Vector2(495, 620)
+	elif upgrade_count == 0 and plots.size() > 0 and plots[0].state == PlotNode.State.READY and plots[0].building_level == 1:
+		if selected_plot != plots[0]:
+			target_pos = plots[0].position + Vector2(0, -56)
+		else:
+			target_pos = Vector2(495, 620)
+
+	if target_pos.x < 0.0:
+		_tut_arrow.visible = false
+		return
+	_tut_arrow.visible = true
+	_tut_t += delta * 5.0
+	_tut_arrow.position = target_pos + Vector2(0, sin(_tut_t) * 6.0)

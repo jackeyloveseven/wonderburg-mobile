@@ -1,4 +1,4 @@
-[gd_scene load_steps=29 format=3]
+[gd_scene load_steps=36 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game_level.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/images/game_ui/Widescreen_Ornament.png" id="2_orn"]
@@ -28,6 +28,13 @@
 [ext_resource type="Texture2D" path="res://assets/images/dialogs/1_Witch.png" id="26_witch"]
 [ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar_BG.png" id="27_barbg"]
 [ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar.png" id="28_barfill"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TopUI_count1.png" id="29_cnt1"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TopUI_count2.png" id="30_cnt2"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TopUI_count3.png" id="31_cnt3"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/TopUI_count_glow.png" id="32_cntglow"]
+[ext_resource type="Texture2D" path="res://assets/images/game_ui/BackPanelGear.png" id="33_gear"]
+[ext_resource type="Texture2D" path="res://assets/images/effects/Arrow.png" id="34_arrow"]
+[ext_resource type="Texture2D" path="res://assets/images/effects/Arrow_Eff.png" id="35_arroweff"]
 
 [node name="GameLevel" type="Control"]
 layout_mode = 3
@@ -65,13 +72,17 @@ offset_bottom = 768.0
 clip_contents = true
 
 [node name="MapStage" type="Node2D" parent="Stage"]
+y_sort_enabled = true
 
 [node name="MapBG" type="Sprite2D" parent="Stage/MapStage"]
+z_index = -10
 centered = false
 
 [node name="PlotsLayer" type="Node2D" parent="Stage/MapStage"]
+y_sort_enabled = true
 
 [node name="WorkersLayer" type="Node2D" parent="Stage/MapStage"]
+y_sort_enabled = true
 
 [node name="TopUI" type="TextureRect" parent="Stage"]
 layout_mode = 0
@@ -159,7 +170,7 @@ theme_override_constants/outline_size = 4
 layout_mode = 0
 offset_left = 454.0
 offset_top = 8.0
-offset_right = 748.0
+offset_right = 746.0
 offset_bottom = 44.0
 
 [node name="LevelBanner" type="Label" parent="Stage/LevelBannerBox"]
@@ -169,6 +180,78 @@ vertical_alignment = 1
 text = "第 1 关：重建村庄"
 theme_override_font_sizes/font_size = 17
 theme_override_colors/font_color = Color(1, 0.94, 0.74, 1)
+
+[node name="GoalMedals" type="HBoxContainer" parent="Stage"]
+layout_mode = 0
+offset_left = 756.0
+offset_top = 6.0
+offset_right = 892.0
+offset_bottom = 46.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="M1" type="TextureRect" parent="Stage/GoalMedals"]
+custom_minimum_size = Vector2(38, 38)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("29_cnt1")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Glow" type="TextureRect" parent="Stage/GoalMedals/M1"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("32_cntglow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="M2" type="TextureRect" parent="Stage/GoalMedals"]
+custom_minimum_size = Vector2(38, 38)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("30_cnt2")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Glow" type="TextureRect" parent="Stage/GoalMedals/M2"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("32_cntglow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="M3" type="TextureRect" parent="Stage/GoalMedals"]
+custom_minimum_size = Vector2(38, 38)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("31_cnt3")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Glow" type="TextureRect" parent="Stage/GoalMedals/M3"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("32_cntglow")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="PauseBtn" type="TextureButton" parent="Stage"]
 layout_mode = 0
@@ -317,6 +400,25 @@ vertical_alignment = 1
 text = "关卡目标"
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.28, 0.14, 0.04, 1)
+
+[node name="GearA" type="Sprite2D" parent="Stage"]
+position = Vector2(194, 636)
+texture = ExtResource("33_gear")
+
+[node name="GearB" type="Sprite2D" parent="Stage"]
+position = Vector2(208, 658)
+scale = Vector2(0.8, 0.8)
+texture = ExtResource("33_gear")
+
+[node name="TutorialArrow" type="Node2D" parent="Stage"]
+visible = false
+z_index = 20
+
+[node name="Glow" type="Sprite2D" parent="Stage/TutorialArrow"]
+texture = ExtResource("35_arroweff")
+
+[node name="Arrow" type="Sprite2D" parent="Stage/TutorialArrow"]
+texture = ExtResource("34_arrow")
 
 [node name="RentClock" type="Control" parent="Stage"]
 layout_mode = 0

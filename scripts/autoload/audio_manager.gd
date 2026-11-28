@@ -28,6 +28,9 @@ const SFX_PATHS := {
 	"hit_man": "res://assets/sounds/HitInMan.ogg",
 	"hit_woman": "res://assets/sounds/HitInWoman.ogg",
 	"hit_kid": "res://assets/sounds/HitInKid.ogg",
+	"order_ready": "res://assets/sounds/OrderReady.ogg",
+	"customer_call": "res://assets/sounds/HouseCustomerCall.ogg",
+	"for_sale_player": "res://assets/sounds/HouseForSale_Player.ogg",
 }
 
 var _bgm_player: AudioStreamPlayer

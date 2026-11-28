@@ -5,7 +5,7 @@ signal download_progress(bytes_downloaded: int, total_bytes: int)
 signal update_applied(new_version: String)
 signal update_failed(error_msg: String)
 
-const BASE_VERSION := "0.3.0"
+const BASE_VERSION := "0.4.0"
 const MANIFEST_URL := "https://img.jackeylove.me/wonderburg-ota/manifest.json"
 const OTA_DIR := "user://ota"
 const PATCH_PATH := "user://ota/patch.pck"
