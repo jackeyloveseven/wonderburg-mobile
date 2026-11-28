@@ -17,6 +17,7 @@ config/icon="res://assets/images/game_ui/IconBuilding.png"
 
 [autoload]
 
+MetaDB="*res://scripts/autoload/meta_db.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
 OtaManager="*res://scripts/autoload/ota_manager.gd"

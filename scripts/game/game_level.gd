@@ -1,37 +1,19 @@
 extends Control
 
 const RENT_CYCLE_SECONDS := 12.0
-const HIRE_WORKER_COST := 400
-const HIRE_TWO_WORKERS_COST := 750
-const BUY_MAT_SMALL_AMOUNT := 50
-const BUY_MAT_SMALL_COST := 140
-const BUY_MATERIALS_COST := 250
-const BUY_MATERIALS_AMOUNT := 100
-const BUY_MATERIALS_BIG_COST := 580
-const BUY_MATERIALS_BIG_AMOUNT := 250
-
-const SPEED_SPELL_COST := 300
-const SPEED_SPELL_DURATION := 15.0
-const SPEED_SPELL_COOLDOWN := 25.0
-
-const EUPHORIA_SPELL_COST := 400
-const EUPHORIA_SPELL_DURATION := 15.0
-const EUPHORIA_SPELL_COOLDOWN := 30.0
-
-const FORCE_SELL_SPELL_COST := 550
-const FORCE_SELL_SPELL_COOLDOWN := 35.0
-const STRENGTHEN_COST_GOLD := 200
+const STRENGTHEN_DEFAULT_GOLD := 13000
 
 var level_data: Dictionary = {}
 var gold: int = 0
 var materials: int = 0
-var total_workers: int = 2
+var total_workers: int = 0
 var busy_workers: int = 0
 var unlocked_blueprints: Array[String] = []
 
-var time_left: float = 180.0
+var time_left: float = 750.0
 var rent_timer: float = 0.0
 var breakage_timer: float = 0.0
+var for_sale_timer: float = 8.0
 
 var speed_active: float = 0.0
 var speed_cd: float = 0.0
@@ -41,10 +23,12 @@ var force_sell_cd: float = 0.0
 
 var upgrade_count: int = 0
 var repair_count: int = 0
+var strengthen_count: int = 0
 var completed_goals: Dictionary = {}
 var is_game_over: bool = false
 var is_paused: bool = false
 var active_tab: String = "goals"
+var slot_submenu: String = "root" # root, residential, functional
 
 var plots: Array[PlotNode] = []
 var selected_plot: PlotNode = null
@@ -52,57 +36,62 @@ var workers: Array[WorkerAgent] = []
 var villagers: Array[VillagerAgent] = []
 var road_graph: RoadGraph = RoadGraph.new()
 var _active_order: Dictionary = {}
+var _tut_step: int = 0
 var _tut_t: float = 0.0
 
 @onready var _stage: Control = $Stage
 @onready var _left_orn: TextureRect = $LeftOrn
 @onready var _right_orn: TextureRect = $RightOrn
-@onready var _map_bg: Sprite2D = $Stage/MapStage/MapBG
-@onready var _plots_layer: Node2D = $Stage/MapStage/PlotsLayer
-@onready var _workers_layer: Node2D = $Stage/MapStage/WorkersLayer
+@onready var _map_bg: Sprite2D = $Stage/MapBG
+@onready var _world_layer: Node2D = $Stage/WorldLayer
+@onready var _ambient_layer: Node2D = $Stage/AmbientLayer
 
-@onready var _top_arrow: TextureRect = $Stage/TopUI/TimerArrow
-@onready var _time_label: Label = $Stage/TopUI/TimeLabel
-@onready var _gold_label: Label = $Stage/TopUI/GoldLabel
-@onready var _mat_label: Label = $Stage/TopUI/MatLabel
-@onready var _worker_label: Label = $Stage/TopUI/WorkerLabel
-@onready var _level_banner: Label = $Stage/LevelBannerBox/LevelBanner
+@onready var _top_arrow: TextureRect = $Stage/HudLayer/TopUI/TimerArrow
+@onready var _time_label: Label = $Stage/HudLayer/TopUI/TimeLabel
+@onready var _gold_label: Label = $Stage/HudLayer/TopUI/GoldLabel
+@onready var _mat_label: Label = $Stage/HudLayer/TopUI/MatLabel
+@onready var _worker_label: Label = $Stage/HudLayer/TopUI/WorkerLabel
+@onready var _level_banner: Label = $Stage/HudLayer/LevelBannerBox/LevelBanner
 
-@onready var _desk_bg: TextureRect = $Stage/DeskBG
-@onready var _avatar_img: TextureRect = $Stage/AvatarImg
-@onready var _avatar_name: Label = $Stage/AvatarNameLabel
-@onready var _rent_arrow: TextureRect = $Stage/RentClock/RentArrow
-@onready var _rent_val_label: Label = $Stage/RentClock/RentValBox/RentValLabel
+@onready var _desk_bg: TextureRect = $Stage/HudLayer/DeskBG
+@onready var _avatar_img: TextureRect = $Stage/HudLayer/AvatarImg
+@onready var _avatar_name: Label = $Stage/HudLayer/AvatarNameLabel
+@onready var _goals_view: Control = $Stage/HudLayer/GoalsView
+@onready var _goals_list: VBoxContainer = $Stage/HudLayer/GoalsView/GoalsList
+@onready var _rent_arrow: TextureRect = $Stage/HudLayer/GoalsView/RentClock/RentArrow
+@onready var _rent_val_label: Label = $Stage/HudLayer/GoalsView/RentClock/RentValLabel
+@onready var _action_view: Control = $Stage/HudLayer/ActionView
+@onready var _desk_title: Label = $Stage/HudLayer/ActionView/DeskTitle
+@onready var _desk_hint: Label = $Stage/HudLayer/ActionView/DeskHint
+@onready var _order_bar: TextureProgressBar = $Stage/HudLayer/ActionView/OrderBar
+@onready var _buttons_grid: HBoxContainer = $Stage/HudLayer/ActionView/ButtonsGrid
+
 @onready var _tab_btns: Dictionary = {
-	"goals": $Stage/TabBtnGoals,
-	"materials": $Stage/TabBtnMaterials,
-	"blueprints": $Stage/TabBtnBlueprints,
-	"spells": $Stage/TabBtnSpells,
+	"goals": $Stage/HudLayer/TabBtnGoals,
+	"spells": $Stage/HudLayer/TabBtnSpells,
+	"materials": $Stage/HudLayer/TabBtnMaterials,
+	"blueprints": $Stage/HudLayer/TabBtnBlueprints,
 }
-@onready var _desk_title: Label = $Stage/DeskInfoPanel/Margin/VBox/DeskTitle
-@onready var _desk_hint: Label = $Stage/DeskInfoPanel/Margin/VBox/DeskHint
-@onready var _order_bar: TextureProgressBar = $Stage/DeskInfoPanel/Margin/VBox/OrderBar
-@onready var _desk_row: HBoxContainer = $Stage/DeskScroll/DeskRow
-@onready var _gear_a: Sprite2D = $Stage/GearA
-@onready var _gear_b: Sprite2D = $Stage/GearB
-@onready var _tut_arrow: Node2D = $Stage/TutorialArrow
+@onready var _gear_a: Sprite2D = $Stage/HudLayer/GearA
+@onready var _gear_b: Sprite2D = $Stage/HudLayer/GearB
+@onready var _tut_arrow: Node2D = $Stage/HudLayer/TutorialArrow
 @onready var _goal_medals: Array = [
-	$Stage/GoalMedals/M1,
-	$Stage/GoalMedals/M2,
-	$Stage/GoalMedals/M3,
+	$Stage/HudLayer/GoalMedals/M1,
+	$Stage/HudLayer/GoalMedals/M2,
+	$Stage/HudLayer/GoalMedals/M3,
 ]
 
-@onready var _intro_dialog: PanelContainer = $Stage/IntroDialog
-@onready var _intro_avatar: TextureRect = $Stage/IntroDialog/HBox/Avatar
-@onready var _intro_speaker: Label = $Stage/IntroDialog/HBox/VBox/Speaker
-@onready var _intro_text: Label = $Stage/IntroDialog/HBox/VBox/Text
+@onready var _intro_dialog: Control = $Stage/HudLayer/IntroDialog
+@onready var _intro_avatar: TextureRect = $Stage/HudLayer/IntroDialog/Avatar
+@onready var _intro_speaker: Label = $Stage/HudLayer/IntroDialog/Speaker
+@onready var _intro_text: Label = $Stage/HudLayer/IntroDialog/Text
 
-@onready var _end_modal: Control = $Stage/EndModal
-@onready var _end_stamp: TextureRect = $Stage/EndModal/Stamp
-@onready var _end_title: Label = $Stage/EndModal/Title
-@onready var _end_detail: Label = $Stage/EndModal/Detail
-@onready var _end_next_btn: TextureButton = $Stage/EndModal/NextBtn
-@onready var _pause_modal: Control = $Stage/PauseModal
+@onready var _end_modal: Control = $Stage/HudLayer/EndModal
+@onready var _end_stamp: TextureRect = $Stage/HudLayer/EndModal/Stamp
+@onready var _end_title: Label = $Stage/HudLayer/EndModal/Title
+@onready var _end_detail: Label = $Stage/HudLayer/EndModal/Detail
+@onready var _end_next_btn: TextureButton = $Stage/HudLayer/EndModal/NextBtn
+@onready var _pause_modal: Control = $Stage/HudLayer/PauseModal
 
 
 func _ready() -> void:
@@ -129,6 +118,7 @@ func _setup_level(level_id: int) -> void:
 	time_left = float(level_data["time_limit"])
 	rent_timer = 0.0
 	breakage_timer = float(level_data.get("breakage_interval", 0.0))
+	for_sale_timer = 9.0
 	speed_active = 0.0
 	speed_cd = 0.0
 	euphoria_active = 0.0
@@ -136,56 +126,70 @@ func _setup_level(level_id: int) -> void:
 	force_sell_cd = 0.0
 	upgrade_count = 0
 	repair_count = 0
+	strengthen_count = 0
 	completed_goals.clear()
+	_active_order.clear()
 	is_game_over = false
 	is_paused = false
 	selected_plot = null
 	active_tab = "goals"
+	slot_submenu = "root"
+	_tut_step = 1 if level_id == 1 else 0
 
 	if _map_bg != null:
-		_map_bg.texture = load(str(level_data["bg"]))
+		_map_bg.texture = load(str(level_data["bg"])) as Texture2D
 
-	for child in _plots_layer.get_children():
+	for child in _world_layer.get_children():
+		child.queue_free()
+	for child in _ambient_layer.get_children():
 		child.queue_free()
 	plots.clear()
-
-	for child in _workers_layer.get_children():
-		child.queue_free()
 	workers.clear()
 	villagers.clear()
 
 	road_graph = RoadGraph.new()
 	road_graph.setup(level_data.get("road_nodes", []), level_data.get("road_edges", []))
 
-	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
+	# Load map foreground overlays into WorldLayer so they Y-sort with characters and buildings
+	for ovl in level_data.get("overlays", []):
+		var tex := load(str(ovl["path"])) as Texture2D
+		if tex != null:
+			var spr := Sprite2D.new()
+			spr.texture = tex
+			spr.centered = false
+			var op: Vector2 = ovl["pos"]
+			spr.position = op
+			_world_layer.add_child(spr)
+
+	var plot_configs: Array = level_data["plots"]
+	for i in range(plot_configs.size()):
+		var p := PlotNode.new()
+		_world_layer.add_child(p)
+		p.setup(i, plot_configs[i], road_graph)
+		p.plot_tapped.connect(_on_plot_tapped)
+		p.work_finished.connect(_on_plot_work_finished)
+		p.buyer_arrived.connect(_on_plot_buyer_arrived)
+		plots.append(p)
+
+	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 300))
 	for i in range(total_workers):
 		var w := WorkerAgent.new()
-		_workers_layer.add_child(w)
-		w.setup(road_graph, hub, hub + Vector2(i * 18 - 9, 0))
+		_world_layer.add_child(w)
+		w.setup(road_graph, hub, hub + Vector2(i * 14 - 7, 0))
 		workers.append(w)
 
 	var node_count: int = road_graph.nodes.size()
 	if node_count > 0:
 		for i in range(5):
 			var v := VillagerAgent.new()
-			_workers_layer.add_child(v)
-			v.setup(road_graph, i, i % node_count)
+			_world_layer.add_child(v)
+			v.setup(road_graph, i, i % node_count, plots)
 			villagers.append(v)
 
 	for i in range(4):
 		var bf := AmbientButterfly.new()
-		_workers_layer.add_child(bf)
+		_ambient_layer.add_child(bf)
 		bf.setup(Rect2(60, 70, 900, 460))
-
-	var plot_configs: Array = level_data["plots"]
-	for i in range(plot_configs.size()):
-		var p := PlotNode.new()
-		_plots_layer.add_child(p)
-		p.setup(i, plot_configs[i])
-		p.plot_tapped.connect(_on_plot_tapped)
-		p.work_finished.connect(_on_plot_work_finished)
-		p.buyer_arrived.connect(_on_plot_buyer_arrived)
-		plots.append(p)
 
 	if _level_banner != null:
 		_level_banner.text = str(level_data["name"])
@@ -194,28 +198,23 @@ func _setup_level(level_id: int) -> void:
 	if _pause_modal != null:
 		_pause_modal.visible = false
 
-	if _intro_dialog != null:
-		var itext := str(level_data.get("intro_text", ""))
-		_intro_dialog.visible = not itext.is_empty()
-		if _intro_dialog.visible:
-			_intro_avatar.texture = load(str(level_data.get("intro_avatar", "res://assets/images/dialogs/1_Witch.png")))
-			_intro_speaker.text = str(level_data.get("intro_speaker", "艾丽莎"))
-			_intro_text.text = itext
-
+	_update_tutorial_ui()
 	AudioManager.play_bgm(str(level_data["music"]))
 	_refresh_hud()
-	_refresh_desk()
-
-
-func dismiss_intro_dialog() -> void:
-	if _intro_dialog != null:
-		_intro_dialog.visible = false
+	_rebuild_desk()
 
 
 func _process(delta: float) -> void:
-	if is_game_over or is_paused:
+	if is_paused or is_game_over:
 		return
 
+	if not GameState.relaxed_mode:
+		time_left = maxf(0.0, time_left - delta)
+		if time_left <= 0.0:
+			_trigger_end(false)
+			return
+
+	var speed_mult: float = 1.6 if speed_active > 0.0 else 1.0
 	if speed_active > 0.0:
 		speed_active = maxf(0.0, speed_active - delta)
 	if speed_cd > 0.0:
@@ -227,1058 +226,1161 @@ func _process(delta: float) -> void:
 	if force_sell_cd > 0.0:
 		force_sell_cd = maxf(0.0, force_sell_cd - delta)
 
-	var speed_mult := 2.0 if speed_active > 0.0 else 1.0
-
-	for p in plots:
-		p.tick(delta, speed_mult)
-
-	for i in range(workers.size() - 1, -1, -1):
-		var w := workers[i]
-		if not is_instance_valid(w):
-			workers.remove_at(i)
-		else:
-			w.tick(delta, speed_mult)
-
-	for v in villagers:
-		if is_instance_valid(v):
-			v.tick(delta)
-
-	if _order_bar != null:
-		if not _active_order.is_empty():
-			_active_order["elapsed"] = float(_active_order["elapsed"]) + delta
-			var dur := maxf(0.1, float(_active_order["duration"]))
-			var elapsed := float(_active_order["elapsed"])
-			_order_bar.visible = true
-			_order_bar.value = clampf(elapsed / dur, 0.0, 1.0)
-			if elapsed >= dur:
-				_complete_active_order()
-		else:
-			_order_bar.visible = false
-
-	if _gear_a != null and _gear_b != null:
-		if busy_workers > 0 or not _active_order.is_empty():
-			_gear_a.rotation += delta * 2.4
-			_gear_b.rotation -= delta * 3.0
-
-	_update_tutorial_arrow(delta)
-
 	rent_timer += delta
 	if rent_timer >= RENT_CYCLE_SECONDS:
 		rent_timer -= RENT_CYCLE_SECONDS
 		collect_rent_cycle()
 
-	var brk_interval := float(level_data.get("breakage_interval", 0.0))
+	var brk_interval: float = float(level_data.get("breakage_interval", 0.0))
 	if brk_interval > 0.0:
 		breakage_timer -= delta
 		if breakage_timer <= 0.0:
 			breakage_timer = brk_interval
 			_trigger_random_breakage()
 
-	if not GameState.relaxed_mode:
-		time_left -= delta
-		if time_left <= 0.0:
-			time_left = 0.0
-			_finish_level(false)
-			return
+	for_sale_timer -= delta
+	if for_sale_timer <= 0.0:
+		for_sale_timer = randf_range(12.0, 20.0)
+		_trigger_npc_for_sale()
+
+	if not _active_order.is_empty():
+		_active_order["elapsed"] = float(_active_order["elapsed"]) + delta
+		if float(_active_order["elapsed"]) >= float(_active_order["duration"]):
+			_complete_active_order()
+
+	for p in plots:
+		p.tick(delta, speed_mult)
+	for w in workers:
+		w.tick(delta, speed_mult)
+	for v in villagers:
+		v.tick(delta)
+
+	_tut_t += delta
+	if _tut_arrow != null and _tut_arrow.visible:
+		_tut_arrow.position.y += sin(_tut_t * 6.0) * 0.45
 
 	_refresh_hud()
+	_check_goals()
 
 
-func _has_workshop() -> bool:
+func _refresh_hud() -> void:
+	if _gold_label != null:
+		_gold_label.text = _fmt_num(gold)
+	if _mat_label != null:
+		_mat_label.text = _fmt_num(materials)
+	if _worker_label != null:
+		var free_w: int = maxi(0, total_workers - busy_workers)
+		_worker_label.text = "%d/%d" % [free_w, total_workers]
+
+	if _time_label != null:
+		if GameState.relaxed_mode:
+			_time_label.text = "休闲"
+			if _top_arrow != null:
+				_top_arrow.rotation = 0.0
+		else:
+			var secs: int = int(ceil(time_left))
+			_time_label.text = "%02d:%02d" % [secs / 60, secs % 60]
+			if _top_arrow != null:
+				var lim: float = maxf(1.0, float(level_data["time_limit"]))
+				var ratio: float = clampf(1.0 - time_left / lim, 0.0, 1.0)
+				_top_arrow.rotation = ratio * TAU
+
+	if _rent_arrow != null:
+		_rent_arrow.rotation = (rent_timer / RENT_CYCLE_SECONDS) * TAU
+	if _rent_val_label != null:
+		_rent_val_label.text = "$%s" % _fmt_num(get_projected_rent())
+
+	if _order_bar != null:
+		if not _active_order.is_empty() and active_tab != "goals":
+			_order_bar.visible = true
+			_order_bar.value = clampf(float(_active_order["elapsed"]) / maxf(0.1, float(_active_order["duration"])), 0.0, 1.0)
+		else:
+			_order_bar.visible = false
+
+	_refresh_goals_list()
+
+
+func _fmt_num(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	var cnt := 0
+	for i in range(s.length() - 1, -1, -1):
+		if cnt > 0 and cnt % 3 == 0:
+			out = "," + out
+		out = s[i] + out
+		cnt += 1
+	return out
+
+
+func get_projected_rent() -> int:
+	var total: int = 0
+	var mult: int = 2 if euphoria_active > 0.0 else 1
 	for p in plots:
-		if p.state == PlotNode.State.READY and p.building_id == "workshop" and not p.is_damaged:
-			return true
-	return false
-
-
-func _calc_expected_rent() -> int:
-	var total := 0
-	var mult := 2 if euphoria_active > 0.0 else 1
-	for p in plots:
-		if p.state == PlotNode.State.READY and not p.building_id.is_empty():
-			var rent := BuildingCatalog.get_rent(p.building_id, p.building_level) * mult
-			if p.is_shielded:
-				rent = int(round(float(rent) * 1.15))
-			if p.is_damaged:
-				rent = int(round(float(rent) * 0.4))
-			total += rent
+		if p.state in [PlotNode.State.READY, PlotNode.State.LISTED_FOR_SALE, PlotNode.State.BUYER_OFFER] and not p.is_damaged and not p.building_id.is_empty():
+			total += BuildingCatalog.get_rent(p.building_id, p.building_level) * mult
 	return total
 
 
 func collect_rent_cycle() -> Dictionary:
-	var total_gold_gain := 0
-	var total_mat_gain := 0
-	var mult := 2 if euphoria_active > 0.0 else 1
-
+	var total_gold: int = 0
+	var mult: int = 2 if euphoria_active > 0.0 else 1
 	for p in plots:
-		if p.state == PlotNode.State.READY and not p.building_id.is_empty():
-			var rent := BuildingCatalog.get_rent(p.building_id, p.building_level) * mult
-			if p.is_shielded:
-				rent = int(round(float(rent) * 1.15))
-			if p.is_damaged:
-				rent = int(round(float(rent) * 0.4))
-			total_gold_gain += rent
-			var def := BuildingCatalog.get_def(p.building_id)
-			var bonus_mat := int(def.get("bonus_materials", 0))
-			if bonus_mat > 0 and not p.is_damaged:
-				total_mat_gain += bonus_mat
-			if rent > 0:
-				p.spawn_floating_text("+$%d" % rent, Color(1.0, 0.90, 0.25))
-				p.play_rent_fx()
-				p.play_door_anim()
-
-	if total_gold_gain > 0:
-		gold += total_gold_gain
-		AudioManager.play_sfx("rent_premium" if mult > 1 else "rent")
-	if total_mat_gain > 0:
-		materials += total_mat_gain
-
-	_refresh_hud()
-	_check_goals()
-	return {"gold": total_gold_gain, "materials": total_mat_gain}
+		if p.state in [PlotNode.State.READY, PlotNode.State.LISTED_FOR_SALE, PlotNode.State.BUYER_OFFER] and not p.is_damaged and not p.building_id.is_empty():
+			var r: int = BuildingCatalog.get_rent(p.building_id, p.building_level) * mult
+			if r > 0:
+				total_gold += r
+				p.play_rent_fx(r)
+	if total_gold > 0:
+		gold += total_gold
+		AudioManager.play_sfx("rent_premium" if euphoria_active > 0.0 else "rent")
+	return {"gold": total_gold}
 
 
 func _trigger_random_breakage() -> void:
 	var candidates: Array[PlotNode] = []
 	for p in plots:
-		if p.state == PlotNode.State.READY and not p.is_damaged and not p.is_shielded and not p.building_id.is_empty():
+		if p.state == PlotNode.State.READY and not p.is_damaged and not p.is_shielded:
 			candidates.append(p)
 	if candidates.is_empty():
 		return
-	var target := candidates[randi() % candidates.size()]
-	target.set_damaged(true)
-	target.spawn_floating_text("需要修理!", Color(1.0, 0.4, 0.35))
+	var pick: PlotNode = candidates[randi() % candidates.size()]
+	pick.set_damaged(true)
 	AudioManager.play_sfx("breakage")
-	if selected_plot == target:
-		_refresh_desk()
 
 
-func _on_plot_tapped(plot: PlotNode) -> void:
-	if is_game_over or is_paused:
-		return
-	dismiss_intro_dialog()
-	AudioManager.play_sfx("slot")
-	if selected_plot == plot:
-		select_plot(null)
-	else:
-		select_plot(plot)
-
-
-func select_plot(plot: PlotNode) -> void:
-	for p in plots:
-		p.set_selected(p == plot)
-	selected_plot = plot
-	if plot != null:
-		active_tab = "slot"
-	elif active_tab == "slot":
-		active_tab = "goals"
-	_refresh_desk()
-
-
-func _switch_tab(tab_name: String) -> void:
-	dismiss_intro_dialog()
-	AudioManager.play_sfx("click")
-	if tab_name != "slot" and selected_plot != null:
-		for p in plots:
-			p.set_selected(false)
-		selected_plot = null
-	active_tab = tab_name
-	_refresh_desk()
-
-
-func _free_workers() -> int:
-	return max(0, total_workers - busy_workers)
-
-
-func _spawn_worker_for_plot(plot: PlotNode, count: int) -> void:
-	var assigned := 0
-	for w in workers:
-		if is_instance_valid(w) and w.is_available():
-			w.assign_plot(plot)
-			assigned += 1
-			if assigned >= count:
-				return
-	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
-	while assigned < count:
-		var w := WorkerAgent.new()
-		_workers_layer.add_child(w)
-		w.setup(road_graph, hub, hub)
-		w.assign_plot(plot)
-		workers.append(w)
-		assigned += 1
-
-
-func try_build_on_selected(b_id: String) -> bool:
-	if selected_plot == null or selected_plot.state != PlotNode.State.EMPTY_PLAYER:
-		return false
-	if not (b_id in unlocked_blueprints):
-		return false
-	var def := BuildingCatalog.get_def(b_id)
-	if def.is_empty():
-		return false
-	var mat_cost := int(def["materials_cost"])
-	var req_workers := int(def["workers"])
-	if materials < mat_cost or _free_workers() < req_workers:
-		AudioManager.play_sfx("blocked")
-		return false
-
-	materials -= mat_cost
-	busy_workers += req_workers
-	selected_plot.start_build(b_id, float(def["build_time"]), req_workers)
-	_spawn_worker_for_plot(selected_plot, req_workers)
-	AudioManager.play_sfx("build_start")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_upgrade_selected() -> bool:
-	if selected_plot == null or selected_plot.state != PlotNode.State.READY:
-		return false
-	if selected_plot.building_level >= 3 or selected_plot.is_damaged:
-		AudioManager.play_sfx("blocked")
-		return false
-	var cost := BuildingCatalog.get_upgrade_cost(selected_plot.building_id, selected_plot.building_level)
-	if materials < cost or _free_workers() < 1:
-		AudioManager.play_sfx("blocked")
-		return false
-
-	materials -= cost
-	busy_workers += 1
-	selected_plot.start_upgrade(4.0, 1)
-	_spawn_worker_for_plot(selected_plot, 1)
-	AudioManager.play_sfx("upgrade_start")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_repair_selected() -> bool:
-	if selected_plot == null or selected_plot.state != PlotNode.State.READY or not selected_plot.is_damaged:
-		return false
-	var cost := BuildingCatalog.get_repair_cost(selected_plot.building_id)
-	if materials < cost or _free_workers() < 1:
-		AudioManager.play_sfx("blocked")
-		return false
-
-	materials -= cost
-	busy_workers += 1
-	selected_plot.start_repair(3.0, 1)
-	_spawn_worker_for_plot(selected_plot, 1)
-	AudioManager.play_sfx("repair_start")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_strengthen_selected() -> bool:
-	if selected_plot == null or selected_plot.state != PlotNode.State.READY:
-		return false
-	if selected_plot.is_damaged or selected_plot.is_shielded:
-		AudioManager.play_sfx("blocked")
-		return false
-	if gold < STRENGTHEN_COST_GOLD or _free_workers() < 1:
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= STRENGTHEN_COST_GOLD
-	busy_workers += 1
-	selected_plot.start_strengthen(3.5, 1)
-	_spawn_worker_for_plot(selected_plot, 1)
-	AudioManager.play_sfx("upgrade_start")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_buy_selected() -> bool:
-	if selected_plot == null:
-		return false
-	if not (selected_plot.state in [PlotNode.State.EMPTY_NONPLAYER, PlotNode.State.FOR_SALE]):
-		return false
-	var cost := selected_plot.buy_cost
-	if gold < cost:
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= cost
-	selected_plot.complete_purchase()
-	selected_plot.spawn_floating_text("已购入!", Color(0.5, 1.0, 0.55))
-	AudioManager.play_sfx("bought")
-	_refresh_hud()
-	_refresh_desk()
-	_check_goals()
-	return true
-
-
-func _on_plot_buyer_arrived(plot: PlotNode) -> void:
-	plot.spawn_floating_text("买主出价 $%d!" % plot.buyer_offer_price, Color(0.55, 1.0, 0.55))
-	AudioManager.play_sfx("customer_call")
-	if selected_plot == plot:
-		_refresh_desk()
-
-
-func try_sell_selected() -> bool:
-	if selected_plot == null or selected_plot.state != PlotNode.State.READY or selected_plot.is_damaged:
-		AudioManager.play_sfx("blocked")
-		return false
-	var price := BuildingCatalog.get_sell_price(selected_plot.building_id, selected_plot.building_level)
-	selected_plot.start_list_for_sale(price)
-	selected_plot.spawn_floating_text("挂牌待售", Color(1.0, 0.92, 0.4))
-	AudioManager.play_sfx("for_sale_player")
-	_refresh_desk()
-	return true
-
-
-func try_accept_offer_selected() -> bool:
-	if selected_plot == null or selected_plot.state != PlotNode.State.BUYER_OFFER:
-		return false
-	var price := selected_plot.buyer_offer_price
-	gold += price
-	selected_plot.complete_sell()
-	selected_plot.spawn_floating_text("成交 +$%d" % price, Color(1.0, 0.9, 0.35))
-	AudioManager.play_sfx("sold")
-	_refresh_hud()
-	_refresh_desk()
-	_check_goals()
-	return true
-
-
-func try_reject_offer_selected() -> bool:
-	if selected_plot == null:
-		return false
-	if not (selected_plot.state in [PlotNode.State.LISTED_FOR_SALE, PlotNode.State.BUYER_OFFER]):
-		return false
-	selected_plot.cancel_sale()
-	selected_plot.spawn_floating_text("取消出售", Color(0.95, 0.85, 0.65))
-	AudioManager.play_sfx("click")
-	_refresh_desk()
-	return true
-
-
-func try_demolish_selected() -> bool:
-	if selected_plot == null or selected_plot.state != PlotNode.State.READY:
-		return false
-	if _free_workers() < 1:
-		AudioManager.play_sfx("blocked")
-		return false
-	busy_workers += 1
-	selected_plot.start_demolish(2.5, 1)
-	_spawn_worker_for_plot(selected_plot, 1)
-	AudioManager.play_sfx("demolish_start")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_hire_worker(count: int = 1, cost: int = HIRE_WORKER_COST) -> bool:
-	if not _active_order.is_empty():
-		AudioManager.play_sfx("blocked")
-		return false
-	if gold < cost or total_workers + count > 6:
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= cost
-	_active_order = {"kind": "worker", "count": count, "elapsed": 0.0, "duration": 2.0}
-	AudioManager.play_sfx("order_workers")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func _effective_mat_cost(base_cost: int) -> int:
-	return int(round(float(base_cost) * 0.8)) if _has_workshop() else base_cost
-
-
-func try_buy_materials(amount: int = BUY_MATERIALS_AMOUNT, base_cost: int = BUY_MATERIALS_COST) -> bool:
-	if not _active_order.is_empty():
-		AudioManager.play_sfx("blocked")
-		return false
-	var cost := _effective_mat_cost(base_cost)
-	if gold < cost:
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= cost
-	_active_order = {"kind": "materials", "amount": amount, "elapsed": 0.0, "duration": 1.5}
-	AudioManager.play_sfx("order_materials")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func _complete_active_order() -> void:
-	var kind := str(_active_order.get("kind", ""))
-	if kind == "worker":
-		var count := int(_active_order.get("count", 1))
-		total_workers += count
-		var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
-		var entry: Vector2 = road_graph.nodes[0] if not road_graph.nodes.is_empty() else hub
-		for i in range(count):
-			var w := WorkerAgent.new()
-			_workers_layer.add_child(w)
-			w.setup(road_graph, hub, entry + Vector2(i * 14, 0))
-			workers.append(w)
-	elif kind == "materials":
-		var amount := int(_active_order.get("amount", 100))
-		materials += amount
-	_active_order.clear()
-	AudioManager.play_sfx("order_ready")
-	_refresh_hud()
-	_refresh_desk()
-
-
-func try_unlock_blueprint(b_id: String) -> bool:
-	if b_id in unlocked_blueprints:
-		return false
-	var def := BuildingCatalog.get_def(b_id)
-	if def.is_empty():
-		return false
-	var cost := int(def["blueprint_cost"])
-	if gold < cost:
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= cost
-	unlocked_blueprints.append(b_id)
-	AudioManager.play_sfx("order_blueprint")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_cast_speed() -> bool:
-	if not bool(level_data.get("enable_spells", false)):
-		return false
-	if speed_cd > 0.0 or gold < SPEED_SPELL_COST:
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= SPEED_SPELL_COST
-	speed_active = SPEED_SPELL_DURATION
-	speed_cd = SPEED_SPELL_COOLDOWN
-	AudioManager.play_sfx("spell_speed")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_cast_euphoria() -> bool:
-	if not bool(level_data.get("enable_spells", false)):
-		return false
-	if euphoria_cd > 0.0 or gold < EUPHORIA_SPELL_COST:
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= EUPHORIA_SPELL_COST
-	euphoria_active = EUPHORIA_SPELL_DURATION
-	euphoria_cd = EUPHORIA_SPELL_COOLDOWN
-	AudioManager.play_sfx("spell_euphoria")
-	_refresh_hud()
-	_refresh_desk()
-	return true
-
-
-func try_cast_force_sell() -> bool:
-	if not bool(level_data.get("enable_spells", false)):
-		return false
-	if force_sell_cd > 0.0 or gold < FORCE_SELL_SPELL_COST:
-		AudioManager.play_sfx("blocked")
-		return false
+func _trigger_npc_for_sale() -> void:
 	var candidates: Array[PlotNode] = []
 	for p in plots:
-		if p.state in [PlotNode.State.FOR_SALE, PlotNode.State.EMPTY_NONPLAYER] and p.buy_cost > 100:
+		if p.state in [PlotNode.State.NPC_BUILDING, PlotNode.State.EMPTY_NONPLAYER]:
 			candidates.append(p)
 	if candidates.is_empty():
-		AudioManager.play_sfx("blocked")
-		return false
-	gold -= FORCE_SELL_SPELL_COST
-	force_sell_cd = FORCE_SELL_SPELL_COOLDOWN
-	var target := candidates[0]
-	target.buy_cost = int(round(float(target.buy_cost) * 0.55))
-	target.spawn_floating_text("半价甩卖!", Color(0.8, 0.55, 1.0))
-	AudioManager.play_sfx("spell_euphoria")
-	_refresh_hud()
-	_refresh_desk()
-	return true
+		return
+	var pick: PlotNode = candidates[randi() % candidates.size()]
+	pick.set_npc_for_sale(true)
+	AudioManager.play_sfx("for_sale")
 
 
-func _on_plot_work_finished(plot: PlotNode, finished_action: String, workers_used: int) -> void:
-	busy_workers = max(0, busy_workers - workers_used)
-	match finished_action:
-		"build":
-			plot.spawn_floating_text("建造完成!", Color(0.55, 1.0, 0.55))
-			AudioManager.play_sfx("build_ready")
-		"upgrade":
-			upgrade_count += 1
-			plot.spawn_floating_text("升级至 %d 级!" % plot.building_level, Color(1.0, 0.88, 0.35))
-			AudioManager.play_sfx("upgrade_ready")
-		"repair":
-			repair_count += 1
-			plot.spawn_floating_text("修理完成!", Color(0.55, 0.95, 1.0))
-			AudioManager.play_sfx("repair_ready")
-		"strengthen":
-			plot.spawn_floating_text("已加固! +15%", Color(1.0, 0.85, 0.35))
-			AudioManager.play_sfx("upgrade_ready")
-		"demolish":
-			plot.spawn_floating_text("已拆除", Color(0.95, 0.75, 0.55))
-			AudioManager.play_sfx("demolish_ready")
+func _check_goals() -> void:
+	var goals: Array = level_data.get("goals", [])
+	var all_done: bool = true
+	for i in range(goals.size()):
+		var g: Dictionary = goals[i]
+		var cur: int = _goal_progress(g)
+		var tgt: int = int(g.get("target", 1))
+		var done: bool = cur >= tgt
+		if done and not completed_goals.has(i):
+			completed_goals[i] = true
+			AudioManager.play_sfx("goal")
+		if not done:
+			all_done = false
 
-	_refresh_hud()
-	_refresh_desk()
-	_check_goals()
+	for i in range(_goal_medals.size()):
+		var m := _goal_medals[i] as TextureRect
+		if m != null:
+			m.visible = i < goals.size()
+			var glow := m.get_node_or_null("Glow") as TextureRect
+			if glow != null:
+				glow.visible = completed_goals.has(i)
+
+	if all_done and goals.size() > 0:
+		_trigger_end(true)
 
 
-func get_goal_progress(goal: Dictionary) -> int:
-	var gtype := str(goal["type"])
+func _goal_progress(g: Dictionary) -> int:
+	var gtype := str(g.get("type", ""))
 	match gtype:
+		"own_building":
+			var bid := str(g.get("building", ""))
+			var cnt: int = 0
+			for p in plots:
+				if p.is_player_owned_building() and p.building_id == bid and p.state != PlotNode.State.BUILDING:
+					cnt += 1
+			return cnt
+		"own_building_min_level":
+			var bid := str(g.get("building", ""))
+			var min_lv: int = int(g.get("min_level", 2))
+			var cnt: int = 0
+			for p in plots:
+				if p.is_player_owned_building() and p.building_id == bid and p.building_level >= min_lv:
+					cnt += 1
+			return cnt
+		"rent_income":
+			return get_projected_rent()
 		"gold":
 			return gold
 		"upgrade_count":
 			return upgrade_count
 		"repair_count":
 			return repair_count
-		"own_building":
-			var target_b := str(goal["building"])
-			var count := 0
-			for p in plots:
-				if p.state == PlotNode.State.READY and p.building_id == target_b:
-					count += 1
-			return count
-		"own_building_min_level":
-			var target_b2 := str(goal["building"])
-			var min_lv := int(goal["min_level"])
-			var count2 := 0
-			for p in plots:
-				if p.state == PlotNode.State.READY and p.building_id == target_b2 and p.building_level >= min_lv:
-					count2 += 1
-			return count2
-		"own_any_min_level":
-			var min_lv2 := int(goal["min_level"])
-			var count3 := 0
-			for p in plots:
-				if p.state == PlotNode.State.READY and not p.building_id.is_empty() and p.building_level >= min_lv2:
-					count3 += 1
-			return count3
+		"strengthen_count":
+			return strengthen_count
+		"workers":
+			return total_workers
 	return 0
 
 
-func _check_goals() -> void:
-	if is_game_over:
+func _refresh_goals_list() -> void:
+	if _goals_list == null or not _goals_view.visible:
 		return
-	var goals: Array = level_data["goals"]
-	var all_done := true
+	var goals: Array = level_data.get("goals", [])
+	while _goals_list.get_child_count() > goals.size():
+		var c := _goals_list.get_child(_goals_list.get_child_count() - 1)
+		_goals_list.remove_child(c)
+		c.queue_free()
+
 	for i in range(goals.size()):
 		var g: Dictionary = goals[i]
-		var cur := get_goal_progress(g)
-		var target := int(g["target"])
-		if cur >= target:
-			if not completed_goals.has(i):
-				completed_goals[i] = true
-				AudioManager.play_sfx("goal")
+		var cur: int = _goal_progress(g)
+		var tgt: int = int(g.get("target", 1))
+		var done: bool = cur >= tgt
+		var row: HBoxContainer
+		if i < _goals_list.get_child_count():
+			row = _goals_list.get_child(i) as HBoxContainer
 		else:
-			all_done = false
+			row = HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var cb := TextureRect.new()
+			cb.name = "CB"
+			cb.custom_minimum_size = Vector2(22, 22)
+			cb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			cb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			row.add_child(cb)
+			var lbl := Label.new()
+			lbl.name = "Lbl"
+			lbl.add_theme_font_size_override("font_size", 15)
+			lbl.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.02))
+			lbl.add_theme_constant_override("outline_size", 3)
+			row.add_child(lbl)
+			_goals_list.add_child(row)
 
-	if active_tab == "goals":
-		_refresh_desk()
-	for i in range(mini(_goal_medals.size(), goals.size())):
-		var medal: TextureRect = _goal_medals[i]
-		var done := completed_goals.has(i)
-		medal.modulate = Color(1.0, 1.0, 1.0) if done else Color(0.55, 0.52, 0.48, 0.75)
-		var glow := medal.get_node_or_null("Glow")
-		if glow != null:
-			glow.visible = done
-	if all_done:
-		_finish_level(true)
+		var cb_node := row.get_node("CB") as TextureRect
+		cb_node.texture = GameState.make_atlas("res://assets/images/game_ui/GoalCheckbox.png", 1 if done else 0, 0, 3, 1)
+		var lbl_node := row.get_node("Lbl") as Label
+		var disp_cur: int = mini(cur, tgt)
+		lbl_node.text = "%s (%s/%s)" % [str(g["label"]), _fmt_num(disp_cur), _fmt_num(tgt)]
+		lbl_node.add_theme_color_override("font_color", Color(0.65, 1.0, 0.65) if done else Color(1.0, 0.96, 0.84))
 
 
-func _finish_level(won: bool) -> void:
+func _trigger_end(won: bool) -> void:
 	is_game_over = true
 	if _end_modal == null:
 		return
 	_end_modal.visible = true
 	if won:
 		AudioManager.play_sfx("win")
-		var stars := 3
-		if not GameState.relaxed_mode:
-			var limit := float(level_data["time_limit"])
-			if time_left < limit * 0.25:
-				stars = 2
+		var lim: float = maxf(1.0, float(level_data["time_limit"]))
+		var ratio: float = 1.0 if GameState.relaxed_mode else time_left / lim
+		var stars: int = 3 if ratio >= 0.35 else (2 if ratio >= 0.15 else 1)
 		GameState.record_level_win(int(level_data["id"]), stars)
-		_end_stamp.texture = GameState.make_atlas("res://assets/images/interface/LF_Stamps.png", 0, 0, 1, 3)
-		_end_title.text = "你的完美表现足以获得一枚金牌！" if stars == 3 else "恭喜通关！"
-		_end_detail.text = "评价：%s\n剩余金币：$%d  |  建筑材料：%d" % ["★".repeat(stars), gold, materials]
+		_end_title.text = "你的完美表现足以获得一枚金牌！" if stars >= 3 else "这枚银牌颁给你！随时可再挑战金牌！"
+		_end_detail.text = "评价：%s   金币：$%s" % ["★".repeat(stars), _fmt_num(gold)]
+		_end_stamp.texture = GameState.make_atlas("res://assets/images/interface/LF_Stamps.png", 0, 0 if stars >= 3 else 1, 1, 3)
 		_end_next_btn.visible = int(level_data["id"]) < LevelCatalog.get_level_count()
 	else:
 		AudioManager.play_sfx("lose")
+		_end_title.text = "我们的时间不够了！"
+		_end_detail.text = "重新来一次，我相信你一定能成功！"
 		_end_stamp.texture = GameState.make_atlas("res://assets/images/interface/LF_Stamps.png", 0, 2, 1, 3)
-		_end_title.text = "时间耗尽"
-		_end_detail.text = "失败是成功之母，再来一次吧！"
 		_end_next_btn.visible = false
 
 
-func _refresh_hud() -> void:
-	if _gold_label == null:
-		return
-	_gold_label.text = "%d" % gold
-	_mat_label.text = "%d" % materials
-	_worker_label.text = "%d/%d" % [_free_workers(), total_workers]
-	if _rent_arrow != null:
-		_rent_arrow.rotation = (rent_timer / RENT_CYCLE_SECONDS) * TAU
-	if _rent_val_label != null:
-		_rent_val_label.text = "$%d" % _calc_expected_rent()
-	if GameState.relaxed_mode:
-		_time_label.text = "休闲"
-		if _top_arrow != null:
-			_top_arrow.rotation = 0.0
+func select_plot(plot: PlotNode) -> void:
+	if selected_plot != null and is_instance_valid(selected_plot):
+		selected_plot.set_selected(false)
+	selected_plot = plot
+	slot_submenu = "root"
+	if selected_plot != null:
+		selected_plot.set_selected(true)
+		active_tab = "slot"
 	else:
-		var secs := int(ceil(time_left))
-		_time_label.text = "%02d:%02d" % [secs / 60, secs % 60]
-		_time_label.add_theme_color_override("font_color", Color(1.0, 0.36, 0.30) if secs <= 30 else Color(1.0, 0.96, 0.85))
-		var limit := maxf(1.0, float(level_data.get("time_limit", 180.0)))
-		if _top_arrow != null:
-			_top_arrow.rotation = (1.0 - time_left / limit) * TAU
+		active_tab = "goals"
+	_rebuild_desk()
+	_advance_tutorial_on_event("select_plot")
 
 
-func _refresh_desk() -> void:
-	if _desk_row == null:
+func _on_plot_tapped(plot: PlotNode) -> void:
+	if is_paused or is_game_over:
 		return
-	for child in _desk_row.get_children():
-		child.queue_free()
-
-	for k in _tab_btns.keys():
-		var tb: TextureButton = _tab_btns[k]
-		if tb != null:
-			tb.position.y = 609.0 if k == active_tab else 603.0
-
-	match active_tab:
-		"goals":
-			_desk_bg.texture = load("res://assets/images/game_ui/TabMoneyGoals.png")
-			_avatar_img.texture = load("res://assets/images/avatars/AvatarMoney.png")
-			_avatar_name.text = "关卡目标"
-			_desk_title.text = "目标:"
-			_desk_hint.text = "现行租金：$%d / 轮%s" % [_calc_expected_rent(), "（工厂8折已生效）" if _has_workshop() else ""]
-			_populate_goals_on_ledger()
-		"materials":
-			_desk_bg.texture = load("res://assets/images/game_ui/TabMaterials.png")
-			_avatar_img.texture = load("res://assets/images/avatars/AvatarMaterials.png")
-			_avatar_name.text = "建筑材料"
-			_desk_title.text = "建筑材料:"
-			_desk_hint.text = "单次购入量越大越合算！（已有工厂：8折优惠）" if _has_workshop() else "建筑材料是建造、修理或升级所必须的，单次购入越大越合算！"
-			var c_small := _effective_mat_cost(BUY_MAT_SMALL_COST)
-			var c_mid := _effective_mat_cost(BUY_MATERIALS_COST)
-			var c_big := _effective_mat_cost(BUY_MATERIALS_BIG_COST)
-			_add_glossy_btn(
-				"res://assets/images/btns/materials/Materials_normal.png",
-				"res://assets/images/btns/materials/Materials_over.png",
-				"res://assets/images/btns/materials/Materials_down.png",
-				"res://assets/images/btns/materials/Materials_disabled.png",
-				load("res://assets/images/btns/materials/Materials_colored.png"),
-				"+%d材料\n$%d" % [BUY_MAT_SMALL_AMOUNT, c_small],
-				gold >= c_small,
-				func() -> void: try_buy_materials(BUY_MAT_SMALL_AMOUNT, BUY_MAT_SMALL_COST)
-			)
-			_add_glossy_btn(
-				"res://assets/images/btns/materials/Materials_normal.png",
-				"res://assets/images/btns/materials/Materials_over.png",
-				"res://assets/images/btns/materials/Materials_down.png",
-				"res://assets/images/btns/materials/Materials_disabled.png",
-				load("res://assets/images/btns/materials/Materials_colored.png"),
-				"+%d材料\n$%d" % [BUY_MATERIALS_AMOUNT, c_mid],
-				gold >= c_mid,
-				func() -> void: try_buy_materials(BUY_MATERIALS_AMOUNT, BUY_MATERIALS_COST)
-			)
-			_add_glossy_btn(
-				"res://assets/images/btns/materials/Materials_normal.png",
-				"res://assets/images/btns/materials/Materials_over.png",
-				"res://assets/images/btns/materials/Materials_down.png",
-				"res://assets/images/btns/materials/Materials_disabled.png",
-				load("res://assets/images/btns/materials/Materials_colored.png"),
-				"+%d材料\n$%d" % [BUY_MATERIALS_BIG_AMOUNT, c_big],
-				gold >= c_big,
-				func() -> void: try_buy_materials(BUY_MATERIALS_BIG_AMOUNT, BUY_MATERIALS_BIG_COST)
-			)
-		"blueprints":
-			_desk_bg.texture = load("res://assets/images/game_ui/TabBlueprints.png")
-			_avatar_img.texture = load("res://assets/images/avatars/AvatarBluprints.png")
-			_avatar_name.text = "建设蓝图"
-			_desk_title.text = "建设蓝图:"
-			_desk_hint.text = "解锁住宅建筑或功能建筑蓝图"
-			for b_id_raw in level_data.get("available_blueprints", []):
-				var b_id := str(b_id_raw)
-				var def := BuildingCatalog.get_def(b_id)
-				var is_unlocked := b_id in unlocked_blueprints
-				var cost := int(def["blueprint_cost"])
-				var icon_tex := GameState.make_house_icon(int(def["icon_index"]), not is_unlocked)
-				var sub := "已解锁" if is_unlocked else "$%d" % cost
-				_add_glossy_btn(
-					"res://assets/images/btns/blueprints/Bluprints.png",
-					"res://assets/images/btns/blueprints/Bluprints_over.png",
-					"res://assets/images/btns/blueprints/Bluprints_down.png",
-					"res://assets/images/btns/blueprints/Bluprints_disabled.png",
-					icon_tex,
-					"%s\n%s" % [str(def["name"]), sub],
-					not is_unlocked and gold >= cost,
-					func() -> void: try_unlock_blueprint(b_id)
-				)
-		"spells":
-			_desk_bg.texture = load("res://assets/images/game_ui/TabSpells.png")
-			_avatar_img.texture = load("res://assets/images/avatars/AvatarSpells.png")
-			_avatar_name.text = "法术与矮人"
-			_desk_title.text = "法术与矮人:"
-			var spells_open := bool(level_data.get("enable_spells", false))
-			_desk_hint.text = "招募矮人或施放魔法（巧取豪夺/圣洁之光/加速）" if spells_open else "可在此招募矮人（法术第 3 关开放）"
-			_add_glossy_btn(
-				"res://assets/images/btns/spells/Spells1_3_normal.png",
-				"res://assets/images/btns/spells/Spells1_3_over.png",
-				"res://assets/images/btns/spells/Spells1_3_down.png",
-				"res://assets/images/btns/spells/Spells1_3_disabled.png",
-				load("res://assets/images/game_ui/IconWorker.png"),
-				"1个矮人\n$%d" % HIRE_WORKER_COST,
-				total_workers + 1 <= 6 and gold >= HIRE_WORKER_COST,
-				func() -> void: try_hire_worker(1, HIRE_WORKER_COST)
-			)
-			_add_glossy_btn(
-				"res://assets/images/btns/spells/Spells1_3_normal.png",
-				"res://assets/images/btns/spells/Spells1_3_over.png",
-				"res://assets/images/btns/spells/Spells1_3_down.png",
-				"res://assets/images/btns/spells/Spells1_3_disabled.png",
-				load("res://assets/images/game_ui/IconWorker.png"),
-				"2个矮人\n$%d" % HIRE_TWO_WORKERS_COST,
-				total_workers + 2 <= 6 and gold >= HIRE_TWO_WORKERS_COST,
-				func() -> void: try_hire_worker(2, HIRE_TWO_WORKERS_COST)
-			)
-			if spells_open:
-				var s_txt := "加速魔法\n$300" if speed_cd <= 0.0 else "冷却 %ds" % int(ceil(speed_cd))
-				_add_glossy_btn(
-					"res://assets/images/btns/spells/Spells1_3_normal.png",
-					"res://assets/images/btns/spells/Spells1_3_over.png",
-					"res://assets/images/btns/spells/Spells1_3_down.png",
-					"res://assets/images/btns/spells/Spells1_3_disabled.png",
-					load("res://assets/images/game_ui/SpellSpeed.png"),
-					s_txt,
-					speed_cd <= 0.0 and gold >= SPEED_SPELL_COST,
-					try_cast_speed
-				)
-				var e_txt := "圣洁之光\n$400" if euphoria_cd <= 0.0 else "冷却 %ds" % int(ceil(euphoria_cd))
-				_add_glossy_btn(
-					"res://assets/images/btns/spells/Spells1_3_normal.png",
-					"res://assets/images/btns/spells/Spells1_3_over.png",
-					"res://assets/images/btns/spells/Spells1_3_down.png",
-					"res://assets/images/btns/spells/Spells1_3_disabled.png",
-					load("res://assets/images/game_ui/SpellEuphoria.png"),
-					e_txt,
-					euphoria_cd <= 0.0 and gold >= EUPHORIA_SPELL_COST,
-					try_cast_euphoria
-				)
-				var f_txt := "巧取豪夺\n$550" if force_sell_cd <= 0.0 else "冷却 %ds" % int(ceil(force_sell_cd))
-				_add_glossy_btn(
-					"res://assets/images/btns/spells/Spells1_3_normal.png",
-					"res://assets/images/btns/spells/Spells1_3_over.png",
-					"res://assets/images/btns/spells/Spells1_3_down.png",
-					"res://assets/images/btns/spells/Spells1_3_disabled.png",
-					GameState.make_atlas("res://assets/images/btns/spells/Spells_colored.png", 0, 1, 1, 2),
-					f_txt,
-					force_sell_cd <= 0.0 and gold >= FORCE_SELL_SPELL_COST,
-					try_cast_force_sell
-				)
-		"slot":
-			_desk_bg.texture = load("res://assets/images/game_ui/TabSlot.png")
-			_populate_slot_actions()
-
-
-func _populate_goals_on_ledger() -> void:
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(384, 124)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.96, 0.90, 0.72, 0.94)
-	style.border_color = Color(0.55, 0.36, 0.14, 0.95)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	card.add_theme_stylebox_override("panel", style)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	card.add_child(col)
-	for g in level_data["goals"]:
-		var cur := get_goal_progress(g)
-		var target := int(g["target"])
-		var done := cur >= target
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var chk := TextureRect.new()
-		chk.custom_minimum_size = Vector2(22, 22)
-		chk.texture = GameState.make_atlas("res://assets/images/game_ui/GoalCheckbox.png", 1 if done else 0, 0, 3, 1)
-		chk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		chk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		row.add_child(chk)
-		var lbl := Label.new()
-		lbl.text = "%s  (%d / %d)" % [str(g["label"]), min(cur, target), target]
-		lbl.add_theme_font_size_override("font_size", 15)
-		lbl.add_theme_color_override("font_color", Color(0.12, 0.45, 0.10) if done else Color(0.24, 0.12, 0.03))
-		row.add_child(lbl)
-		col.add_child(row)
-	_desk_row.add_child(card)
-
-
-func _populate_slot_actions() -> void:
-	if selected_plot == null:
-		return
-	match selected_plot.state:
-		PlotNode.State.EMPTY_PLAYER:
-			_avatar_img.texture = load("res://assets/images/avatars/EmptyAvatar.png")
-			_avatar_name.text = "空地皮"
-			_desk_title.text = "造一间住宅 / 建筑"
-			_desk_hint.text = "点击选择建造"
-			for b_id in unlocked_blueprints:
-				var def := BuildingCatalog.get_def(b_id)
-				var mat_cost := int(def["materials_cost"])
-				var req_w := int(def["workers"])
-				var can_build := materials >= mat_cost and _free_workers() >= req_w
-				var icon_tex := GameState.make_house_icon(int(def["icon_index"]), not can_build)
-				_add_glossy_btn(
-					"res://assets/images/btns/emptyslot/EmptySlot.png",
-					"res://assets/images/btns/emptyslot/EmptySlot_over.png",
-					"res://assets/images/btns/emptyslot/EmptySlot_down.png",
-					"res://assets/images/btns/emptyslot/EmptySlot_disabled.png",
-					icon_tex,
-					"%s\n%d材 %d矮人" % [str(def["name"]), mat_cost, req_w],
-					can_build,
-					func() -> void: try_build_on_selected(b_id)
-				)
-		PlotNode.State.EMPTY_NONPLAYER:
-			_avatar_img.texture = load("res://assets/images/avatars/EmptyAvatar.png")
-			_avatar_name.text = "待售地皮"
-			_desk_title.text = "待售空地皮"
-			_desk_hint.text = "价格：$%d（点击购买）" % selected_plot.buy_cost
-			_add_glossy_btn(
-				"res://assets/images/btns/Buy.png",
-				"res://assets/images/btns/Buy_over.png",
-				"res://assets/images/btns/Buy_down.png",
-				"res://assets/images/btns/Buy_disabled.png",
-				null,
-				"购买地皮\n$%d" % selected_plot.buy_cost,
-				gold >= selected_plot.buy_cost,
-				try_buy_selected
-			)
-		PlotNode.State.FOR_SALE:
-			var def := BuildingCatalog.get_def(selected_plot.building_id)
-			_avatar_img.texture = GameState.make_house_icon(int(def.get("icon_index", 0)), false)
-			_avatar_name.text = "%s (待售)" % str(def.get("name", "住宅"))
-			_desk_title.text = "%s待售" % str(def.get("name", "住宅"))
-			_desk_hint.text = "市值：$%d（购入即可收租）" % selected_plot.buy_cost
-			_add_glossy_btn(
-				"res://assets/images/btns/Buy.png",
-				"res://assets/images/btns/Buy_over.png",
-				"res://assets/images/btns/Buy_down.png",
-				"res://assets/images/btns/Buy_disabled.png",
-				null,
-				"购买\n$%d" % selected_plot.buy_cost,
-				gold >= selected_plot.buy_cost,
-				try_buy_selected
-			)
-		PlotNode.State.READY:
-			var def := BuildingCatalog.get_def(selected_plot.building_id)
-			var rent := BuildingCatalog.get_rent(selected_plot.building_id, selected_plot.building_level)
-			if selected_plot.is_shielded:
-				rent = int(round(float(rent) * 1.15))
-			_avatar_img.texture = GameState.make_house_icon(int(def.get("icon_index", 0)), false)
-			_avatar_name.text = "%s %d级" % [str(def["name"]), selected_plot.building_level]
-			_desk_title.text = "选择建筑行为"
-			_desk_hint.text = "现行租金：$%d%s" % [rent, "（需修理!）" if selected_plot.is_damaged else ("（已加固）" if selected_plot.is_shielded else "")]
-			if selected_plot.building_level < 3:
-				var up_cost := BuildingCatalog.get_upgrade_cost(selected_plot.building_id, selected_plot.building_level)
-				_add_glossy_btn(
-					"res://assets/images/btns/building/Building2.png",
-					"res://assets/images/btns/building/Building2_over.png",
-					"res://assets/images/btns/building/Building2_down.png",
-					"res://assets/images/btns/building/Building2_disabled.png",
-					null,
-					"升级\n%d材料" % up_cost,
-					not selected_plot.is_damaged and materials >= up_cost and _free_workers() >= 1,
-					try_upgrade_selected
-				)
-			if selected_plot.is_damaged:
-				var rep_cost := BuildingCatalog.get_repair_cost(selected_plot.building_id)
-				_add_glossy_btn(
-					"res://assets/images/btns/building/Building3.png",
-					"res://assets/images/btns/building/Building3_over.png",
-					"res://assets/images/btns/building/Building3_down.png",
-					"res://assets/images/btns/building/Building3_disabled.png",
-					null,
-					"修理\n%d材料" % rep_cost,
-					materials >= rep_cost and _free_workers() >= 1,
-					try_repair_selected
-				)
-			elif not selected_plot.is_shielded:
-				_add_glossy_btn(
-					"res://assets/images/btns/building/Building6.png",
-					"res://assets/images/btns/building/Building6_over.png",
-					"res://assets/images/btns/building/Building6_down.png",
-					"res://assets/images/btns/building/Building6_disabled.png",
-					null,
-					"加固\n$%d" % STRENGTHEN_COST_GOLD,
-					gold >= STRENGTHEN_COST_GOLD and _free_workers() >= 1,
-					try_strengthen_selected
-				)
-			var sell_p := BuildingCatalog.get_sell_price(selected_plot.building_id, selected_plot.building_level)
-			_add_glossy_btn(
-				"res://assets/images/btns/building/Building1.png",
-				"res://assets/images/btns/building/Building1_over.png",
-				"res://assets/images/btns/building/Building1_down.png",
-				"res://assets/images/btns/building/Building1_disabled.png",
-				null,
-				"出售\n+$%d" % sell_p,
-				not selected_plot.is_damaged,
-				try_sell_selected
-			)
-			_add_glossy_btn(
-				"res://assets/images/btns/building/Building5.png",
-				"res://assets/images/btns/building/Building5_over.png",
-				"res://assets/images/btns/building/Building5_down.png",
-				"res://assets/images/btns/building/Building5_disabled.png",
-				null,
-				"拆除\n1矮人",
-				_free_workers() >= 1,
-				try_demolish_selected
-			)
-		PlotNode.State.LISTED_FOR_SALE:
-			var def := BuildingCatalog.get_def(selected_plot.building_id)
-			_avatar_img.texture = GameState.make_house_icon(int(def.get("icon_index", 0)), false)
-			_avatar_name.text = "%s (待售)" % str(def["name"])
-			_desk_title.text = "正在招揽买主..."
-			_desk_hint.text = "买主即将前来出价，也可取消出售"
-			_add_glossy_btn(
-				"res://assets/images/btns/Reject.png",
-				"res://assets/images/btns/Reject_over.png",
-				"res://assets/images/btns/Reject_down.png",
-				"res://assets/images/btns/Reject_disabled.png",
-				null,
-				"取消出售",
-				true,
-				try_reject_offer_selected
-			)
-		PlotNode.State.BUYER_OFFER:
-			var def := BuildingCatalog.get_def(selected_plot.building_id)
-			_avatar_img.texture = GameState.make_house_icon(int(def.get("icon_index", 0)), false)
-			_avatar_name.text = "%s (出价)" % str(def["name"])
-			_desk_title.text = "确定交易?"
-			_desk_hint.text = "买主出价：$%d" % selected_plot.buyer_offer_price
-			_add_glossy_btn(
-				"res://assets/images/btns/Accept.png",
-				"res://assets/images/btns/Accept_over.png",
-				"res://assets/images/btns/Accept_down.png",
-				"res://assets/images/btns/Accept_disabled.png",
-				null,
-				"成交\n+$%d" % selected_plot.buyer_offer_price,
-				true,
-				try_accept_offer_selected
-			)
-			_add_glossy_btn(
-				"res://assets/images/btns/Reject.png",
-				"res://assets/images/btns/Reject_over.png",
-				"res://assets/images/btns/Reject_down.png",
-				"res://assets/images/btns/Reject_disabled.png",
-				null,
-				"拒绝",
-				true,
-				try_reject_offer_selected
-			)
-		_:
-			var def := BuildingCatalog.get_def(selected_plot.building_id)
-			if not def.is_empty():
-				_avatar_img.texture = GameState.make_house_icon(int(def.get("icon_index", 0)), false)
-			_avatar_name.text = "施工中"
-			_desk_title.text = "正在建造..."
-			_desk_hint.text = "矮人已经出发，请稍待片刻"
-
-
-func _add_glossy_btn(n_path: String, h_path: String, d_path: String, dis_path: String, overlay_tex: Texture2D, caption: String, enabled: bool, callback: Callable) -> void:
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(74, 120)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 4)
-
-	var btn := TextureButton.new()
-	btn.custom_minimum_size = Vector2(58, 58)
-	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	btn.ignore_texture_size = true
-	btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	btn.texture_normal = load(n_path)
-	btn.texture_hover = load(h_path)
-	btn.texture_pressed = load(d_path)
-	btn.texture_disabled = load(dis_path)
-	btn.disabled = not enabled
-	btn.pressed.connect(callback)
-
-	if overlay_tex != null:
-		var icon := TextureRect.new()
-		icon.layout_mode = 1
-		icon.anchors_preset = Control.PRESET_FULL_RECT
-		icon.offset_left = 7
-		icon.offset_top = 7
-		icon.offset_right = -7
-		icon.offset_bottom = -7
-		icon.texture = overlay_tex
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(icon)
-
-	box.add_child(btn)
-
-	var pill := PanelContainer.new()
-	var pstyle := StyleBoxFlat.new()
-	pstyle.bg_color = Color(0.14, 0.09, 0.04, 0.86)
-	pstyle.border_color = Color(0.75, 0.58, 0.28, 0.85)
-	pstyle.set_border_width_all(1)
-	pstyle.set_corner_radius_all(6)
-	pstyle.content_margin_left = 4
-	pstyle.content_margin_right = 4
-	pstyle.content_margin_top = 2
-	pstyle.content_margin_bottom = 2
-	pill.add_theme_stylebox_override("panel", pstyle)
-
-	var lbl := Label.new()
-	lbl.text = caption
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
-	pill.add_child(lbl)
-	box.add_child(pill)
-
-	_desk_row.add_child(box)
+	AudioManager.play_sfx("slot_click")
+	if selected_plot == plot and active_tab == "slot":
+		select_plot(null)
+	else:
+		select_plot(plot)
 
 
 func _on_tab_goals_pressed() -> void:
 	_switch_tab("goals")
 
 
+func _on_tab_spells_pressed() -> void:
+	_switch_tab("spells")
+	_advance_tutorial_on_event("tab_spells")
+
+
 func _on_tab_materials_pressed() -> void:
 	_switch_tab("materials")
+	_advance_tutorial_on_event("tab_materials")
 
 
 func _on_tab_blueprints_pressed() -> void:
 	_switch_tab("blueprints")
 
 
-func _on_tab_spells_pressed() -> void:
-	_switch_tab("spells")
+func _switch_tab(tab_name: String) -> void:
+	if is_paused or is_game_over:
+		return
+	AudioManager.play_sfx("tab")
+	if selected_plot != null and is_instance_valid(selected_plot):
+		selected_plot.set_selected(false)
+		selected_plot = null
+	active_tab = tab_name
+	_spin_gears()
+	_rebuild_desk()
+
+
+func _spin_gears() -> void:
+	for g in [_gear_a, _gear_b]:
+		if g != null:
+			var tw := create_tween()
+			tw.tween_property(g, "rotation", g.rotation + PI * 0.75, 0.25)
+
+
+func _rebuild_desk() -> void:
+	for k in _tab_btns.keys():
+		var btn: TextureButton = _tab_btns[k]
+		if btn != null:
+			var target_y: float = 541.0 if k == active_tab else 557.0
+			var tw := create_tween()
+			tw.tween_property(btn, "position:y", target_y, 0.14)
+
+	var desk_map := {
+		"goals": "res://assets/images/game_ui/TabMoneyGoals.png",
+		"spells": "res://assets/images/game_ui/TabSpells.png",
+		"materials": "res://assets/images/game_ui/TabMaterials.png",
+		"blueprints": "res://assets/images/game_ui/TabBlueprints.png",
+		"slot": "res://assets/images/game_ui/TabSlot.png",
+	}
+	if _desk_bg != null:
+		_desk_bg.texture = load(str(desk_map.get(active_tab, desk_map["goals"]))) as Texture2D
+
+	_goals_view.visible = active_tab == "goals"
+	_action_view.visible = active_tab != "goals"
+
+	var pbg_map := {"spells": 1, "materials": 2, "blueprints": 3, "slot": 4}
+	var p_row: int = int(pbg_map.get(active_tab, 0))
+	if _order_bar != null:
+		_order_bar.texture_under = GameState.make_atlas("res://assets/images/game_ui/ProgressBar_BG.png", 0, p_row, 1, 5)
+		_order_bar.texture_progress = GameState.make_atlas("res://assets/images/game_ui/ProgressBar.png", 0, p_row, 1, 5)
+
+	_update_avatar()
+
+	if _buttons_grid != null:
+		for c in _buttons_grid.get_children():
+			c.queue_free()
+
+	match active_tab:
+		"goals":
+			_refresh_goals_list()
+		"spells":
+			_build_spells_tab()
+		"materials":
+			_build_materials_tab()
+		"blueprints":
+			_build_blueprints_tab()
+		"slot":
+			_build_slot_tab()
+
+
+func _update_avatar() -> void:
+	if _avatar_img == null or _avatar_name == null:
+		return
+	match active_tab:
+		"goals":
+			_avatar_img.texture = load("res://assets/images/avatars/AvatarMoney.png") as Texture2D
+			_avatar_name.text = "关卡目标"
+		"spells":
+			_avatar_img.texture = load("res://assets/images/avatars/AvatarSpells.png") as Texture2D
+			_avatar_name.text = "法术与招募"
+		"materials":
+			_avatar_img.texture = load("res://assets/images/avatars/AvatarMaterials.png") as Texture2D
+			_avatar_name.text = "建筑材料"
+		"blueprints":
+			_avatar_img.texture = load("res://assets/images/avatars/AvatarBluprints.png") as Texture2D
+			_avatar_name.text = "建设蓝图"
+		"slot":
+			if selected_plot != null and not selected_plot.building_id.is_empty():
+				var def := BuildingCatalog.get_def(selected_plot.building_id)
+				_avatar_img.texture = GameState.make_house_icon(int(def["icon_index"]), false)
+				_avatar_name.text = str(def["name"])
+			else:
+				_avatar_img.texture = load("res://assets/images/avatars/EmptyAvatar.png") as Texture2D
+				_avatar_name.text = "空地皮"
+
+
+func _make_desk_btn(norm: String, over: String, down: String, dis: String, title: String, sub: String, enabled: bool, icon_tex: Texture2D, cb: Callable, w: int = 86, h: int = 128, locked: bool = false) -> TextureButton:
+	var btn := TextureButton.new()
+	btn.custom_minimum_size = Vector2(w, h)
+	btn.texture_normal = load(norm) as Texture2D
+	btn.texture_hover = load(over) as Texture2D
+	btn.texture_pressed = load(down) as Texture2D
+	btn.texture_disabled = load(dis) as Texture2D
+	btn.ignore_texture_size = true
+	btn.stretch_mode = TextureButton.STRETCH_SCALE
+	btn.disabled = not enabled
+	btn.pressed.connect(cb)
+
+	if icon_tex != null:
+		var ic := TextureRect.new()
+		ic.texture = icon_tex
+		ic.position = Vector2(10, 10)
+		ic.size = Vector2(w - 20, h - 54)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(ic)
+
+	if locked:
+		var lk := TextureRect.new()
+		lk.texture = load("res://assets/images/btns/Locked.png") as Texture2D
+		lk.position = Vector2(w * 0.5 - 16, 16)
+		lk.size = Vector2(32, 32)
+		lk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(lk)
+
+	var lbl := Label.new()
+	lbl.position = Vector2(2, h - 46)
+	lbl.size = Vector2(w - 4, 22)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.text = title
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82) if enabled else Color(0.68, 0.65, 0.60))
+	lbl.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.02))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(lbl)
+
+	if not sub.is_empty():
+		var slbl := Label.new()
+		slbl.position = Vector2(2, h - 25)
+		slbl.size = Vector2(w - 4, 20)
+		slbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slbl.text = sub
+		slbl.add_theme_font_size_override("font_size", 11)
+		slbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45) if enabled else Color(0.62, 0.58, 0.54))
+		slbl.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.02))
+		slbl.add_theme_constant_override("outline_size", 3)
+		slbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(slbl)
+
+	return btn
+
+
+func _build_spells_tab() -> void:
+	_desk_title.text = "法术与招募"
+	if not _active_order.is_empty():
+		_desk_hint.text = str(_active_order.get("label", "正在处理订单..."))
+	else:
+		_desk_hint.text = "雇佣矮人为你施工，或使用强力魔法。"
+
+	var hire_offers: Array[Dictionary] = MetaDB.get_hire_worker_offers()
+	var spells: Array[Dictionary] = MetaDB.get_spell_configs()
+	var spells_unlocked: bool = bool(level_data.get("enable_spells", false))
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	_buttons_grid.add_child(grid)
+
+	for i in range(mini(3, hire_offers.size())):
+		var off: Dictionary = hire_offers[i]
+		var cnt: int = int(off["count"])
+		var cost: int = int(off["cost"])
+		var can_buy: bool = gold >= cost and _active_order.is_empty()
+		var icon := GameState.make_atlas("res://assets/images/btns/spells/Spells_colored.png" if can_buy else "res://assets/images/btns/spells/Spells_grey.png", 0, 0, 1, 4)
+		var btn := _make_desk_btn(
+			"res://assets/images/btns/spells/Spells1_3_normal.png",
+			"res://assets/images/btns/spells/Spells1_3_over.png",
+			"res://assets/images/btns/spells/Spells1_3_down.png",
+			"res://assets/images/btns/spells/Spells1_3_disabled.png",
+			str(off["label"]), "$%s" % _fmt_num(cost), can_buy, icon,
+			func() -> void:
+				if try_hire_worker(cnt, cost):
+					_rebuild_desk()
+		, 130, 64)
+		grid.add_child(btn)
+
+	for i in range(spells.size()):
+		var sp: Dictionary = spells[i]
+		var sid := str(sp["id"])
+		var scost: int = int(sp["cost"])
+		var cd_left: float = speed_cd if sid == "speed" else (force_sell_cd if sid == "force_sell" else euphoria_cd)
+		var can_cast: bool = spells_unlocked and gold >= scost and cd_left <= 0.0
+		var icon := GameState.make_atlas("res://assets/images/btns/spells/Spells_colored.png" if can_cast else "res://assets/images/btns/spells/Spells_grey.png", 0, i + 1, 1, 4)
+		var sub_txt := "$%s" % _fmt_num(scost) if spells_unlocked else "未解锁"
+		if cd_left > 0.0:
+			sub_txt = "%ds" % int(ceil(cd_left))
+		var btn := _make_desk_btn(
+			"res://assets/images/btns/spells/Spells4_6_normal.png",
+			"res://assets/images/btns/spells/Spells4_6_over.png",
+			"res://assets/images/btns/spells/Spells4_6_down.png",
+			"res://assets/images/btns/spells/Spells4_6_disabled.png",
+			str(sp["name"]), sub_txt, can_cast, icon,
+			func() -> void:
+				var ok := false
+				if sid == "speed": ok = try_cast_speed()
+				elif sid == "force_sell": ok = try_cast_force_sell()
+				else: ok = try_cast_euphoria()
+				if ok:
+					_rebuild_desk()
+		, 130, 64, not spells_unlocked)
+		grid.add_child(btn)
+
+
+func _build_materials_tab() -> void:
+	_desk_title.text = "建筑材料"
+	if not _active_order.is_empty():
+		_desk_hint.text = str(_active_order.get("label", "正在运送建筑材料..."))
+	else:
+		_desk_hint.text = "订购建造和修理房屋所需的材料。"
+
+	var mat_offers: Array[Dictionary] = MetaDB.get_material_offers()
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	_buttons_grid.add_child(grid)
+
+	for i in range(mini(6, mat_offers.size())):
+		var off: Dictionary = mat_offers[i]
+		var amt: int = int(off["amount"])
+		var cost: int = int(off["cost"])
+		var can_buy: bool = gold >= cost and _active_order.is_empty()
+		var icon := load("res://assets/images/btns/materials/Materials_colored.png" if can_buy else "res://assets/images/btns/materials/Materials_grey.png") as Texture2D
+		var btn := _make_desk_btn(
+			"res://assets/images/btns/materials/Materials_normal.png",
+			"res://assets/images/btns/materials/Materials_over.png",
+			"res://assets/images/btns/materials/Materials_down.png",
+			"res://assets/images/btns/materials/Materials_disabled.png",
+			"%d 材料" % amt, "$%s" % _fmt_num(cost), can_buy, icon,
+			func() -> void:
+				if try_buy_materials(amt, cost):
+					_rebuild_desk()
+		, 130, 64)
+		grid.add_child(btn)
+
+
+func _build_blueprints_tab() -> void:
+	_desk_title.text = "建设蓝图"
+	_desk_hint.text = "解锁新建筑蓝图以建造更高级房屋。"
+	var avail: Array = level_data.get("available_blueprints", ["cottage"])
+	for bp_raw in avail:
+		var bid := str(bp_raw)
+		var def := BuildingCatalog.get_def(bid)
+		var owned: bool = bid in unlocked_blueprints
+		var cost: int = int(def.get("blueprint_cost", 13000))
+		var can_buy: bool = not owned and gold >= cost
+		var icon := GameState.make_house_icon(int(def["icon_index"]), not owned and not can_buy)
+		var btn := _make_desk_btn(
+			"res://assets/images/btns/blueprints/Bluprints.png",
+			"res://assets/images/btns/blueprints/Bluprints_over.png",
+			"res://assets/images/btns/blueprints/Bluprints_down.png",
+			"res://assets/images/btns/blueprints/Bluprints_disabled.png",
+			str(def["name"]), "已拥有" if owned else "$%s" % _fmt_num(cost), can_buy, icon,
+			func() -> void:
+				if try_buy_blueprint(bid):
+					_rebuild_desk()
+		, 86, 128, false)
+		_buttons_grid.add_child(btn)
+
+
+func _build_slot_tab() -> void:
+	if selected_plot == null or not is_instance_valid(selected_plot):
+		_switch_tab("goals")
+		return
+
+	var p: PlotNode = selected_plot
+	var free_w: int = maxi(0, total_workers - busy_workers)
+
+	if p.is_busy():
+		_desk_title.text = "施工进行中"
+		_desk_hint.text = "矮人正在赶往或施工中，请稍候..."
+		return
+
+	if p.state == PlotNode.State.EMPTY_PLAYER:
+		_desk_title.text = "空地皮"
+		if slot_submenu == "root":
+			_desk_hint.text = "选择要在此建造的建筑类型。"
+			var res_icon := GameState.make_atlas("res://assets/images/btns/emptyslot/ESIcons.png", 0, 1, 1, 5)
+			var fn_icon := GameState.make_atlas("res://assets/images/btns/emptyslot/ESIcons.png", 0, 2, 1, 5)
+			var sell_icon := GameState.make_atlas("res://assets/images/btns/emptyslot/ESIcons.png", 0, 0, 1, 5)
+			_buttons_grid.add_child(_make_desk_btn(
+				"res://assets/images/btns/emptyslot/EmptySlot.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_over.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_down.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_disabled.png",
+				"住宅", "建造房屋", true, res_icon,
+				func() -> void:
+					AudioManager.play_sfx("click")
+					slot_submenu = "residential"
+					_rebuild_desk()
+					_advance_tutorial_on_event("open_residential")
+			, 118, 124))
+			_buttons_grid.add_child(_make_desk_btn(
+				"res://assets/images/btns/emptyslot/EmptySlot.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_over.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_down.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_disabled.png",
+				"功能建筑", "辅助设施", true, fn_icon,
+				func() -> void:
+					AudioManager.play_sfx("click")
+					slot_submenu = "functional"
+					_rebuild_desk()
+			, 118, 124))
+			_buttons_grid.add_child(_make_desk_btn(
+				"res://assets/images/btns/emptyslot/EmptySlot.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_over.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_down.png",
+				"res://assets/images/btns/emptyslot/EmptySlot_disabled.png",
+				"出售地皮", "+$%s" % _fmt_num(int(BuildingCatalog.get_def("cottage")["empty_buy_price"])), true, sell_icon,
+				func() -> void:
+					gold += int(BuildingCatalog.get_def("cottage")["empty_buy_price"])
+					p.state = PlotNode.State.EMPTY_NONPLAYER
+					p.buy_cost = int(BuildingCatalog.get_def("cottage")["empty_buy_price"])
+					p._refresh_visuals()
+					AudioManager.play_sfx("sold")
+					select_plot(null)
+			, 118, 124))
+		else:
+			_desk_hint.text = "点击要建造的建筑（需要材料与空闲矮人）。"
+			_buttons_grid.add_child(_make_desk_btn(
+				"res://assets/images/btns/emptyslot/BuildingsSm.png",
+				"res://assets/images/btns/emptyslot/BuildingsSm_over.png",
+				"res://assets/images/btns/emptyslot/BuildingsSm_down.png",
+				"res://assets/images/btns/emptyslot/BuildingsSm.png",
+				"返回", "", true, null,
+				func() -> void:
+					slot_submenu = "root"
+					_rebuild_desk()
+			, 62, 124))
+			for bid in BuildingCatalog.ORDER:
+				var def := BuildingCatalog.get_def(bid)
+				var bt: int = int(def["btype"])
+				var is_res: bool = BuildingCatalog.is_residential(bt)
+				if (slot_submenu == "residential" and not is_res) or (slot_submenu == "functional" and is_res):
+					continue
+				if not (bid in unlocked_blueprints):
+					continue
+				var mcost: int = int(def["materials_cost"])
+				var wreq: int = int(def["workers"])
+				var can_build: bool = materials >= mcost and free_w >= wreq
+				var icon := GameState.make_house_icon(int(def["icon_index"]), not can_build)
+				_buttons_grid.add_child(_make_desk_btn(
+					"res://assets/images/btns/emptyslot/BuildingsLg.png",
+					"res://assets/images/btns/emptyslot/BuildingsLg_over.png",
+					"res://assets/images/btns/emptyslot/BuildingsLg_down.png",
+					"res://assets/images/btns/emptyslot/BuildingsLg_disabled.png",
+					str(def["name"]), "%d材 %d人" % [mcost, wreq], can_build, icon,
+					func() -> void:
+						if try_build_on_selected(bid):
+							_rebuild_desk()
+				, 96, 124))
+		return
+
+	if p.state in [PlotNode.State.EMPTY_NONPLAYER, PlotNode.State.FOR_SALE, PlotNode.State.NPC_BUILDING]:
+		var bname := "待售空地" if p.building_id.is_empty() else str(BuildingCatalog.get_def(p.building_id)["name"])
+		_desk_title.text = bname
+		var can_buy: bool = (p.state in [PlotNode.State.EMPTY_NONPLAYER, PlotNode.State.FOR_SALE]) and gold >= p.buy_cost
+		_desk_hint.text = "点击购买此产业 ($%s)" % _fmt_num(p.buy_cost) if p.state != PlotNode.State.NPC_BUILDING else "此产业暂未挂牌出售。"
+		if p.state != PlotNode.State.NPC_BUILDING:
+			_buttons_grid.add_child(_make_desk_btn(
+				"res://assets/images/btns/Buy.png",
+				"res://assets/images/btns/Buy_over.png",
+				"res://assets/images/btns/Buy_down.png",
+				"res://assets/images/btns/Buy_disabled.png",
+				"购买", "$%s" % _fmt_num(p.buy_cost), can_buy, null,
+				func() -> void:
+					if try_buy_selected():
+						_rebuild_desk()
+			, 148, 118))
+		return
+
+	if p.state == PlotNode.State.LISTED_FOR_SALE:
+		_desk_title.text = "挂牌出售中..."
+		_desk_hint.text = "正在等待买家前来报价..."
+		_buttons_grid.add_child(_make_desk_btn(
+			"res://assets/images/btns/Reject.png",
+			"res://assets/images/btns/Reject_over.png",
+			"res://assets/images/btns/Reject_down.png",
+			"res://assets/images/btns/Reject_disabled.png",
+			"取消出售", "", true, null,
+			func() -> void:
+				p.cancel_sale()
+				_rebuild_desk()
+		, 130, 110))
+		return
+
+	if p.state == PlotNode.State.BUYER_OFFER:
+		_desk_title.text = "收到买家报价!"
+		_desk_hint.text = "买家愿出价 $%s 收购这栋房子。" % _fmt_num(p.buyer_offer_price)
+		_buttons_grid.add_child(_make_desk_btn(
+			"res://assets/images/btns/Accept.png",
+			"res://assets/images/btns/Accept_over.png",
+			"res://assets/images/btns/Accept_down.png",
+			"res://assets/images/btns/Accept_disabled.png",
+			"同意出售", "+$%s" % _fmt_num(p.buyer_offer_price), true, null,
+			func() -> void:
+				if try_accept_offer_selected():
+					_rebuild_desk()
+		, 136, 110))
+		_buttons_grid.add_child(_make_desk_btn(
+			"res://assets/images/btns/Reject.png",
+			"res://assets/images/btns/Reject_over.png",
+			"res://assets/images/btns/Reject_down.png",
+			"res://assets/images/btns/Reject_disabled.png",
+			"拒绝", "", true, null,
+			func() -> void:
+				p.cancel_sale()
+				_rebuild_desk()
+		, 120, 110))
+		return
+
+	# READY player building
+	var bdef := BuildingCatalog.get_def(p.building_id)
+	var cur_rent: int = BuildingCatalog.get_rent(p.building_id, p.building_level)
+	_desk_title.text = "%s (Lv.%d)" % [str(bdef["name"]), p.building_level]
+	if p.is_damaged:
+		_desk_hint.text = "破旧的住宅不会带来租金，也无法出售！请尽快修理。"
+	else:
+		_desk_hint.text = "当前每轮租金：$%s" % _fmt_num(cur_rent)
+
+	if p.is_damaged:
+		var rmat: int = BuildingCatalog.get_repair_cost(p.building_id)
+		var rw: int = int(bdef.get("repair_workers", 1))
+		var can_rep: bool = materials >= rmat and free_w >= rw
+		_buttons_grid.add_child(_make_desk_btn(
+			"res://assets/images/btns/building/Building3.png",
+			"res://assets/images/btns/building/Building3_over.png",
+			"res://assets/images/btns/building/Building3_down.png",
+			"res://assets/images/btns/building/Building3_disabled.png",
+			"修理", "%d材 %d人" % [rmat, rw], can_rep, null,
+			func() -> void:
+				if try_repair_selected():
+					_rebuild_desk()
+		, 116, 118))
+	else:
+		var umat: int = BuildingCatalog.get_upgrade_cost(p.building_id, p.building_level)
+		var uw: int = BuildingCatalog.get_upgrade_workers(p.building_id, p.building_level)
+		var can_upg: bool = BuildingCatalog.is_residential(int(bdef["btype"])) and p.building_level < 4 and materials >= umat and free_w >= uw
+		_buttons_grid.add_child(_make_desk_btn(
+			"res://assets/images/btns/building/Building2.png",
+			"res://assets/images/btns/building/Building2_over.png",
+			"res://assets/images/btns/building/Building2_down.png",
+			"res://assets/images/btns/building/Building2_disabled.png",
+			"升级" if p.building_level < 4 else "已满级", "%d材 %d人" % [umat, uw] if p.building_level < 4 else "", can_upg, null,
+			func() -> void:
+				if try_upgrade_selected():
+					_rebuild_desk()
+		, 96, 118))
+		var scost: int = int(bdef.get("strengthen_cost", STRENGTHEN_DEFAULT_GOLD))
+		var can_str: bool = not p.is_shielded and gold >= scost and free_w >= 1
+		_buttons_grid.add_child(_make_desk_btn(
+			"res://assets/images/btns/building/Building6.png",
+			"res://assets/images/btns/building/Building6_over.png",
+			"res://assets/images/btns/building/Building6_down.png",
+			"res://assets/images/btns/building/Building6_disabled.png",
+			"加固" if not p.is_shielded else "已加固", "$%s" % _fmt_num(scost) if not p.is_shielded else "", can_str, null,
+			func() -> void:
+				if try_strengthen_selected():
+					_rebuild_desk()
+		, 96, 118))
+		_buttons_grid.add_child(_make_desk_btn(
+			"res://assets/images/btns/building/Building1.png",
+			"res://assets/images/btns/building/Building1_over.png",
+			"res://assets/images/btns/building/Building1_down.png",
+			"res://assets/images/btns/building/Building1_disabled.png",
+			"出售", "$%s" % _fmt_num(BuildingCatalog.get_sell_price(p.building_id, p.building_level)), true, null,
+			func() -> void:
+				if try_sell_selected():
+					_rebuild_desk()
+		, 96, 118))
+
+	var dw: int = int(bdef.get("demolish_workers", 1))
+	_buttons_grid.add_child(_make_desk_btn(
+		"res://assets/images/btns/building/Building5.png",
+		"res://assets/images/btns/building/Building5_over.png",
+		"res://assets/images/btns/building/Building5_down.png",
+		"res://assets/images/btns/building/Building5_disabled.png",
+		"拆除", "%d人" % dw, free_w >= dw, null,
+		func() -> void:
+			if try_demolish_selected():
+				_rebuild_desk()
+	, 96, 118))
+
+
+func try_build_on_selected(building_id: String) -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.EMPTY_PLAYER:
+		return false
+	var def := BuildingCatalog.get_def(building_id)
+	var mcost: int = int(def["materials_cost"])
+	var wreq: int = int(def["workers"])
+	if materials < mcost or (total_workers - busy_workers) < wreq:
+		AudioManager.play_sfx("blocked")
+		return false
+	materials -= mcost
+	busy_workers += wreq
+	selected_plot.start_build(building_id, float(def["build_time"]), wreq)
+	_dispatch_workers(selected_plot, wreq)
+	_advance_tutorial_on_event("start_build")
+	return true
+
+
+func try_upgrade_selected() -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.READY or selected_plot.is_damaged or selected_plot.building_level >= 4:
+		return false
+	var mcost: int = BuildingCatalog.get_upgrade_cost(selected_plot.building_id, selected_plot.building_level)
+	var wreq: int = BuildingCatalog.get_upgrade_workers(selected_plot.building_id, selected_plot.building_level)
+	if materials < mcost or (total_workers - busy_workers) < wreq:
+		AudioManager.play_sfx("blocked")
+		return false
+	materials -= mcost
+	busy_workers += wreq
+	selected_plot.start_upgrade(5.0, wreq)
+	_dispatch_workers(selected_plot, wreq)
+	_advance_tutorial_on_event("start_upgrade")
+	return true
+
+
+func try_repair_selected() -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.READY or not selected_plot.is_damaged:
+		return false
+	var def := BuildingCatalog.get_def(selected_plot.building_id)
+	var mcost: int = BuildingCatalog.get_repair_cost(selected_plot.building_id)
+	var wreq: int = int(def.get("repair_workers", 1))
+	if materials < mcost or (total_workers - busy_workers) < wreq:
+		AudioManager.play_sfx("blocked")
+		return false
+	materials -= mcost
+	busy_workers += wreq
+	selected_plot.start_repair(4.0, wreq)
+	_dispatch_workers(selected_plot, wreq)
+	_advance_tutorial_on_event("start_repair")
+	return true
+
+
+func try_strengthen_selected() -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.READY or selected_plot.is_shielded:
+		return false
+	var def := BuildingCatalog.get_def(selected_plot.building_id)
+	var scost: int = int(def.get("strengthen_cost", STRENGTHEN_DEFAULT_GOLD))
+	if gold < scost or (total_workers - busy_workers) < 1:
+		AudioManager.play_sfx("blocked")
+		return false
+	gold -= scost
+	busy_workers += 1
+	selected_plot.start_strengthen(3.5, 1)
+	_dispatch_workers(selected_plot, 1)
+	return true
+
+
+func try_demolish_selected() -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.READY:
+		return false
+	var def := BuildingCatalog.get_def(selected_plot.building_id)
+	var wreq: int = int(def.get("demolish_workers", 1))
+	if (total_workers - busy_workers) < wreq:
+		AudioManager.play_sfx("blocked")
+		return false
+	busy_workers += wreq
+	selected_plot.start_demolish(4.0, wreq)
+	_dispatch_workers(selected_plot, wreq)
+	return true
+
+
+func try_buy_selected() -> bool:
+	if selected_plot == null or not (selected_plot.state in [PlotNode.State.EMPTY_NONPLAYER, PlotNode.State.FOR_SALE]):
+		return false
+	if gold < selected_plot.buy_cost:
+		AudioManager.play_sfx("blocked")
+		return false
+	gold -= selected_plot.buy_cost
+	selected_plot.complete_purchase()
+	AudioManager.play_sfx("bought")
+	return true
+
+
+func try_sell_selected() -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.READY or selected_plot.is_damaged:
+		return false
+	var base_p: int = BuildingCatalog.get_sell_price(selected_plot.building_id, selected_plot.building_level)
+	selected_plot.start_list_for_sale(base_p)
+	AudioManager.play_sfx("for_sale_player")
+	return true
+
+
+func try_accept_offer_selected() -> bool:
+	if selected_plot == null or selected_plot.state != PlotNode.State.BUYER_OFFER:
+		return false
+	gold += selected_plot.buyer_offer_price
+	selected_plot.complete_sell()
+	AudioManager.play_sfx("sold")
+	return true
+
+
+func try_hire_worker(count: int, cost: int) -> bool:
+	if gold < cost or not _active_order.is_empty():
+		AudioManager.play_sfx("blocked")
+		return false
+	gold -= cost
+	var offers := MetaDB.get_hire_worker_offers()
+	var dur: float = float(offers[0]["duration"]) if not offers.is_empty() else 7.0
+	_active_order = {
+		"kind": "workers",
+		"amount": count,
+		"elapsed": 0.0,
+		"duration": dur,
+		"label": "正在招募 %d 个矮人..." % count,
+	}
+	AudioManager.play_sfx("order_workers")
+	_advance_tutorial_on_event("hire_worker")
+	return true
+
+
+func try_buy_materials(amount: int, cost: int) -> bool:
+	if gold < cost or not _active_order.is_empty():
+		AudioManager.play_sfx("blocked")
+		return false
+	gold -= cost
+	var offers := MetaDB.get_material_offers()
+	var dur: float = float(offers[0]["duration"]) if not offers.is_empty() else 7.0
+	_active_order = {
+		"kind": "materials",
+		"amount": amount,
+		"elapsed": 0.0,
+		"duration": dur,
+		"label": "正在运送 %d 建筑材料..." % amount,
+	}
+	AudioManager.play_sfx("order_materials")
+	_advance_tutorial_on_event("buy_materials")
+	return true
+
+
+func try_buy_blueprint(bid: String) -> bool:
+	if bid in unlocked_blueprints:
+		return false
+	var def := BuildingCatalog.get_def(bid)
+	var cost: int = int(def.get("blueprint_cost", 13000))
+	if gold < cost:
+		AudioManager.play_sfx("blocked")
+		return false
+	gold -= cost
+	unlocked_blueprints.append(bid)
+	AudioManager.play_sfx("order_ready")
+	return true
+
+
+func try_cast_speed() -> bool:
+	var cfgs := MetaDB.get_spell_configs()
+	var cost: int = int(cfgs[0]["cost"]) if cfgs.size() > 0 else 40000
+	var dur: float = float(cfgs[0]["duration"]) if cfgs.size() > 0 else 45.0
+	var cd: float = float(cfgs[0]["cooldown"]) if cfgs.size() > 0 else 60.0
+	if gold < cost or speed_cd > 0.0:
+		AudioManager.play_sfx("blocked")
+		return false
+	gold -= cost
+	speed_active = dur
+	speed_cd = cd
+	AudioManager.play_sfx("spell_speed")
+	return true
+
+
+func try_cast_euphoria() -> bool:
+	var cfgs := MetaDB.get_spell_configs()
+	var cost: int = int(cfgs[2]["cost"]) if cfgs.size() > 2 else 52500
+	var dur: float = float(cfgs[2]["duration"]) if cfgs.size() > 2 else 60.0
+	var cd: float = float(cfgs[2]["cooldown"]) if cfgs.size() > 2 else 100.0
+	if gold < cost or euphoria_cd > 0.0:
+		AudioManager.play_sfx("blocked")
+		return false
+	gold -= cost
+	euphoria_active = dur
+	euphoria_cd = cd
+	AudioManager.play_sfx("spell_euphoria")
+	return true
+
+
+func try_cast_force_sell() -> bool:
+	var cfgs := MetaDB.get_spell_configs()
+	var cost: int = int(cfgs[1]["cost"]) if cfgs.size() > 1 else 65000
+	var cd: float = float(cfgs[1]["cooldown"]) if cfgs.size() > 1 else 40.0
+	if gold < cost or force_sell_cd > 0.0:
+		AudioManager.play_sfx("blocked")
+		return false
+	for p in plots:
+		if p.state in [PlotNode.State.NPC_BUILDING, PlotNode.State.EMPTY_NONPLAYER]:
+			gold -= cost
+			force_sell_cd = cd
+			p.set_npc_for_sale(true)
+			AudioManager.play_sfx("for_sale")
+			return true
+	AudioManager.play_sfx("blocked")
+	return false
+
+
+func _complete_active_order() -> void:
+	var kind := str(_active_order.get("kind", ""))
+	var amt: int = int(_active_order.get("amount", 0))
+	_active_order.clear()
+	if kind == "workers":
+		var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 300))
+		for _i in range(amt):
+			total_workers += 1
+			var w := WorkerAgent.new()
+			_world_layer.add_child(w)
+			w.setup(road_graph, hub, Vector2.ZERO)
+			workers.append(w)
+		_advance_tutorial_on_event("workers_arrived")
+	elif kind == "materials":
+		materials += amt
+		_advance_tutorial_on_event("materials_arrived")
+	AudioManager.play_sfx("order_ready")
+	_rebuild_desk()
+
+
+func _dispatch_workers(plot: PlotNode, count: int) -> void:
+	var assigned: int = 0
+	for w in workers:
+		if w.is_available():
+			w.assign_plot(plot)
+			assigned += 1
+			if assigned >= count:
+				break
+
+
+func _on_plot_work_finished(plot: PlotNode, action: String, workers_used: int) -> void:
+	busy_workers = maxi(0, busy_workers - workers_used)
+	match action:
+		"build":
+			AudioManager.play_sfx("build_ready")
+			_advance_tutorial_on_event("build_done")
+		"upgrade":
+			upgrade_count += 1
+			AudioManager.play_sfx("upgrade_ready")
+			_advance_tutorial_on_event("upgrade_done")
+		"repair":
+			repair_count += 1
+			AudioManager.play_sfx("repair_ready")
+			_advance_tutorial_on_event("repair_done")
+		"strengthen":
+			strengthen_count += 1
+			AudioManager.play_sfx("charm")
+		"demolish":
+			AudioManager.play_sfx("destroy_ready")
+	if selected_plot == plot:
+		_rebuild_desk()
+
+
+func _on_plot_buyer_arrived(_plot: PlotNode) -> void:
+	AudioManager.play_sfx("customer")
+	if selected_plot == _plot:
+		_rebuild_desk()
+
+
+func _update_tutorial_ui() -> void:
+	if _intro_dialog == null or _tut_arrow == null:
+		return
+	if _tut_step <= 0:
+		_intro_dialog.visible = false
+		_tut_arrow.visible = false
+		return
+	_intro_dialog.visible = true
+	_intro_speaker.text = "鲁迪"
+	_intro_avatar.texture = load("res://assets/images/dialogs/0_Worker.png") as Texture2D
+	_tut_arrow.visible = false
+	match _tut_step:
+		1:
+			_intro_text.text = "你好！艾丽莎去找线索了，我来教你基本操作。先看看左下角的关卡目标吧。"
+		2:
+			_intro_text.text = "我们需要矮人和建筑材料。先点开「法术」一栏吧！"
+			_tut_arrow.visible = true
+			_tut_arrow.position = Vector2(144, 510)
+		3:
+			_intro_text.text = "太好了！点击招募「1个矮人」，等待他沿着道路走进小镇。"
+			_tut_arrow.visible = true
+			_tut_arrow.position = Vector2(420, 610)
+		4:
+			_intro_text.text = "接下来点开「建筑材料」一栏，订购 250 单位建筑材料！"
+			_tut_arrow.visible = true
+			_tut_arrow.position = Vector2(228, 510)
+		5:
+			_intro_text.text = "现在选中中间任意一块空地皮（插着红旗的砂土块）。"
+			if plots.size() > 3:
+				_tut_arrow.visible = true
+				_tut_arrow.position = plots[3].center_pos + Vector2(0, -68)
+		6:
+			_intro_text.text = "点击「住宅」→「木屋」，矮人就会沿路赶去建造新房屋！"
+			_tut_arrow.visible = true
+			_tut_arrow.position = Vector2(420, 610)
+		7:
+			_intro_text.text = "左上角第2栋木屋破旧了！选中它并点击「修理」，再「升级」一栋木屋，达成全部目标即可过关！"
+			if plots.size() > 1:
+				_tut_arrow.visible = true
+				_tut_arrow.position = plots[1].center_pos + Vector2(0, -90)
+		_:
+			_intro_dialog.visible = false
+			_tut_arrow.visible = false
+
+
+func _advance_tutorial_on_event(ev: String) -> void:
+	if _tut_step <= 0:
+		return
+	match _tut_step:
+		2:
+			if ev == "tab_spells": _tut_step = 3
+		3:
+			if ev == "workers_arrived": _tut_step = 4
+		4:
+			if ev == "tab_materials": _tut_step = 4
+			elif ev == "materials_arrived": _tut_step = 5
+		5:
+			if ev == "select_plot" and selected_plot != null and selected_plot.state == PlotNode.State.EMPTY_PLAYER:
+				_tut_step = 6
+		6:
+			if ev == "start_build" or ev == "build_done": _tut_step = 7
+		7:
+			if ev == "upgrade_done": _tut_step = 0
+	_update_tutorial_ui()
+
+
+func _on_intro_next_pressed() -> void:
+	AudioManager.play_sfx("click")
+	if _tut_step == 1:
+		_tut_step = 2
+	else:
+		_tut_step = 0
+	_update_tutorial_ui()
 
 
 func _on_intro_close_pressed() -> void:
 	AudioManager.play_sfx("click")
-	dismiss_intro_dialog()
+	_tut_step = 0
+	_update_tutorial_ui()
 
 
 func _on_pause_btn_pressed() -> void:
 	AudioManager.play_sfx("click")
-	is_paused = not is_paused
-	_pause_modal.visible = is_paused
+	is_paused = true
+	if _pause_modal != null:
+		_pause_modal.visible = true
 
 
 func _on_resume_btn_pressed() -> void:
 	AudioManager.play_sfx("click")
 	is_paused = false
-	_pause_modal.visible = false
+	if _pause_modal != null:
+		_pause_modal.visible = false
 
 
 func _on_replay_btn_pressed() -> void:
@@ -1288,48 +1390,10 @@ func _on_replay_btn_pressed() -> void:
 
 func _on_next_btn_pressed() -> void:
 	AudioManager.play_sfx("click")
-	var next_id: int = mini(LevelCatalog.get_level_count(), int(level_data["id"]) + 1)
-	GameState.current_level_id = next_id
-	_setup_level(next_id)
+	GameState.current_level_id = mini(LevelCatalog.get_level_count(), int(level_data["id"]) + 1)
+	_setup_level(GameState.current_level_id)
 
 
 func _on_map_btn_pressed() -> void:
 	AudioManager.play_sfx("click")
 	get_tree().change_scene_to_file("res://scenes/level_select.tscn")
-
-
-func _update_tutorial_arrow(delta: float) -> void:
-	if _tut_arrow == null:
-		return
-	if int(level_data.get("id", 0)) != 1 or (_intro_dialog != null and _intro_dialog.visible):
-		_tut_arrow.visible = false
-		return
-
-	var cottages := 0
-	for p in plots:
-		if p.state == PlotNode.State.READY and p.building_id == "cottage":
-			cottages += 1
-
-	var target_pos := Vector2(-999, -999)
-	if total_workers < 2 and _active_order.is_empty():
-		if active_tab != "spells":
-			target_pos = Vector2(410, 588)
-		else:
-			target_pos = Vector2(495, 620)
-	elif cottages < 2 and plots.size() > 1 and plots[1].state == PlotNode.State.EMPTY_PLAYER:
-		if selected_plot != plots[1]:
-			target_pos = plots[1].position + Vector2(0, -48)
-		else:
-			target_pos = Vector2(495, 620)
-	elif upgrade_count == 0 and plots.size() > 0 and plots[0].state == PlotNode.State.READY and plots[0].building_level == 1:
-		if selected_plot != plots[0]:
-			target_pos = plots[0].position + Vector2(0, -56)
-		else:
-			target_pos = Vector2(495, 620)
-
-	if target_pos.x < 0.0:
-		_tut_arrow.visible = false
-		return
-	_tut_arrow.visible = true
-	_tut_t += delta * 5.0
-	_tut_arrow.position = target_pos + Vector2(0, sin(_tut_t) * 6.0)

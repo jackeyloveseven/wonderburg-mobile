@@ -2,7 +2,7 @@ class_name LevelCatalog
 extends RefCounted
 
 const CHAPTERS := [
-	{"id": 1, "name": "第一章：乡村", "short": "乡村", "levels": [1, 2, 3, 4, 5], "music": "res://assets/music/Episode01.ogg", "speaker": "艾丽莎", "avatar": "res://assets/images/dialogs/1_Witch.png", "intro": "农民们遇到麻烦了，让我们帮他们重建舒适的家园！"},
+	{"id": 1, "name": "第一章：乡村", "short": "乡村", "levels": [1, 2, 3, 4, 5], "music": "res://assets/music/Episode01.ogg", "speaker": "鲁迪", "avatar": "res://assets/images/dialogs/0_Worker.png", "intro": "你好！艾丽莎去找线索了，我来教你基本操作。"},
 	{"id": 2, "name": "第二章：海岸", "short": "海岸", "levels": [6, 7, 8, 9, 10, 11], "music": "res://assets/music/Episode02.ogg", "speaker": "艾丽莎", "avatar": "res://assets/images/dialogs/1_Witch.png", "intro": "这里海风习习，建造工厂和公寓来抵御海盗侵扰吧！"},
 	{"id": 3, "name": "第三章：森林", "short": "森林", "levels": [12, 13, 14, 15, 16, 17], "music": "res://assets/music/Episode03.ogg", "speaker": "鲁迪", "avatar": "res://assets/images/dialogs/0_Worker.png", "intro": "林间图书馆附近传来奇怪声响，注意保护好建筑！"},
 	{"id": 4, "name": "第四章：草原", "short": "草原", "levels": [18, 19, 20, 21, 22, 23], "music": "res://assets/music/Episode04.ogg", "speaker": "艾丽莎", "avatar": "res://assets/images/dialogs/1_Witch.png", "intro": "广阔的草原最适合建设大规模庄园与学校！"},
@@ -11,205 +11,20 @@ const CHAPTERS := [
 	{"id": 7, "name": "第七章：城市", "short": "城市", "levels": [35, 36, 37, 38, 39], "music": "res://assets/music/Episode07.ogg", "speaker": "国王", "avatar": "res://assets/images/dialogs/8_King.png", "intro": "为了王国的最终繁荣，建造顶级庄园，恢复往日荣光！"},
 ]
 
-const HANDCRAFTED := [
-	{
-		"id": 1,
-		"chapter": 1,
-		"name": "第 1 关：重建村庄",
-		"subtitle": "学习建造、升级与收取租金",
-		"bg": "res://assets/images/episodes/BG_01.jpg",
-		"music": "res://assets/music/Episode01.ogg",
-		"time_limit": 180.0,
-		"start_gold": 1000,
-		"start_materials": 180,
-		"start_workers": 1,
-		"unlocked_blueprints": ["cottage"],
-		"available_blueprints": ["cottage"],
-		"enable_spells": false,
-		"breakage_interval": 0.0,
-		"hub_pos": Vector2(495, 275),
-		"road_nodes": [
-			Vector2(15, 250), Vector2(215, 265), Vector2(510, 275),
-			Vector2(620, 15), Vector2(550, 175), Vector2(465, 445),
-			Vector2(640, 460), Vector2(800, 470), Vector2(1010, 490),
-		],
-		"road_edges": [
-			[0, 1], [1, 2], [2, 4], [4, 3], [2, 5], [5, 6], [6, 7], [7, 8],
-		],
-		"intro_speaker": "艾丽莎",
-		"intro_avatar": "res://assets/images/dialogs/1_Witch.png",
-		"intro_text": "你好！咱们的王国要出大乱子了！先任意选择一块空地皮，指挥矮人建造木屋并收取租金吧！",
-		"plots": [
-			{"pos": Vector2(210, 165), "kind": "player_building", "building": "cottage", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(370, 175), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(635, 140), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(605, 365), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(875, 410), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 350},
-			{"pos": Vector2(170, 485), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 350},
-			{"pos": Vector2(855, 515), "kind": "for_sale", "building": "cottage", "level": 1, "damaged": false, "buy_cost": 450},
-		],
-		"goals": [
-			{"type": "own_building", "building": "cottage", "target": 3, "label": "拥有 3 座木屋"},
-			{"type": "upgrade_count", "target": 1, "label": "升级 1 座建筑"},
-			{"type": "gold", "target": 2500, "label": "持有 2500 金币"},
-		],
-	},
-	{
-		"id": 2,
-		"chapter": 1,
-		"name": "第 2 关：溪畔村落",
-		"subtitle": "购置房产、修理破损与解锁板楼",
-		"bg": "res://assets/images/episodes/BG_02.jpg",
-		"music": "res://assets/music/Episode01.ogg",
-		"time_limit": 210.0,
-		"start_gold": 1600,
-		"start_materials": 220,
-		"start_workers": 1,
-		"unlocked_blueprints": ["cottage"],
-		"available_blueprints": ["cottage", "farmhouse"],
-		"enable_spells": false,
-		"breakage_interval": 48.0,
-		"hub_pos": Vector2(440, 200),
-		"road_nodes": [
-			Vector2(15, 160), Vector2(215, 180), Vector2(440, 200),
-			Vector2(705, 225), Vector2(915, 240), Vector2(1000, 15),
-			Vector2(15, 415), Vector2(365, 440), Vector2(580, 455), Vector2(1010, 485),
-		],
-		"road_edges": [
-			[0, 1], [1, 2], [2, 3], [3, 4], [4, 5],
-			[2, 7], [6, 7], [7, 8], [8, 9],
-		],
-		"intro_speaker": "鲁迪",
-		"intro_avatar": "res://assets/images/dialogs/0_Worker.png",
-		"intro_text": "鲁迪，没时间开玩笑了！这里的房屋年久失修，快修理破旧的房子并解锁「板楼」蓝图！",
-		"plots": [
-			{"pos": Vector2(140, 145), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(365, 165), "kind": "player_building", "building": "cottage", "level": 1, "damaged": true, "buy_cost": 0},
-			{"pos": Vector2(560, 150), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(825, 195), "kind": "for_sale", "building": "cottage", "level": 1, "damaged": false, "buy_cost": 450},
-			{"pos": Vector2(185, 360), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(490, 355), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 400},
-			{"pos": Vector2(745, 415), "kind": "for_sale", "building": "farmhouse", "level": 1, "damaged": false, "buy_cost": 850},
-			{"pos": Vector2(390, 505), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 400},
-		],
-		"goals": [
-			{"type": "own_building", "building": "farmhouse", "target": 2, "label": "拥有 2 座板楼"},
-			{"type": "repair_count", "target": 1, "label": "修理 1 座建筑"},
-			{"type": "gold", "target": 4500, "label": "持有 4500 金币"},
-		],
-	},
-	{
-		"id": 3,
-		"chapter": 1,
-		"name": "第 3 关：双桥集镇",
-		"subtitle": "建造工厂降本增效，善用法术与矮人",
-		"bg": "res://assets/images/episodes/BG_03.jpg",
-		"music": "res://assets/music/Episode01.ogg",
-		"time_limit": 240.0,
-		"start_gold": 2200,
-		"start_materials": 280,
-		"start_workers": 3,
-		"unlocked_blueprints": ["cottage", "farmhouse"],
-		"available_blueprints": ["cottage", "farmhouse", "villa", "workshop"],
-		"enable_spells": true,
-		"breakage_interval": 42.0,
-		"hub_pos": Vector2(635, 360),
-		"road_nodes": [
-			Vector2(710, 15), Vector2(665, 170), Vector2(915, 185), Vector2(855, 360),
-			Vector2(635, 360), Vector2(100, 315), Vector2(35, 420),
-			Vector2(545, 485), Vector2(780, 520), Vector2(750, 620),
-		],
-		"road_edges": [
-			[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9],
-		],
-		"intro_speaker": "艾丽莎",
-		"intro_avatar": "res://assets/images/dialogs/1_Witch.png",
-		"intro_text": "我们应该帮助这儿的人重建家园！点开「法术」一栏可使用加速魔法、圣洁之光与巧取豪夺！",
-		"plots": [
-			{"pos": Vector2(195, 145), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(445, 140), "kind": "player_building", "building": "farmhouse", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(795, 165), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(195, 360), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(395, 365), "kind": "for_sale", "building": "cottage", "level": 1, "damaged": false, "buy_cost": 450},
-			{"pos": Vector2(725, 305), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 450},
-			{"pos": Vector2(885, 420), "kind": "for_sale", "building": "villa", "level": 1, "damaged": false, "buy_cost": 1550},
-			{"pos": Vector2(410, 505), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 450},
-			{"pos": Vector2(695, 510), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-		],
-		"goals": [
-			{"type": "own_building", "building": "workshop", "target": 1, "label": "拥有 1 座工厂"},
-			{"type": "own_building_min_level", "building": "villa", "min_level": 2, "target": 2, "label": "拥有 2 座 2 级以上公寓"},
-			{"type": "gold", "target": 7500, "label": "持有 7500 金币"},
-		],
-	},
-	{
-		"id": 4,
-		"chapter": 1,
-		"name": "第 4 关：海湾奇城",
-		"subtitle": "解锁顶级庄园，打造繁荣海湾新城",
-		"bg": "res://assets/images/episodes/BG_04.jpg",
-		"music": "res://assets/music/Episode01.ogg",
-		"time_limit": 270.0,
-		"start_gold": 3200,
-		"start_materials": 360,
-		"start_workers": 3,
-		"unlocked_blueprints": ["cottage", "farmhouse", "workshop"],
-		"available_blueprints": ["cottage", "farmhouse", "villa", "manor", "workshop", "keep"],
-		"enable_spells": true,
-		"breakage_interval": 35.0,
-		"hub_pos": Vector2(555, 325),
-		"road_nodes": [
-			Vector2(585, 175), Vector2(1010, 210), Vector2(555, 325),
-			Vector2(170, 310), Vector2(75, 480), Vector2(555, 535),
-			Vector2(520, 620), Vector2(1010, 385),
-		],
-		"road_edges": [
-			[0, 1], [0, 2], [2, 3], [3, 4], [4, 5], [5, 6], [2, 7],
-		],
-		"intro_speaker": "艾丽莎",
-		"intro_avatar": "res://assets/images/dialogs/1_Witch.png",
-		"intro_text": "顶级的住宅建筑「庄园」已经解锁！加固房屋可以防止破损，让我们把这片海湾建设起来！",
-		"plots": [
-			{"pos": Vector2(180, 175), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(420, 195), "kind": "player_building", "building": "farmhouse", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(650, 215), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(860, 225), "kind": "for_sale", "building": "villa", "level": 1, "damaged": false, "buy_cost": 1550},
-			{"pos": Vector2(215, 365), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(465, 385), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 500},
-			{"pos": Vector2(690, 395), "kind": "for_sale", "building": "manor", "level": 1, "damaged": false, "buy_cost": 2400},
-			{"pos": Vector2(190, 505), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 500},
-			{"pos": Vector2(435, 510), "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0},
-			{"pos": Vector2(735, 510), "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 550},
-		],
-		"goals": [
-			{"type": "own_building", "building": "keep", "target": 1, "label": "拥有 1 座庄园"},
-			{"type": "own_any_min_level", "min_level": 2, "target": 3, "label": "拥有 3 座 2 级以上建筑"},
-			{"type": "gold", "target": 12000, "label": "持有 12000 金币"},
-		],
-	},
-]
+const LEVEL_NAMES := {
+	1: "第 1 关：重建村庄",
+	2: "第 2 关：溪畔村落",
+	3: "第 3 关：双桥集镇",
+	4: "第 4 关：海湾奇城",
+	5: "第 5 关：风车原野",
+}
 
-const PLOT_ANCHORS := [
-	Vector2(175, 160),
-	Vector2(390, 155),
-	Vector2(620, 155),
-	Vector2(845, 180),
-	Vector2(195, 345),
-	Vector2(455, 345),
-	Vector2(705, 345),
-	Vector2(870, 390),
-	Vector2(240, 495),
-	Vector2(640, 500),
-]
 
-const EXTRA_LEVEL_NAMES := [
-	"林间驿站", "潮汐码头", "海盗据点", "灯塔悬崖", "珊瑚港湾", "渔村清晨", "海风广场",
-	"古树密林", "精灵图书馆", "巨魔营地", "蘑菇空地", "幽灵小径", "迷雾庄园",
-	"风车草场", "南瓜农田", "稻草人谷", "黄金牧场", "丰收集市", "双溪草甸",
-	"冰霜山口", "雪松小镇", "温泉旅馆", "寒风哨站", "冰晶广场", "极光堡垒",
-	"翡翠郊野", "魔法学院", "鲜花工坊", "贵族领地", "皇家大道",
-	"王城外郭", "商业中心", "大教堂区", "国库广场", "奇迹王都",
-]
+static func _mdb() -> Node:
+	var ml := Engine.get_main_loop() as SceneTree
+	if ml != null and ml.root != null:
+		return ml.root.get_node_or_null("MetaDB")
+	return null
 
 
 static func _chapter_for_level(level_id: int) -> Dictionary:
@@ -219,106 +34,163 @@ static func _chapter_for_level(level_id: int) -> Dictionary:
 	return CHAPTERS[0]
 
 
-static func _build_generated_level(level_id: int) -> Dictionary:
-	var ch := _chapter_for_level(level_id)
-	var ch_id := int(ch["id"])
-	var idx := level_id - 5
-	var title_suffix: String = EXTRA_LEVEL_NAMES[idx] if idx >= 0 and idx < EXTRA_LEVEL_NAMES.size() else ("第 %d 关" % level_id)
-	var plot_count := mini(10, 7 + (level_id % 4))
-	var plots: Array = []
-
-	for i in range(plot_count):
-		var offset_x := ((level_id * 17 + i * 29) % 28) - 14
-		var offset_y := ((level_id * 13 + i * 23) % 24) - 12
-		var ppos: Vector2 = PLOT_ANCHORS[i] + Vector2(offset_x, offset_y)
-		if i == 0:
-			var start_b := "farmhouse" if ch_id >= 2 else "cottage"
-			plots.append({"pos": ppos, "kind": "player_building", "building": start_b, "level": 1, "damaged": (level_id % 5 == 0), "buy_cost": 0})
-		elif i % 3 == 1:
-			plots.append({"pos": ppos, "kind": "empty_player", "building": "", "level": 1, "damaged": false, "buy_cost": 0})
-		elif i % 3 == 2:
-			var fs_b := "villa" if ch_id >= 3 else "farmhouse"
-			var fs_cost := 1550 if fs_b == "villa" else 850
-			plots.append({"pos": ppos, "kind": "for_sale", "building": fs_b, "level": 1, "damaged": false, "buy_cost": fs_cost})
+static func _format_goal(g: Vector4i, mdb: Node) -> Dictionary:
+	# Goal rect fields from MetaDB (0x00451950 / 0x00463c30):
+	# g.x = goal_type, g.y = building_type, g.z = amount/count, g.w = extra/count
+	var bname: String = ""
+	var bid: String = ""
+	if g.y > 0:
+		bid = BuildingCatalog.id_from_btype(g.y)
+		if mdb != null:
+			bname = str(mdb.get_building_stats(g.y).get("name", "木屋"))
 		else:
-			plots.append({"pos": ppos, "kind": "empty_nonplayer", "building": "", "level": 1, "damaged": false, "buy_cost": 350 + ch_id * 60})
+			bname = "木屋"
+	match g.x:
+		0:
+			return {"type": "own_building", "building": bid, "btype": g.y, "target": maxi(1, g.z), "label": "拥有 %d 间%s" % [maxi(1, g.z), bname]}
+		1:
+			return {"type": "rent_income", "target": maxi(1, g.z), "label": "每轮租金达到 $%s" % _fmt_num(maxi(1, g.z))}
+		2:
+			return {"type": "gold", "target": maxi(1, g.z), "label": "拥有 $%s 金币" % _fmt_num(maxi(1, g.z))}
+		3:
+			var cnt: int = maxi(1, g.z) if g.z > 0 else 1
+			return {"type": "own_building_min_level", "building": bid, "btype": g.y, "min_level": 2, "target": cnt, "label": "升级 %d 间%s" % [cnt, bname]}
+		5:
+			var rcnt: int = maxi(1, g.w) if g.w > 0 else maxi(1, g.z)
+			return {"type": "repair_count", "target": rcnt, "label": "修理 %d 间破损住宅" % rcnt}
+		6:
+			return {"type": "strengthen_count", "target": maxi(1, g.z), "label": "加固 %d 间住宅" % maxi(1, g.z)}
+		14:
+			return {"type": "workers", "target": maxi(1, g.z), "label": "招募 %d 名矮人" % maxi(1, g.z)}
+		_:
+			return {"type": "gold", "target": maxi(1000, g.z), "label": "达成城镇目标 ($%s)" % _fmt_num(maxi(1000, g.z))}
 
-	var avail := ["cottage", "farmhouse", "villa", "workshop"]
-	if ch_id >= 3:
-		avail.append("manor")
-		avail.append("warehouse")
-	if ch_id >= 4:
-		avail.append("school")
-	if ch_id >= 5:
-		avail.append("keep")
 
-	var unlocked := ["cottage", "farmhouse"]
-	if ch_id >= 3:
-		unlocked.append("workshop")
-	if ch_id >= 5:
-		unlocked.append("villa")
+static func _fmt_num(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	var cnt := 0
+	for i in range(s.length() - 1, -1, -1):
+		if cnt > 0 and cnt % 3 == 0:
+			out = "," + out
+		out = s[i] + out
+		cnt += 1
+	return out
 
-	var target_gold := 3000 + level_id * 450
-	var goals := []
-	if ch_id >= 5:
-		goals = [
-			{"type": "own_building", "building": "keep", "target": 1, "label": "拥有 1 座庄园"},
-			{"type": "own_any_min_level", "min_level": 2, "target": 3, "label": "拥有 3 座 2 级以上建筑"},
-			{"type": "gold", "target": target_gold, "label": "持有 %d 金币" % target_gold},
-		]
-	elif ch_id >= 3:
-		goals = [
-			{"type": "own_building", "building": "manor", "target": 1, "label": "拥有 1 座别墅"},
-			{"type": "own_any_min_level", "min_level": 2, "target": 3, "label": "拥有 3 座 2 级以上建筑"},
-			{"type": "gold", "target": target_gold, "label": "持有 %d 金币" % target_gold},
-		]
-	else:
-		goals = [
-			{"type": "own_building", "building": "villa", "target": 2, "label": "拥有 2 座公寓"},
-			{"type": "upgrade_count", "target": 2, "label": "升级 2 次建筑"},
-			{"type": "gold", "target": target_gold, "label": "持有 %d 金币" % target_gold},
-		]
+
+static func get_level(level_id: int) -> Dictionary:
+	var clamped: int = clampi(level_id, 1, get_level_count())
+	var mdb := _mdb()
+	var ch := _chapter_for_level(clamped)
+	var lv_cfg: Dictionary = mdb.get_level_config(clamped) if mdb != null else {}
+
+	var road_nodes: Array[Vector2] = []
+	var road_pts_raw: Array = lv_cfg.get("road_pts", [])
+	for pt in road_pts_raw:
+		var p2i: Vector2i = pt
+		road_nodes.append(Vector2(p2i.x, p2i.y))
+
+	var road_edges: Array = []
+	var road_adj_raw: Array = lv_cfg.get("road_adj", [])
+	var seen_edges: Dictionary = {}
+	for u in range(road_adj_raw.size()):
+		var adj: Vector4i = road_adj_raw[u]
+		for v in [adj.x, adj.y, adj.z, adj.w]:
+			if v >= 0 and v < road_nodes.size() and v != u:
+				var a: int = mini(u, v)
+				var b: int = maxi(u, v)
+				var ek := "%d_%d" % [a, b]
+				if not seen_edges.has(ek):
+					seen_edges[ek] = true
+					road_edges.append([a, b])
+
+	var plots: Array = []
+	var plot_pts_raw: Array = lv_cfg.get("plot_pts", [])
+	var plot_cfg_raw: Array = lv_cfg.get("plot_cfg", [])
+	for i in range(mini(plot_pts_raw.size(), plot_cfg_raw.size())):
+		var pt: Vector2i = plot_pts_raw[i]
+		var cfg: Vector4i = plot_cfg_raw[i]
+		# cfg = (btype, is_cursed, is_player, init_damaged)
+		var bt: int = cfg.x
+		var is_cursed: bool = cfg.y != 0
+		var is_player: bool = cfg.z != 0
+		var is_damaged: bool = cfg.w != 0
+		var kind := "empty_player"
+		var bid := ""
+		var buy_cost := 26000
+		if bt > 0:
+			bid = BuildingCatalog.id_from_btype(bt)
+			var bstats: Dictionary = BuildingCatalog.get_def_by_type(bt)
+			buy_cost = int(bstats.get("buy_price", 65000))
+			kind = "player_building" if is_player else "npc_building"
+		else:
+			kind = "empty_player" if is_player else "empty_nonplayer"
+			if mdb != null:
+				buy_cost = mdb.get_int(0x4a)
+		plots.append({
+			"pos": Vector2(pt.x, pt.y),
+			"kind": kind,
+			"building": bid,
+			"btype": bt,
+			"level": 1,
+			"damaged": is_damaged,
+			"cursed": is_cursed,
+			"is_player": is_player,
+			"buy_cost": buy_cost,
+		})
+
+	var goals: Array = []
+	var goals_raw: Array = lv_cfg.get("goals", [])
+	for g in goals_raw:
+		goals.append(_format_goal(g, mdb))
+
+	var overlays: Array = []
+	var ovl_pts_raw: Array = lv_cfg.get("overlay_pts", [])
+	var ovl_ids_raw: Array = lv_cfg.get("overlay_ids", [])
+	for i in range(mini(ovl_pts_raw.size(), ovl_ids_raw.size())):
+		var oid: int = int(ovl_ids_raw[i])
+		var opt: Vector2i = ovl_pts_raw[i]
+		if oid > 0 and opt.x >= 0 and opt.y >= 0:
+			overlays.append({"id": oid, "pos": Vector2(opt.x, opt.y), "path": "res://assets/images/episodes/Overlay_%03d.png" % oid})
+
+	var unlocked_bps: Array[String] = []
+	var avail_bps: Array[String] = []
+	var unlocked_types: Array = lv_cfg.get("unlocked_types", [1])
+	for bt_val in unlocked_types:
+		unlocked_bps.append(BuildingCatalog.id_from_btype(int(bt_val)))
+	for bt_i in range(1, 19):
+		var bdef := BuildingCatalog.get_def_by_type(bt_i)
+		if int(bdef.get("unlock_level", 99)) <= clamped + 2:
+			avail_bps.append(str(bdef["id"]))
+
+	var lv_name: String = str(LEVEL_NAMES.get(clamped, "第 %d 关：%s" % [clamped, str(ch["short"])]))
+	var hub: Vector2 = road_nodes[1] if road_nodes.size() > 1 else (road_nodes[0] if road_nodes.size() > 0 else Vector2(512, 300))
 
 	return {
-		"id": level_id,
-		"chapter": ch_id,
-		"name": "第 %d 关：%s" % [level_id, title_suffix],
-		"subtitle": "%s · 灵活统筹建造与魔法" % str(ch["short"]),
-		"bg": "res://assets/images/episodes/BG_%02d.jpg" % level_id,
+		"id": clamped,
+		"chapter": int(ch["id"]),
+		"name": lv_name,
+		"subtitle": "%s · 1:1 原版复刻" % str(ch["short"]),
+		"bg": str(lv_cfg.get("bg", "res://assets/images/episodes/BG_%02d.jpg" % clamped)),
 		"music": str(ch["music"]),
-		"time_limit": 210.0 + float(ch_id * 15),
-		"start_gold": 1800 + ch_id * 350,
-		"start_materials": 240 + ch_id * 35,
-		"start_workers": 2 if ch_id < 3 else 3,
-		"unlocked_blueprints": unlocked,
-		"available_blueprints": avail,
-		"enable_spells": true,
-		"breakage_interval": maxf(24.0, 48.0 - float(ch_id * 3)),
-		"hub_pos": Vector2(512, 260),
-		"road_nodes": [
-			Vector2(30, 260), Vector2(280, 260), Vector2(512, 260), Vector2(760, 260), Vector2(990, 260),
-			Vector2(280, 440), Vector2(512, 440), Vector2(760, 440),
-			Vector2(512, 60), Vector2(512, 580),
-		],
-		"road_edges": [
-			[0, 1], [1, 2], [2, 3], [3, 4],
-			[1, 5], [5, 6], [6, 7], [7, 3],
-			[2, 8], [6, 9],
-		],
+		"time_limit": float(lv_cfg.get("time_limit", 750.0)),
+		"start_gold": int(lv_cfg.get("start_gold", 200000)),
+		"start_materials": int(lv_cfg.get("start_materials", 0)),
+		"start_workers": int(lv_cfg.get("start_workers", 0)),
+		"unlocked_blueprints": unlocked_bps,
+		"available_blueprints": avail_bps,
+		"enable_spells": clamped >= 3,
+		"breakage_interval": 48.0 if clamped >= 2 else 0.0,
+		"hub_pos": hub,
+		"road_nodes": road_nodes,
+		"road_edges": road_edges,
+		"overlays": overlays,
 		"intro_speaker": str(ch["speaker"]),
 		"intro_avatar": str(ch["avatar"]),
 		"intro_text": str(ch["intro"]),
 		"plots": plots,
 		"goals": goals,
 	}
-
-
-static func get_level(level_id: int) -> Dictionary:
-	for lv in HANDCRAFTED:
-		if int(lv["id"]) == level_id:
-			return lv
-	var clamped := clampi(level_id, 1, get_level_count())
-	return _build_generated_level(clamped)
 
 
 static func get_level_count() -> int:

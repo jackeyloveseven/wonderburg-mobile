@@ -1,4 +1,4 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/images/game_ui/Widescreen_Ornament.png" id="2_orn"]
@@ -24,6 +24,7 @@
 [ext_resource type="Texture2D" path="res://assets/images/interface/DragonEye.png" id="22_deye"]
 [ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar_BG.png" id="23_barbg"]
 [ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar.png" id="24_barfill"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/Menu_p3.png" id="25_menup3"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -64,103 +65,76 @@ clip_contents = true
 layout_mode = 0
 offset_right = 1024.0
 offset_bottom = 768.0
+mouse_filter = 2
 texture = ExtResource("3_bg")
 
-[node name="DragonBack" type="TextureRect" parent="Stage"]
-layout_mode = 0
-offset_left = 112.0
-offset_top = 472.0
-offset_right = 409.0
-offset_bottom = 678.0
+[node name="SmokeLayer" type="Node2D" parent="Stage"]
+
+[node name="DragonLayer" type="Node2D" parent="Stage"]
+position = Vector2(90, 125)
+scale = Vector2(0.8, 0.8)
+
+[node name="DragonBack" type="Sprite2D" parent="Stage/DragonLayer"]
+position = Vector2(142, 168)
+centered = false
 texture = ExtResource("4_dback")
 
-[node name="DragonBody" type="Sprite2D" parent="Stage"]
-position = Vector2(224, 584)
+[node name="DragonBody" type="Sprite2D" parent="Stage/DragonLayer"]
+position = Vector2(210, 178)
+centered = false
 texture = ExtResource("5_dbody")
 vframes = 8
 
-[node name="DragonEye" type="Sprite2D" parent="Stage"]
-position = Vector2(168, 560)
+[node name="DragonFront" type="Sprite2D" parent="Stage/DragonLayer"]
+position = Vector2(-10, 312)
+centered = false
+texture = ExtResource("6_dfront")
+
+[node name="DragonEye" type="Sprite2D" parent="Stage/DragonLayer"]
+position = Vector2(148, 336)
+centered = false
 texture = ExtResource("22_deye")
 vframes = 8
 
-[node name="DragonFront" type="TextureRect" parent="Stage"]
-layout_mode = 0
-offset_left = 8.0
-offset_top = 562.0
-offset_right = 676.0
-offset_bottom = 713.0
-texture = ExtResource("6_dfront")
+[node name="DragonSmokeLayer" type="Node2D" parent="Stage/DragonLayer"]
 
 [node name="Canopy" type="TextureRect" parent="Stage"]
 layout_mode = 0
 offset_right = 1024.0
 offset_bottom = 242.0
+pivot_offset = Vector2(146, 94)
 mouse_filter = 2
 texture = ExtResource("7_canopy")
 
-[node name="Title" type="Label" parent="Stage"]
-layout_mode = 0
-offset_left = 230.0
-offset_top = 28.0
-offset_right = 830.0
-offset_bottom = 122.0
-horizontal_alignment = 1
-text = "奇迹小镇"
-theme_override_font_sizes/font_size = 66
-theme_override_colors/font_color = Color(1, 0.87, 0.36, 1)
-theme_override_colors/font_outline_color = Color(0.24, 0.11, 0.03, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 10
-theme_override_constants/shadow_offset_x = 3
-theme_override_constants/shadow_offset_y = 4
+[node name="LogoLayer" type="Node2D" parent="Stage"]
 
 [node name="Subtitle" type="Label" parent="Stage"]
 layout_mode = 0
-offset_left = 230.0
-offset_top = 112.0
-offset_right = 830.0
-offset_bottom = 148.0
+offset_left = 320.0
+offset_top = 136.0
+offset_right = 704.0
+offset_bottom = 172.0
 horizontal_alignment = 1
-text = "WONDERBURG  ·  手机移植版"
+text = "奇迹小镇  ·  1:1 复刻版"
 theme_override_font_sizes/font_size = 20
-theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
-theme_override_colors/font_outline_color = Color(0.22, 0.11, 0.03, 1)
+theme_override_colors/font_color = Color(1, 0.96, 0.82, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
 theme_override_constants/outline_size = 5
 
-[node name="RoadShadow" type="TextureRect" parent="Stage"]
-layout_mode = 0
-offset_left = 635.0
-offset_top = 602.0
-offset_right = 928.0
-offset_bottom = 767.0
-mouse_filter = 2
+[node name="RoadShadow" type="Sprite2D" parent="Stage"]
+position = Vector2(710, 510)
 texture = ExtResource("8_rshadow")
 
-[node name="RoadPost" type="TextureRect" parent="Stage"]
-layout_mode = 0
-offset_left = 725.0
-offset_top = 278.0
-offset_right = 831.0
-offset_bottom = 705.0
-mouse_filter = 2
+[node name="RoadPost" type="Sprite2D" parent="Stage"]
+position = Vector2(810, 390)
 texture = ExtResource("9_rpost")
-
-[node name="RoadMushroom" type="TextureRect" parent="Stage"]
-layout_mode = 0
-offset_left = 628.0
-offset_top = 615.0
-offset_right = 853.0
-offset_bottom = 740.0
-mouse_filter = 2
-texture = ExtResource("10_rmush")
 
 [node name="PlayBtn" type="TextureButton" parent="Stage"]
 layout_mode = 0
-offset_left = 622.0
-offset_top = 290.0
-offset_right = 926.0
-offset_bottom = 397.0
+offset_left = 682.0
+offset_top = 266.5
+offset_right = 986.0
+offset_bottom = 373.5
 texture_normal = ExtResource("11_b1")
 texture_hover = ExtResource("11_b1")
 texture_pressed = ExtResource("11_b1")
@@ -170,25 +144,25 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = 2.0
-offset_right = -10.0
+offset_left = 12.0
+offset_top = 4.0
+offset_right = -12.0
 grow_horizontal = 2
 grow_vertical = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 text = "开始第 1 关"
-theme_override_font_sizes/font_size = 21
+theme_override_font_sizes/font_size = 22
 theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
 theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
 theme_override_constants/outline_size = 5
 
 [node name="LevelsBtn" type="TextureButton" parent="Stage"]
 layout_mode = 0
-offset_left = 620.0
-offset_top = 388.0
-offset_right = 927.0
-offset_bottom = 504.0
+offset_left = 666.5
+offset_top = 308.0
+offset_right = 973.5
+offset_bottom = 424.0
 texture_normal = ExtResource("12_b2")
 texture_hover = ExtResource("12_b2")
 texture_pressed = ExtResource("12_b2")
@@ -198,22 +172,25 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = -8.0
+offset_top = -4.0
+offset_right = 8.0
 grow_horizontal = 2
 grow_vertical = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 text = "选择关卡"
-theme_override_font_sizes/font_size = 25
+theme_override_font_sizes/font_size = 24
 theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
 theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
 theme_override_constants/outline_size = 5
 
 [node name="ModeBtn" type="TextureButton" parent="Stage"]
 layout_mode = 0
-offset_left = 665.0
-offset_top = 492.0
-offset_right = 893.0
-offset_bottom = 594.0
+offset_left = 734.0
+offset_top = 397.0
+offset_right = 962.0
+offset_bottom = 499.0
 texture_normal = ExtResource("13_b3")
 texture_hover = ExtResource("13_b3")
 texture_pressed = ExtResource("13_b3")
@@ -223,13 +200,13 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 10.0
-offset_top = 4.0
+offset_left = 8.0
+offset_top = 2.0
 grow_horizontal = 2
 grow_vertical = 2
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "计时模式"
+text = "限时模式"
 theme_override_font_sizes/font_size = 21
 theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
 theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
@@ -237,10 +214,10 @@ theme_override_constants/outline_size = 5
 
 [node name="AudioBtn" type="TextureButton" parent="Stage"]
 layout_mode = 0
-offset_left = 655.0
-offset_top = 584.0
-offset_right = 905.0
-offset_bottom = 699.0
+offset_left = 725.0
+offset_top = 456.5
+offset_right = 975.0
+offset_bottom = 571.5
 texture_normal = ExtResource("14_b4")
 texture_hover = ExtResource("14_b4")
 texture_pressed = ExtResource("14_b4")
@@ -263,11 +240,15 @@ theme_override_colors/font_color = Color(0.99, 0.94, 0.78, 1)
 theme_override_colors/font_outline_color = Color(0.22, 0.1, 0.03, 1)
 theme_override_constants/outline_size = 5
 
+[node name="RoadMushroom" type="Sprite2D" parent="Stage"]
+position = Vector2(738, 665)
+texture = ExtResource("10_rmush")
+
 [node name="ModeMedallion" type="TextureButton" parent="Stage"]
 layout_mode = 0
-offset_left = 26.0
+offset_left = 24.0
 offset_top = 632.0
-offset_right = 138.0
+offset_right = 136.0
 offset_bottom = 744.0
 texture_normal = ExtResource("15_tnorm")
 texture_hover = ExtResource("16_tover")
@@ -293,11 +274,13 @@ grow_horizontal = 2
 grow_vertical = 2
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "v0.2.0 检查更新"
+text = "v0.5.0 检查更新"
 theme_override_font_sizes/font_size = 15
 theme_override_colors/font_color = Color(1, 0.95, 0.8, 1)
 theme_override_colors/font_outline_color = Color(0.18, 0.08, 0.02, 1)
 theme_override_constants/outline_size = 4
+
+[node name="TrailLayer" type="Node2D" parent="Stage"]
 
 [node name="OtaModal" type="Control" parent="Stage"]
 visible = false
