@@ -89,12 +89,13 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
     auto* fntLbl = res->GetFont("FONT_LABEL");
     auto* fntBtn = res->GetFont("FONT_BUTTON");
 
-    // Menu button seated inside bottom-right AVATAR_HOLDER lower silver cutout
+    // Menu button seated inside bottom-right AVATAR_HOLDER lower silver cutout (0-px match at 871, 695)
     mMenuBtn = MakeStyledBtn(BTN_MENU, this, fntLbl, db.GetStr(0xd3),
                              res->GetImage("IMAGE_MENU_BUTTON"),
                              res->GetImage("IMAGE_MENU_BUTTON_OVER"),
                              res->GetImage("IMAGE_MENU_BUTTON_DOWN"));
-    mMenuBtn->Resize(861, 698, mMenuBtn->mWidth, mMenuBtn->mHeight);
+    mMenuBtn->Resize(871, 695, mMenuBtn->mWidth, mMenuBtn->mHeight);
+    mMenuBtn->mTextOffsetY = -4;
 
     // Skip tutorial button cleanly below bottom-right of tutorial box
     mSkipTutBtn = MakeStyledBtn(BTN_SKIP_TUTORIAL, this, fntBtn, db.GetStr(0xd4),
@@ -250,8 +251,7 @@ void Board::RebuildActionButtons() {
         Sexy::Image* lgO = res->GetImage("IMAGE_BTN_BUILDINGS_LG_OVER");
         Sexy::Image* lgD = res->GetImage("IMAGE_BTN_BUILDINGS_LG_DOWN");
         Sexy::Image* lgDis = res->GetImage("IMAGE_BTN_BUILDINGS_LG_DISABLED");
-        Sexy::Image* houses = res->GetImage("IMAGE_BTN_HOUSES_COLORED");
-        Sexy::Image* housesGrey = res->GetImage("IMAGE_BTN_HOUSES_GREY");
+        Sexy::Image* esIcons = res->GetImage("IMAGE_BTN_EMPTYSLOT_ICONS");
 
         bool anySpecial = false;
         for (int b = 7; b <= 18; ++b) if (gl.mUnlockedBlueprints[b]) anySpecial = true;
@@ -262,12 +262,12 @@ void Board::RebuildActionButtons() {
                      res->GetImage("IMAGE_BTN_BUILDING1_DOWN"), nullptr, -1, x, slotY);
         x += 78 + 8;
         AddActionBtn(BTN_PLOT_HOUSES, arr ? arr[1] : u"住宅", u"", u"建造住宅建筑",
-                     lgN, lgO, lgD, houses, 0, x, slotY);
+                     lgN, lgO, lgD, esIcons, 1, x, slotY);
         x += (lgN ? lgN->mWidth : 102) + 8;
         AddActionBtn(BTN_PLOT_SPECIAL, arr ? arr[2] : u"功能建筑", u"",
                      anySpecial ? u"建造功能建筑" : u"功能建筑 (后续关卡解锁)",
                      anySpecial ? lgN : lgDis, anySpecial ? lgO : lgDis, anySpecial ? lgD : lgDis,
-                     anySpecial ? houses : housesGrey, 6, x, slotY, !anySpecial);
+                     esIcons, 2, x, slotY, !anySpecial);
     } else if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
         Sexy::Image* smN = res->GetImage("IMAGE_BTN_BUILDINGS_SM");
         Sexy::Image* smO = res->GetImage("IMAGE_BTN_BUILDINGS_SM_OVER");
@@ -471,34 +471,25 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
         const int bw = a.btn->mWidth;
         const int bh = a.btn->mHeight;
 
-        // Icon cleanly fitted into middle band [by+20 .. by+56] so title & cost never collide
+        // Icon drawn 1:1 unscaled centered inside button (matching FUN_004777b0)
         if (a.icon) {
             Sexy::Rect src = (a.iconCel >= 0)
                 ? a.icon->GetCelRect(a.iconCel)
                 : Sexy::Rect(0, 0, a.icon->mWidth, a.icon->mHeight);
-            const int maxW = std::max(16, bw - 16);
-            const int maxH = 36;
-            float scale = std::min((float)maxW / (float)std::max(1, src.mWidth),
-                                   (float)maxH / (float)std::max(1, src.mHeight));
-            scale = std::min(scale, 1.0f);
-            int dw = std::max(1, (int)(src.mWidth * scale));
-            int dh = std::max(1, (int)(src.mHeight * scale));
-            int ix = bx + (bw - dw) / 2;
-            int iy = by + 20 + (maxH - dh) / 2;
-            g->DrawImageStretched(a.icon, Sexy::Rect(ix, iy, dw, dh), src);
+            int ix = bx + (bw - src.mWidth) / 2;
+            int iy = by + (bh - src.mHeight) / 2;
+            g->DrawImage(a.icon, ix, iy, src);
         }
 
         if (a.locked && lockImg) {
-            int lw = 36, lh = 36;
-            g->DrawImageStretched(lockImg, Sexy::Rect(bx + (bw - lw) / 2, by + (bh - lh) / 2, lw, lh),
-                                  Sexy::Rect(0, 0, lockImg->mWidth, lockImg->mHeight));
+            g->DrawImage(lockImg, bx + (bw - lockImg->mWidth) / 2, by + (bh - lockImg->mHeight) / 2);
         }
 
         if (fntLbl && !a.titleLabel.empty()) {
             g->SetFont(fntLbl);
             int tw = fntLbl->StringWidth(a.titleLabel);
             int tx = bx + (bw - tw) / 2;
-            int ty = by + 18;
+            int ty = by + 19;
             g->SetColor(Sexy::Color(0, 0, 0, 160));
             g->DrawString(a.titleLabel, tx + 1, ty + 1);
             g->SetColor(a.locked ? Sexy::Color(200, 200, 200, 255) : Sexy::Color::White);

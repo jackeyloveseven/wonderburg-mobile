@@ -111,7 +111,7 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
                 const Sexy::Point* saleArr = db.GetPointArray(0x1a3);
                 Sexy::Point off = (saleArr && db.GetArrayLen(0x1a3) > 0) ? saleArr[0] : Sexy::Point{0, 50};
                 int sx = x + (256 - sale->GetCelWidth()) / 2 + off.x;
-                int sy = y + 93 + off.y;
+                int sy = y + (256 - sale->mHeight) / 2 + off.y;
                 g->DrawImageCel(sale, sx, sy, p.isOwned ? 1 : 0);
             }
         }
@@ -157,7 +157,7 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
         }
     }
 
-    // FOR SALE sign in front yard (non-flickering cel 0/1, MetaDB slice 0x1a3)
+    // FOR SALE sign in front yard (non-flickering cel 0/1, MetaDB slice 0x1a3, FUN_0044cb20)
     if (p.isForSale) {
         if (Sexy::Image* sale = GetImg(res, "IMAGE_BUILDING_ONSALE")) {
             const Sexy::Point* saleArr = db.GetPointArray(0x1a3);
@@ -165,7 +165,7 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
             int bIdx = std::clamp(p.buildingType, 0, std::max(0, saleLen - 1));
             Sexy::Point off = (saleArr && saleLen > 0) ? saleArr[bIdx] : Sexy::Point{6, 70};
             int sx = x + (256 - sale->GetCelWidth()) / 2 + off.x;
-            int sy = y + 93 + off.y;
+            int sy = y + (256 - sale->mHeight) / 2 + off.y;
             g->DrawImageCel(sale, sx, sy, p.isOwned ? 1 : 0);
         }
     }
