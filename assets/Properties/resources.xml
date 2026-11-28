@@ -1,0 +1,816 @@
+<?xml version="1.0"?>
+
+<ResourceManifest>
+	
+	<Resources id="Init">
+		<SetDefaults path="fonts" idprefix="FONT_" />
+		<Font id="HEADER"					path="MonotypeCorsiva24.txt"/>
+		<Font id="BUTTON"					path="MonotypeCorsiva20.txt"/>
+		<Font id="TEXT"						path="MonotypeCorsiva16.txt"/>
+		<Font id="TEXT_2"					path="MonotypeCorsiva16_2.txt"/>
+		<Font id="LABEL"					path="MonotypeCorsiva14.txt"/>
+		<Font id="GEORGIA"					path="Georgia16Italics.txt"/>
+		<SetDefaults path="images/interface" idprefix="IMAGE_" />
+		<Image id="CUSTOM_POINTER"				path="Pointer"/>
+		<Image id="CUSTOM_POINTER_WAND"				path="Pointer_wand"/>
+		<Image id="CUSTOM_POINTER_X"				path="Pointer_x"/>
+		
+		<SetDefaults path="images/GameInterface" idprefix="IMAGE_"/>
+		<Image id="WIDESCREEN_GEMSTONE"				path="Interface_GemStone"/>
+		<Image id="WIDESCREEN_CORN"				path="Interface_SilverCorn"/>
+		<Image id="WIDESCREEN_LINE"				path="WidescreeLine"/>
+		<Image id="WIDESCREEN_BOARD_ORNAMENT"			path="Widescreen_Ornament"/>
+	</Resources>
+	
+	<Resources id="SplashScreen">
+		<SetDefaults path="images/splash" idprefix="IMAGE_"/>
+		<Image id="SPLASH_01"					path="Splash_01"/>
+		<Image id="SPLASH_02"					path="Splash_02"/>
+		<Image id="SPLASH_03"					path="Splash_03"/>
+		<Image id="SPLASH_04"					path="Splash_04"/>
+		<Image id="SPLASH_05"					path="Splash_05"/>
+		<Image id="SPLASH_06"					path="Splash_06"/>
+		<Image id="SPLASH_07"					path="Splash_07"/>
+		<Image id="SPLASH_08"					path="Splash_08"/>
+		<Image id="SPLASH_09"					path="Splash_09"/>
+		<Image id="SPLASH_10"					path="Splash_10"/>
+	</Resources>
+
+	<Resources id="Logo">
+		<SetDefaults path="images/splash" idprefix="IMAGE_"/>
+		<Image id="LOGO_01"					path="Logo_01"/>
+		<Image id="LOGO_02"					path="Logo_02"/>
+		<Image id="LOGO_03"					path="Logo_03"/>
+	</Resources>
+	
+	<Resources id="TitleScreen">
+		<SetDefaults path="images/interface" idprefix="IMAGE_"/>
+		<Image id="LOADING_BG"					path="LoadingBG"/>
+		<Image id="LOADING_BAR"					path="LoadingBar"/>
+		<Image id="LOADING_BAR_BACK"				path="LoadingBar_Back"/>
+		<Image id="LOADING_BAR_UP"				path="LoadingBar_Up"/>
+		<SetDefaults path="sounds" idprefix="SOUND_"/>
+	</Resources>
+	
+	<Resources id="Game">
+		<SetDefaults path="images/interface" idprefix="IMAGE_"/>
+
+		<Image id="TIME_BUTTON"					path="TimeButton_normal"/>
+		<Image id="TIME_BUTTON_OVER"				path="TimeButton_over"/>
+		<Image id="TIME_BUTTON_DOWN"				path="TimeButton_down"/>
+
+		<Image id="UNTIMED_BUTTON"				path="UntimedButton_normal"/>
+		<Image id="UNTIMED_BUTTON_OVER"				path="UntimedButton_over"/>
+		<Image id="UNTIMED_BUTTON_DOWN"				path="UntimedButton_down"/>
+
+
+		<Image id="EDIT_NAME"					path="name"/>
+		<Image id="CHECKBOX"					path="checkbox"/>
+		<Image id="MAIN_BG"					path="MainBG"/>
+		<Image id="MENU_P1"					path="Menu_p1"/>
+		<Image id="MENU_P2"					path="Menu_p2"/>
+		<Image id="MENU_P3"					path="Menu_p3"/>
+		<Image id="DIALOG_BOX"					path="DialogBox"/>
+		<Image id="EXIT_CONFIRM_BOX"				path="ExitConfirmBox"/>
+		<Image id="DIALOG_BUTTON_NORMAL"			path="DialogBtnNormal"/>
+		<Image id="DIALOG_BUTTON_DOWN"				path="DialogBtnDown"/>
+		<Image id="DIALOG_BUTTON_OVER"				path="DialogBtnOver"/>
+		<Image id="DIALOG_BUTTON_LF"				path="LF_Button"/>
+		<Image id="DIALOG_BUTTON_LF_MIRACLE"			path="LF_ButtonMiracle"/>
+		<Image id="SLIDER_TRACK"				path="slider"/>
+		<Image id="SLIDER_THUMB"				path="slider_thumb"/>
+		<Image id="MAIN_PANEL_BOTTOM"				path="MainPanelBottom"/>
+		<Image id="MAP_BG"					path="MapBG"/>
+		<Image id="MAP_BTN_DOWN"				path="MapBtnDown"/>
+		<Image id="MAP_BTN_OVER"				path="MapBtnOver"/>
+		<Image id="MAP_BTN_NORMAL"				path="MapBtnNormal"/>
+		<Image id="MAP_BTN_EFF_STAR1"				path="MapBtnEff1"/>
+		<Image id="MAP_BTN_EFF_STAR2"				path="MapBtnEff1_2"/>
+		<Image id="MAP_BTN_EFF_GLOW"				path="MapBtnEff2"/>
+		<Image id="MAP_POINTS"					path="MapPoints" cols="1" rows="4"/>
+		<Image id="MAP_POINTS_EFF"				path="MapPoints_eff" cols="1" rows="3"/>
+		<Image id="MAP_POINTS_BONUS"				path="MapPoint_Bonus"/>
+		<Image id="MAP_POINTS_BONUS_EFF"			path="MapPoint_Bonus_eff"/>
+		<Image id="MAP_POINTS_BONUS_LOCKED"			path="MapPoint_Bonus_locked"/>
+		<Image id="LEVEL_FINISHED"				path="LevelFinished"/>
+		<Image id="LF_STAMPS"					path="LF_Stamps" cols="1" rows="3"/>	
+		<Image id="LF_01"					path="LF_01"/>
+		<Image id="LF_02"					path="LF_02"/>
+		<Image id="LF_03"					path="LF_03"/>
+		<Image id="LF_04"					path="LF_04"/>
+		<Image id="LF_05"					path="LF_05"/>
+		<Image id="ROADMARK_STONE"				path="Roadmark_01"/>
+		<Image id="ROADMARK_SHADOW"				path="Roadmark_02"/>
+		<Image id="ROADMARK_MUSHROOM"				path="Roadmark_03"/>
+		<Image id="ROADMARK_B1"					path="Roadmark_b1"/>
+		<Image id="ROADMARK_B2"					path="Roadmark_b2"/>
+		<Image id="ROADMARK_B3"					path="Roadmark_b3"/>
+		<Image id="ROADMARK_B4"					path="Roadmark_b4"/>
+		<Image id="ROADMARK_LEGENDS"				path="Roadmark_Legends"/>		
+		<Image id="SELECTNAME"					path="SelectName" />		
+		<Image id="SELECTNAME_BACK"				path="SelectName_back" />	
+		<Image id="SELECTNAME_SCROLL"				path="SelectName_Scroll" />	
+		<Image id="DRAGON_BACK"					path="DragonBack" />	
+		<Image id="DRAGON_EYE"					path="DragonEye" cols="1" rows="8"/>	
+		<Image id="DRAGON_FRONT"				path="DragonFront" />	
+		<Image id="DRAGON_BODY"					path="DragonBody" cols="1" rows="8" />	
+		<Image id="FINISHLEVEL_LINE"				path="LevelFinishedLine"/>	
+		<Image id="MENU_LOGO_WORD"				path="MenuLogo_p4" cols="1" rows="10" />	
+		<Image id="MENU_LOGO_TM"				path="MenuLogo_tm"/>	
+
+
+		<SetDefaults path="sounds" idprefix=""/>
+		<Sound id="SOUND_UI_GAMEENTRY"				path="UIGameEntry"/>
+		<Sound id="SOUND_UI_MAPENTRY"				path="UIMapEntry"/>
+
+<!-- new SOUNDS-->
+		<Sound id="SOUND_UI_LEVEL_COMPLETED"			path="UILevelCompleted"/>
+		<Sound id="SOUND_UI_LEVEL_FAILED"			path="UILevelFailed"/>
+<!--		<Sound id="SOUND_UI_LEVEL_BEGINS"			path="UILevelBegins"/>		-->
+		<Sound id="SOUND_UI_TIME_YELLOW"			path="UILevelTimeYellow"/>
+		<Sound id="SOUND_UI_TIME_RED"				path="UILevelTimeRed"/>
+		<Sound id="SOUND_UI_MAP_OPEN_NEXT_LEVEL"		path="UIMapNextLevel"/>
+		<Sound id="SOUND_UI_CLICK"				path="UIClick"/>
+		<Sound id="SOUND_UI_CLICK_BUTTON_BLOCKED"		path="UIClickButtonBlocked"/>
+		<Sound id="SOUND_UI_CLICK_TAB_BUTTON"			path="UIClickTabButton"/>
+
+		<Sound id="SOUND_GAME_CLICK_SLOT"			path="SlotClick"/>
+
+		<Sound id="SOUND_GAME_GET_RENT"				path="RentGetting"/>
+		<Sound id="SOUND_GAME_GET_RENT_PREMIUM"			path="RentPremiumGetting"/>
+		<Sound id="SOUND_GAME_GOAL_EXECUTION"			path="GoalExecution"/>
+
+		<Sound id="SOUND_GAME_HOUSE_FOR_SALE_PLAYER"		path="HouseForSale_Player"/>
+		<Sound id="SOUND_GAME_HOUSE_FOR_SALE"			path="HouseForSale"/>
+		<Sound id="SOUND_GAME_HOUSE_NOT_FOR_SALE"		path="HouseNotForSale"/>
+		<Sound id="SOUND_GAME_HOUSE_CUSTOMER_CALL"		path="HouseCustomerCall"/>
+		<Sound id="SOUND_GAME_HOUSE_BOUGHT"			path="HouseBought_Player"/>
+		<Sound id="SOUND_GAME_HOUSE_SOLD"			path="HouseSold_Player"/>
+	
+		<Sound id="SOUND_GAME_HOUSE_BUILDING"			path="HouseBuilding"/>
+		<Sound id="SOUND_GAME_HOUSE_BUILDING_READY"		path="HouseBuildingReady"/>
+
+		<Sound id="SOUND_GAME_HOUSE_DESTRUCTION"		path="HouseDestruction"/>
+		<Sound id="SOUND_GAME_HOUSE_DESTRUCTION_READY"		path="HouseDestructionReady"/>
+
+		<Sound id="SOUND_GAME_HOUSE_BREAKAGE"			path="HouseBreakage"/>
+		<Sound id="SOUND_GAME_HOUSE_NEED_REPAIRING"		path="HouseRepairingRequires"/>
+		<Sound id="SOUND_GAME_HOUSE_REPAIRING"			path="HouseRepairing"/>
+		<Sound id="SOUND_GAME_HOUSE_REPAIR_UNCURSE_READY"	path="HouseRepairUncurseReady"/>
+
+		<Sound id="SOUND_GAME_HOUSE_CURSED_EP2"			path="HouseCursed_ep2"/>
+		<Sound id="SOUND_GAME_HOUSE_CURSED_EP3"			path="HouseCursed_ep3"/>
+		<Sound id="SOUND_GAME_HOUSE_CURSED_EP4"			path="HouseCursed_ep4"/>
+		<Sound id="SOUND_GAME_HOUSE_CURSED_EP5"			path="HouseCursed_ep5"/>
+		<Sound id="SOUND_GAME_HOUSE_CURSED_EP6"			path="HouseCursed_ep6"/>
+		<Sound id="SOUND_GAME_HOUSE_CURSED_EP7"			path="HouseCursed_ep7"/>
+		<Sound id="SOUND_GAME_HOUSE_GHOSTS"			path="HouseGhosts"/>
+
+		<Sound id="SOUND_GAME_HOUSE_NEED_UNCURSE"		path="HouseUncursingRequires"/>
+		<Sound id="SOUND_GAME_HOUSE_UNCURSING"			path="HouseUncursing"/>
+
+		<Sound id="SOUND_GAME_HOUSE_UPGRADE"			path="HouseUpgrade"/>
+		<Sound id="SOUND_GAME_HOUSE_UPGRADE_READY"		path="HouseUpgradeReady"/>
+		<Sound id="SOUND_GAME_HOUSE_INSPECT"			path="HouseStrengthen"/>
+		<Sound id="SOUND_GAME_HOUSE_PROTECT"			path="HouseCharm"/>
+		<Sound id="SOUND_GAME_HOUSE_PERMIT"			path="HousePermit"/>
+
+		<Sound id="SOUND_GAME_ORDER_SPELL"			path="OrderSpell"/>
+		<Sound id="SOUND_GAME_ORDER_WORKERS"			path="OrderWorkers"/>
+		<Sound id="SOUND_GAME_ORDER_MATERIALS"			path="OrderMaterials"/>
+		<Sound id="SOUND_GAME_ORDER_BLUEPRINT"			path="OrderBlueprint"/>
+		<Sound id="SOUND_GAME_ORDER_READY"			path="OrderReady"/>
+
+		<Sound id="SOUND_GAME_REMARK"				path="Remark"/>
+
+		<Sound id="SOUND_HIT_IN_MAN"				path="HitInMan"/>
+		<Sound id="SOUND_HIT_IN_WOMAN"				path="HitInWoman"/>
+		<Sound id="SOUND_HIT_IN_KID"				path="HitInKid"/>
+		<Sound id="SOUND_HIT_IN_PIRATE"				path="HitInPirate"/>
+		<Sound id="SOUND_HIT_IN_TROLL"				path="HitInTroll"/>
+		<Sound id="SOUND_HIT_IN_BUGABOO"			path="HitInBugaboo"/>
+		<Sound id="SOUND_HIT_IN_SNOWMAN"			path="HitInSnowman"/>
+		<Sound id="SOUND_HIT_IN_WIZARD"				path="HitInWizard"/>
+		<Sound id="SOUND_HIT_IN_DRAGON"				path="HitInDragon"/>
+
+		<Sound id="SOUND_GAME_TREASURY_CLICK"			path="TreasuryClick"/>
+		<Sound id="SOUND_GAME_TREASURY_MONEY_FLY"		path="TreasuryMoneyFly"/>
+
+		<Sound id="SOUND_GAME_DRAGON_FIRE"			path="DragonFire"/>
+
+		<Sound id="SOUND_GAME_RUN_WORKER"			path="RunWorker"/>
+		<Sound id="SOUND_GAME_RUN_WITCH"			path="RunWitch"/>
+		<Sound id="SOUND_GAME_RUN_WITCH_DARK"			path="RunWitch_Dark"/>
+		<Sound id="SOUND_GAME_SPELL_SPEED"			path="SpellSpeed"/>
+		<Sound id="SOUND_GAME_SPELL_EUPHORIA"			path="SpellEuphoria"/>
+
+		<Sound id="SOUND_GAME_DRAGON"				path="DragonFlight"/>
+		<Sound id="SOUND_GAME_DRAGON_FAST"			path="DragonFlightFast"/>
+
+		<Sound id="SOUND_GAME_FLASH_ZAP"			path="FlashZap"/>
+		<Sound id="SOUND_GAME_FIREWORKS"			path="Fireworks"/>
+
+		<Sound id="SOUND_MAGIC_GLOW"				path="MagicGlow"/>
+		<Sound id="SOUND_MAGIC_FLY"				path="MagicFly"/>
+		<Sound id="SOUND_MAGIC_BOOM"				path="MagicBoom"/>
+
+		<Sound id="SOUND_ITEM_BOUGHT"				path="ItemBought"/>
+		<Sound id="SOUND_UI_MENU_MOUSE_OVER"			path="UIMenuMouseOver"/>
+
+<!-- end SOUNDS-->
+		<SetDefaults path="images/GameInterface" idprefix="IMAGE_"/>
+	
+
+		<Image id="COST_ICONS"					path="Expenses_icons" cols="1" rows="2"/>
+		<Image id="RENT_ARROW"					path="Rent_arrow"/>
+		<Image id="RENT_BACK"					path="Rent_back"/>
+		<Image id="RENT_FRONT"					path="Rent_front"/>
+		<Image id="RENT_DOT"					path="Rent_dot"/>
+
+		<Image id="AVATAR_HOLDER"				path="AVATARCIRCLE"/>
+		<Image id="PANEL_GEAR"					path="BackPanelGear"/>
+		<Image id="BACK_PANEL"					path="BtnBackPanel"/>
+		<Image id="PANEL_CORN"					path="Interface_SilverCorn2"/>
+
+		<Image id="TOPUI_BACK"					path="TopUI_back"/>
+		<Image id="TOPUI_ARROW"					path="TopUI_arrow"/>
+		<Image id="TOPUI_FRONT"					path="TopUI_front"/>
+		<Image id="TOPUI_CORNER"				path="TopUI_corner"/>
+		<Image id="TOPUI_COUNT1"				path="TopUI_count1"/>
+		<Image id="TOPUI_COUNT2"				path="TopUI_count2"/>
+		<Image id="TOPUI_COUNT3"				path="TopUI_count3"/>
+		<Image id="TOPUI_COUNT_GLOW"				path="TopUI_count_glow"/>
+		<Image id="TOPUI_COUNT_ORNAMENT"			path="TopUI_ornament"/>
+
+		<Image id="TAB_ICONS"					path="TabIcons" cols="1" rows="4"/>
+		<Image id="GOAL_CHECKBOX"				path="GoalCheckbox" cols="3" rows="1"/>
+		<Image id="TABMONEYGOALS"				path="TABMONEYGOALS"/>
+		<Image id="BTNTAB_MG"					path="BTNTABMONEYGOALS"/>
+
+		<Image id="TABSPELLS"					path="TABSPELLS"/>
+		<Image id="BTNTAB_SPELLS"				path="BTNTABSPELLS"/>
+
+		<Image id="TABMATERIALS"				path="TABMATERIALS"/>
+		<Image id="BTNTAB_MATERIALS"				path="BTNTABMATERIALS"/>
+
+		<Image id="TABBLUPRINTS"				path="TABBLUEPRINTS"/>
+		<Image id="BTNTAB_BLUEPRINTS"				path="BTNTABBLUEPRINTS"/>
+
+		<Image id="TABSLOT"					path="TABSLOT"/>
+		<Image id="PROGRESS_BAR"				path="PROGRESSBAR" cols="1" rows="5"/>
+		<Image id="PROGRESS_BAR_BG"				path="PROGRESSBAR_BG" cols="1" rows="5"/>
+
+		<Image id="SPELL_SPEED"					path="SPELLSPEED"/>
+		<Image id="SPELL_EUPHORIA"				path="SPELLEUPHORIA"/>
+		<Image id="SPELL_SPEED_GLOW"				path="SPELLSPEED_GLOW"/>
+		<Image id="SPELL_EUPHORIA_GLOW"				path="SPELLEUPHORIA_GLOW"/>
+		<Image id="SPELL_READY_TIME_BG"				path="SpellReadyTimeBG"/>
+		<Image id="SPELL_READY_TIME_ACT"			path="SpellReadyTime1"/>
+		<Image id="SPELL_READY_TIME_PAS"			path="SpellReadyTime2"/>
+
+		<Image id="ICON_WORKER"					path="ICONWORKER"/>
+		<Image id="ICON_MONEY"					path="ICONMONEY"/>
+		<Image id="ICON_MATERIALS"				path="ICONMATERIALS"/>
+		<Image id="ICON_BLUEPRINT"				path="ICONBLUEPRINT"/>
+		<Image id="ICON_BUILDING"				path="ICONBUILDING"/>
+		<Image id="ICON_PERMIT"					path="ICONPERMIT"/>
+		<Image id="ICON_OVER_OK"				path="ICONOVEROK"/>
+		<Image id="ICON_OVER_NO"				path="ICONOVERNO"/>
+
+		<Image id="MENU_BUTTON"					path="MenuBtnNormal"/>
+		<Image id="MENU_BUTTON_OVER"				path="MenuBtnOver"/>
+		<Image id="MENU_BUTTON_DOWN"				path="MenuBtnDown"/>
+
+		<SetDefaults path="images/Avatars" idprefix="IMAGE_"/>
+		<Image id="AVATAR_MONEY"				path="AvatarMoney"/>
+		<Image id="AVATAR_SPELLS"				path="AvatarSpells"/>
+		<Image id="AVATAR_MATERIALS"				path="AvatarMaterials"/>
+		<Image id="AVATAR_BLUEPRINTS"				path="AvatarBluprints"/>
+		<Image id="AVATAR_EMPTY"				path="EmptyAvatar"/>
+		<Image id="AVATAR_EMPTY_BP"				path="EmptyAvatar_2"/>
+		<Image id="AVATAR_EMPTY_EFF"				path="EmptyAvatar_eff"/>
+
+		<SetDefaults path="images/Dialogs" idprefix="IMAGE_"/>
+		<Image id="DIALOG_TEXT_BOX"				path="BOX"/>
+		<Image id="DIALOG_TEXT_BOX_GLOW"			path="Box_Glow"/>
+		<Image id="DIALOG_AVATAR_WORKER"			path="0_Worker"/>
+		<Image id="DIALOG_AVATAR_WITCH"				path="1_Witch"/>
+		<Image id="DIALOG_AVATAR_COUNTRY_MAN"			path="2_CountryMan"/>
+		<Image id="DIALOG_AVATAR_COUNTRY_WOMAN"			path="3_CountryWoman"/>
+		<Image id="DIALOG_AVATAR_PIRATE"			path="4_Pirate"/>
+		<Image id="DIALOG_AVATAR_TROLL"				path="5_Troll"/>
+		<Image id="DIALOG_AVATAR_BUGABOO"			path="6_Bugaboo"/>
+		<Image id="DIALOG_AVATAR_SNOWMAN"			path="7_Snowman"/>
+		<Image id="DIALOG_AVATAR_KING"				path="8_King"/>
+		<Image id="DIALOG_AVATAR_WIZARD"			path="9_Wizard"/>
+		<Image id="DIALOG_AVATAR_DRAGON"			path="10_Dragon"/>
+		<Image id="DIALOG_AVATAR_ARCHIVIST"			path="11_Archivist"/>
+		<Image id="DIALOG_CORNER"				path="CORNER"/>
+
+		<SetDefaults path="images/Btns/Spells" idprefix="IMAGE_BTN_"/>
+		<Image id="SPELLS_COLORED"				path="Spells_colored" cols="1" rows="4"/>
+		<Image id="SPELLS_GREY"					path="Spells_grey" cols="1" rows="4"/> 
+		
+		<Image id="SPELLS1_3_NORMAL"				path="SPELLS1_3_NORMAL"/>
+		<Image id="SPELLS1_3_OVER"				path="SPELLS1_3_OVER"/>
+		<Image id="SPELLS1_3_DOWN"				path="SPELLS1_3_DOWN"/>
+		<Image id="SPELLS1_3_DISABLED"				path="SPELLS1_3_DISABLED"/>
+
+		<Image id="SPELLS4_6_NORMAL"				path="SPELLS4_6_NORMAL"/>
+		<Image id="SPELLS4_6_OVER"				path="SPELLS4_6_OVER"/>
+		<Image id="SPELLS4_6_DOWN"				path="SPELLS4_6_DOWN"/>
+		<Image id="SPELLS4_6_DISABLED"				path="SPELLS4_6_DISABLED"/>
+
+		<SetDefaults path="images/Btns/Materials" idprefix="IMAGE_BTN_"/>
+		<Image id="MATERIALS_COLORED"				path="Materials_colored"/>
+		<Image id="MATERIALS_GREY"				path="Materials_grey"/> 
+		<Image id="MATERIALS_NORMAL"				path="MATERIALS_NORMAL"/>
+		<Image id="MATERIALS_OVER"				path="MATERIALS_OVER"/>
+		<Image id="MATERIALS_DOWN"				path="MATERIALS_DOWN"/>
+		<Image id="MATERIALS_DISABLED"				path="MATERIALS_DISABLED"/>
+
+		<SetDefaults path="images/Btns/Blueprints" idprefix="IMAGE_BTN_"/>
+		<Image id="BLUPRINTS"					path="BLUPRINTS"/>
+		<Image id="BLUPRINTS_OVER"				path="BLUPRINTS_OVER"/>
+		<Image id="BLUPRINTS_DOWN"				path="BLUPRINTS_DOWN"/>
+		<Image id="BLUPRINTS_DISABLED"				path="BLUPRINTS_DISABLED"/>
+
+		<SetDefaults path="images/Btns/EmptySlot" idprefix="IMAGE_BTN_"/>
+		<Image id="EMPTYSLOT"					path="EMPTYSLOT"/>
+		<Image id="EMPTYSLOT_OVER"				path="EMPTYSLOT_OVER"/>
+		<Image id="EMPTYSLOT_DOWN"				path="EMPTYSLOT_DOWN"/>
+		<Image id="EMPTYSLOT_DISABLED"				path="EMPTYSLOT_DISABLED"/>
+
+		<Image id="EMPTYSLOT_ICONS"				path="ESIcons" cols="1" rows="5"/>
+		
+		<Image id="BUILDINGS_SM"				path="BuildingsSm"/>
+		<Image id="BUILDINGS_SM_OVER"				path="BuildingsSm_OVER"/>
+		<Image id="BUILDINGS_SM_DOWN"				path="BuildingsSm_DOWN"/>
+		
+		<Image id="BUILDINGS_LG"				path="BuildingsLg"/>
+		<Image id="BUILDINGS_LG_OVER"				path="BuildingsLg_OVER"/>
+		<Image id="BUILDINGS_LG_DOWN"				path="BuildingsLg_DOWN"/>
+		<Image id="BUILDINGS_LG_DISABLED"			path="BuildingsLg_DISABLED"/>
+		
+		<SetDefaults path="images/Btns/Building" idprefix="IMAGE_BTN_"/>
+		<Image id="BUILDING1"					path="BUILDING1"/>
+		<Image id="BUILDING1_OVER"				path="BUILDING1_OVER"/>
+		<Image id="BUILDING1_DOWN"				path="BUILDING1_DOWN"/>
+		<Image id="BUILDING1_DISABLED"				path="BUILDING1_DISABLED"/>
+
+		<Image id="BUILDING1U"					path="BUILDING1u"/>
+		<Image id="BUILDING1U_OVER"				path="BUILDING1u_OVER"/>
+		<Image id="BUILDING1U_DOWN"				path="BUILDING1u_DOWN"/>
+		<Image id="BUILDING1U_DISABLED"				path="BUILDING1u_DISABLED"/>
+
+		<Image id="BUILDING2"					path="BUILDING2"/>
+		<Image id="BUILDING2_OVER"				path="BUILDING2_OVER"/>
+		<Image id="BUILDING2_DOWN"				path="BUILDING2_DOWN"/>
+		<Image id="BUILDING2_DISABLED"				path="BUILDING2_DISABLED"/>
+
+		<Image id="BUILDING3"					path="BUILDING3"/>
+		<Image id="BUILDING3_OVER"				path="BUILDING3_OVER"/>
+		<Image id="BUILDING3_DOWN"				path="BUILDING3_DOWN"/>
+		<Image id="BUILDING3_DISABLED"				path="BUILDING3_DISABLED"/>
+
+		<Image id="BUILDING4"					path="BUILDING4"/>
+		<Image id="BUILDING4_OVER"				path="BUILDING4_OVER"/>
+		<Image id="BUILDING4_DOWN"				path="BUILDING4_DOWN"/>
+		<Image id="BUILDING4_DISABLED"				path="BUILDING4_DISABLED"/>
+
+		<Image id="BUILDING5"					path="BUILDING5"/>
+		<Image id="BUILDING5_OVER"				path="BUILDING5_OVER"/>
+		<Image id="BUILDING5_DOWN"				path="BUILDING5_DOWN"/>
+		<Image id="BUILDING5_DISABLED"				path="BUILDING5_DISABLED"/>
+
+		<Image id="BUILDING6"					path="BUILDING6"/>
+		<Image id="BUILDING6_OVER"				path="BUILDING6_OVER"/>
+		<Image id="BUILDING6_DOWN"				path="BUILDING6_DOWN"/>
+		<Image id="BUILDING6_DISABLED"				path="BUILDING6_DISABLED"/>
+
+		<Image id="BUILDING7"					path="BUILDING7"/>
+		<Image id="BUILDING7_OVER"				path="BUILDING7_OVER"/>
+		<Image id="BUILDING7_DOWN"				path="BUILDING7_DOWN"/>
+		<Image id="BUILDING7_DISABLED"				path="BUILDING7_DISABLED"/>
+
+		<Image id="BUILDING8"					path="BUILDING8"/>
+		<Image id="BUILDING8_OVER"				path="BUILDING8_OVER"/>
+		<Image id="BUILDING8_DOWN"				path="BUILDING8_DOWN"/>
+		<Image id="BUILDING8_DISABLED"				path="BUILDING8_DISABLED"/>
+
+		<SetDefaults path="images/Btns" idprefix="IMAGE_BTN_"/>
+		<Image id="HOUSES_COLORED"				path="HOUSES_COLORED" cols = "1" rows="18"/>
+		<Image id="HOUSES_GREY"					path="HOUSES_GREY" cols = "1" rows="18"/>
+		<Image id="HOUSES_BLUE"					path="HOUSES_BLUE" cols = "1" rows="18"/>
+		<Image id="BUY"						path="BUY"/>
+		<Image id="ACCEPT"					path="ACCEPT"/>
+		<Image id="REJECT"					path="REJECT"/>
+
+		<Image id="BUY_OVER"					path="BUY_OVER"/>
+		<Image id="ACCEPT_OVER"					path="ACCEPT_OVER"/>
+		<Image id="REJECT_OVER"					path="REJECT_OVER"/>
+
+		<Image id="BUY_DOWN"					path="BUY_DOWN"/>
+		<Image id="ACCEPT_DOWN"					path="ACCEPT_DOWN"/>
+		<Image id="REJECT_DOWN"					path="REJECT_DOWN"/>
+
+		<Image id="BUY_DISABLED"				path="BUY_DISABLED"/>
+		<Image id="ACCEPT_DISABLED"				path="ACCEPT_DISABLED"/>
+		<Image id="REJECT_DISABLED"				path="REJECT_DISABLED"/>
+		<Image id="LOCKED"					path="LOCKED"/>
+		
+		<SetDefaults path="images/buildings" idprefix="IMAGE_"/>
+		<Image id="EMPTYSLOT_PLAYER"				path="emptyslot/es_player"/>
+		<Image id="EMPTYSLOT_NONPLAYER"				path="emptyslot/es_nonplayer"/>
+		<Image id="EMPTYSLOT_SELECTION"				path="emptyslot/es_selection"/>
+
+		<Image id="BUILDING_1"					path="type1" cols = "1" rows="15"/>
+		<Image id="BUILDING_2"					path="type2" cols = "1" rows="15"/>
+		<Image id="BUILDING_3"					path="type3" cols = "1" rows="14"/>
+		<Image id="BUILDING_4"					path="type4" cols = "1" rows="13"/>
+		<Image id="BUILDING_5"					path="type5" cols = "1" rows="12"/>
+		<Image id="BUILDING_6"					path="type6" cols = "1" rows="11"/>
+		<Image id="BUILDING_7"					path="type7" cols = "1" rows="9"/>
+		<Image id="BUILDING_8"					path="type8" cols = "1" rows="9"/>
+		<Image id="BUILDING_9"					path="type9" cols = "1" rows="9"/>
+		<Image id="BUILDING_10"					path="type10" cols = "1" rows="9"/>
+		<Image id="BUILDING_11"					path="type11" cols = "1" rows="9"/>
+		<Image id="BUILDING_12"					path="type12" cols = "1" rows="9"/>
+		<Image id="BUILDING_13"					path="type13" cols = "1" rows="9"/>
+		<Image id="BUILDING_14"					path="type14" cols = "1" rows="9"/>
+		<Image id="BUILDING_15"					path="type15" cols = "1" rows="9"/>
+		<Image id="BUILDING_16"					path="type16" cols = "1" rows="9"/>
+		<Image id="BUILDING_17"					path="type17" cols = "1" rows="9"/>
+		<Image id="BUILDING_18"					path="type18" cols = "1" rows="9"/>
+
+		<Image id="BUILDING_CRACKED"				path="Cracked" cols = "1" rows="5"/>
+
+		<Image id="DOOR_1"					path="Door1" cols = "1" rows="3"/>
+		<Image id="DOOR_2"					path="Door2" cols = "1" rows="3"/>
+		<Image id="DOOR_3"					path="Door3" cols = "1" rows="3"/>
+		<Image id="DOOR_4"					path="Door4" cols = "1" rows="3"/>
+		<Image id="DOOR_5"					path="Door5" cols = "1" rows="3"/>
+		<Image id="DOOR_6"					path="Door6" cols = "1" rows="4"/>
+		<Image id="DOOR_7"					path="Door7" cols = "1" rows="3"/>
+		<Image id="DOOR_8"					path="Door8" cols = "1" rows="4"/>
+		<Image id="DOOR_9"					path="Door9" cols = "1" rows="3"/>
+		<Image id="DOOR_10"					path="Door10" cols = "1" rows="3"/>
+		<Image id="DOOR_11"					path="Door11" cols = "1" rows="4"/>
+		<Image id="DOOR_12"					path="Door12" cols = "1" rows="3"/>
+		<Image id="DOOR_13"					path="Door13" cols = "1" rows="3"/>
+		<Image id="DOOR_14"					path="Door14" cols = "1" rows="3"/>
+		<Image id="DOOR_15"					path="Door15" cols = "1" rows="3"/>
+		<Image id="DOOR_16"					path="Door16" cols = "1" rows="3"/>
+		<Image id="DOOR_17"					path="Door17" cols = "1" rows="3"/>
+		<Image id="DOOR_18"					path="Door18" cols = "1" rows="4"/>
+
+		<SetDefaults path="images/buildings" idprefix="IMAGE_"/>
+		<Image id="DESTROING"					path="destroing" cols = "1" rows="7"/>
+
+		<SetDefaults path="images/Effects" idprefix="IMAGE_BUILDING_"/>
+		<Image id="BROKEN"					path="broken"/>	
+		<Image id="SPELLED"					path="spelled"/>
+		<Image id="ONSALE"					path="onsale" cols="1" rows="2"/>
+		<Image id="UPGRADE"					path="upgrade"/>
+		<Image id="BUY_MESSAGE"					path="buy"/>
+		<Image id="BONUS_MONEY"					path="BonusMoney"/>
+		<Image id="PERMITED"					path="permited"/>
+		<Image id="SHIELD"					path="Shield" cols="1" rows="3"/>
+
+		<SetDefaults path="images/Effects" idprefix="IMAGE_EFFECT_"/>
+		<Image id="SMOKE"					path="Smoke"/>	
+		<Image id="FIREWORK"					path="EffectFirework"/>	
+		<Image id="RENT"					path="EffectRent" cols = "1" rows="11"/>	
+		<Image id="COUNTWORKERS"				path="EffectCountWorkers"/>	
+		<Image id="PREMIUM"					path="EffectPremium"/>	
+		<Image id="ARROW"					path="Arrow"/>
+		<Image id="ARROW_EFF"					path="Arrow_Eff"/>
+		<Image id="INDICATE_BAR"				path="IndicateBar"/>
+		<Image id="INDICATE_BAR_BG"				path="IndicateBar_BG"/>
+		<Image id="GUISTARS"					path="GUIWhiteStar"/>
+		<Image id="RAINBOW"					path="Rainbow"/>
+		<Image id="HUMMER"					path="Repair_01"/>
+		<Image id="SAW"						path="Repair_02"/>
+		<Image id="HAT"						path="Exorcism_01"/>
+		<Image id="WAND"					path="Exorcism_02"/>
+		<Image id="BRUSH"					path="Upgrade_02"/>
+		<Image id="HUMMER2"					path="Upgrade_01"/>		
+		<Image id="TROLL"					path="EffChar02" cols = "1" rows="3"/>
+		<Image id="SCARECROW"					path="EffChar03" cols = "1" rows="4"/>
+		<Image id="WIZARD"					path="EffChar05"/>
+		<Image id="WIZARD_CLOUD"				path="EffChar05_1" cols = "1" rows="8"/>
+		<Image id="WIZARD_FLASH"				path="EffChar05_2" cols = "1" rows="4"/>
+		<Image id="PIRATE"					path="EffChar01"/>
+		<Image id="SNOWMAN"					path="EffChar04" cols = "1" rows="8"/>
+		<Image id="DWARF"					path="EffWorker"/>
+		<Image id="BUTTERFLY"					path="EffectButterfly" cols = "1" rows="3"/>
+		<Image id="BAT"						path="EffectBat"/>
+		<Image id="EUPHORIASTAR"				path="EuphoriaStar"/>
+		<Image id="WANDFLASH"					path="EuphoriaEffect" cols = "1" rows="5"/>
+
+		<Image id="ICE"						path="EffIce"/>
+		<Image id="LIB"						path="EffectPremium_txt1" cols = "1" rows="3"/>
+		<Image id="FIRE_ONHOUSE"				path="Firesimple" cols = "1" rows="93"/>
+		<Image id="FIRE_FROMWINDOWS"				path="Firewindow" cols = "1" rows="75"/>
+		<Image id="PORTAL"					path="Portal" cols = "1" rows="61"/>
+		<Image id="LIGHTHOUSE"					path="LighthouseLight"/>
+		<Image id="PORTAL_LIGHT"				path="PortalLight" cols = "1" rows="8"/>
+		<Image id="MAIN_MOUSETRAIN"				path="MainMouseTrain"/>
+		<Image id="SEALSTAR"					path="SealStar" cols = "1" rows="3"/>
+		<Image id="HINTSTAR"					path="Effhintsrar" cols = "1" rows="3"/>
+		<Image id="SEALLIGHT"					path="SealLight" cols = "1" rows="14"/>
+
+
+
+		<SetDefaults path="images/Animations" idprefix="IMAGE_ANIM_"/>
+		<Image id="GHOST"					path="Ghosts" cols = "1" rows="20"/>	
+		<Image id="WORKSHOP"					path="Anim_t01" cols = "1" rows="4"/>	
+		<Image id="STONEPIT"					path="Anim_t02" cols = "1" rows="6"/>	
+		<Image id="SCHOOL"					path="Anim_t03" cols = "1" rows="42"/>
+		<Image id="BONUS01"					path="Anim_b01" cols = "1" rows="18"/>
+		<Image id="BONUS04"					path="Anim_b04" cols = "1" rows="4"/>	
+		<Image id="BONUS05"					path="Anim_b05" cols = "1" rows="8"/>	
+		<Image id="BONUS06"					path="Anim_b06" cols = "1" rows="40"/>	
+		<Image id="BONUS07_FLAG"				path="Anim_b07_3" cols = "1" rows="8"/>	
+		<Image id="BONUS07_HERALD"				path="Anim_b07_1" cols = "1" rows="56"/>	
+		<Image id="BONUS07_KING"				path="Anim_b07_2" cols = "1" rows="56"/>	
+		<Image id="SHIP_FLAG"					path="ShipFlag"	  cols = "1" rows="8"/>	
+
+		<SetDefaults path="images/Episodes" idprefix="IMAGE_"/>
+		<Image id="BG_01"					path="BG_01"/>	
+		<Image id="BG_02"					path="BG_02"/>	
+		<Image id="BG_03"					path="BG_03"/>	
+		<Image id="BG_04"					path="BG_04"/>	
+		<Image id="BG_05"					path="BG_05"/> 
+		<Image id="BG_06"					path="BG_06"/>	
+		<Image id="BG_07"					path="BG_07"/>	
+		<Image id="BG_08"					path="BG_08"/>	
+		<Image id="BG_09"					path="BG_09"/>	
+		<Image id="BG_10"					path="BG_10"/>	
+		<Image id="BG_11"					path="BG_11"/>
+		<Image id="BG_12"					path="BG_12"/>	
+		<Image id="BG_13"					path="BG_13"/>	
+		<Image id="BG_14"					path="BG_14"/>	
+		<Image id="BG_15"					path="BG_15"/>	
+		<Image id="BG_16"					path="BG_16"/>	
+		<Image id="BG_17"					path="BG_17"/>
+		<Image id="BG_18"					path="BG_18"/>	
+		<Image id="BG_19"					path="BG_19"/>	
+		<Image id="BG_20"					path="BG_20"/>	
+		<Image id="BG_21"					path="BG_21"/>	
+		<Image id="BG_22"					path="BG_22"/>	
+		<Image id="BG_23"					path="BG_23"/>
+		<Image id="BG_24"					path="BG_24"/>	
+		<Image id="BG_25"					path="BG_25"/>	
+		<Image id="BG_26"					path="BG_26"/>	
+		<Image id="BG_27"					path="BG_27"/>	
+		<Image id="BG_28"					path="BG_28"/>	
+		<Image id="BG_29"					path="BG_29"/>
+		<Image id="BG_30"					path="BG_30"/>	
+		<Image id="BG_31"					path="BG_31"/>	
+		<Image id="BG_32"					path="BG_32"/>	
+		<Image id="BG_33"					path="BG_33"/>
+		<Image id="BG_34"					path="BG_34"/>
+		<Image id="BG_35"					path="BG_35"/>
+		<Image id="BG_36"					path="BG_36"/>
+		<Image id="BG_37"					path="BG_37"/>
+		<Image id="BG_38"					path="BG_38"/>
+		<Image id="BG_39"					path="BG_39"/>
+
+		<Image id="OVERLAY_001"					path="Overlay_001"/>
+		<Image id="OVERLAY_002"					path="Overlay_002"/>
+		<Image id="OVERLAY_003"					path="Overlay_003"/>
+		<Image id="OVERLAY_004"					path="Overlay_004"/>
+		<Image id="OVERLAY_005"					path="Overlay_005"/>
+		<Image id="OVERLAY_006"					path="Overlay_006"/>
+		<Image id="OVERLAY_007"					path="Overlay_007"/>
+		<Image id="OVERLAY_008"					path="Overlay_008"/>
+		<Image id="OVERLAY_009"					path="Overlay_009"/>
+		<Image id="OVERLAY_010"					path="Overlay_010"/>
+		<Image id="OVERLAY_011"					path="Overlay_011"/>
+		<Image id="OVERLAY_012"					path="Overlay_012"/>
+		<Image id="OVERLAY_013"					path="Overlay_013"/>
+		<Image id="OVERLAY_014"					path="Overlay_014"/>
+		<Image id="OVERLAY_015"					path="Overlay_015"/>
+		<Image id="OVERLAY_016"					path="Overlay_016"/>
+		<Image id="OVERLAY_017"					path="Overlay_017"/>
+		<Image id="OVERLAY_018"					path="Overlay_018"/>
+		<Image id="OVERLAY_019"					path="Overlay_019"/>
+		<Image id="OVERLAY_020"					path="Overlay_020"/>
+		<Image id="OVERLAY_021"					path="Overlay_021"/>
+		<Image id="OVERLAY_022"					path="Overlay_022"/>
+		<Image id="OVERLAY_023"					path="Overlay_023"/>
+		<Image id="OVERLAY_024"					path="Overlay_024"/>
+		<Image id="OVERLAY_025"					path="Overlay_025"/>
+		<Image id="OVERLAY_026"					path="Overlay_026"/>
+		<Image id="OVERLAY_027"					path="Overlay_027"/>
+		<Image id="OVERLAY_028"					path="Overlay_028"/>
+		<Image id="OVERLAY_029"					path="Overlay_029"/>
+		<Image id="OVERLAY_030"					path="Overlay_030"/>
+		<Image id="OVERLAY_031"					path="Overlay_031"/>
+		<Image id="OVERLAY_032"					path="Overlay_032"/>
+		<Image id="OVERLAY_033"					path="Overlay_033"/>
+		<Image id="OVERLAY_034"					path="Overlay_034"/>
+		<Image id="OVERLAY_035"					path="Overlay_035"/>
+		<Image id="OVERLAY_036"					path="Overlay_036"/>
+		<Image id="OVERLAY_037"					path="Overlay_037"/>
+		<Image id="OVERLAY_038"					path="Overlay_038"/>
+		<Image id="OVERLAY_039"					path="Overlay_039"/>
+		<Image id="OVERLAY_040"					path="Overlay_040"/>
+		<Image id="OVERLAY_041"					path="Overlay_041"/>
+		<Image id="OVERLAY_042"					path="Overlay_042"/>
+		<Image id="OVERLAY_043"					path="Overlay_043"/>
+		<Image id="OVERLAY_044"					path="Overlay_044"/>
+		<Image id="OVERLAY_045"					path="Overlay_045"/>
+		<Image id="OVERLAY_046"					path="Overlay_046"/>
+		<Image id="OVERLAY_047"					path="Overlay_047"/>
+		<Image id="OVERLAY_048"					path="Overlay_048"/>
+		<Image id="OVERLAY_049"					path="Overlay_049"/>
+		<Image id="OVERLAY_050"					path="Overlay_050"/>		
+		<Image id="OVERLAY_051"					path="Overlay_051"/>
+		<Image id="OVERLAY_052"					path="Overlay_052"/>
+		<Image id="OVERLAY_053"					path="Overlay_053"/>
+		<Image id="OVERLAY_054"					path="Overlay_054"/>
+		<Image id="OVERLAY_055"					path="Overlay_055"/>
+		<Image id="OVERLAY_056"					path="Overlay_056"/>
+
+		<SetDefaults path="images/Characters" idprefix="IMAGE_"/>
+		<Image id="C01_BOTTOM"				path="C01_bottom" cols="1" rows="12"/>
+		<Image id="C01_RIGHT"				path="C01_right" cols="1" rows="12"/>
+		<Image id="C01_TOP"				path="C01_top" cols="1" rows="12"/>
+		<Image id="C01_LEFT"				path="C01_left" cols="1" rows="12"/>
+
+		
+		<Image id="C02_BOTTOM"				path="C02_bottom" cols="1" rows="8"/>
+		<Image id="C02_RIGHT"				path="C02_right" cols="1" rows="8"/>
+		<Image id="C02_TOP"				path="C02_top" cols="1" rows="8"/>
+		<Image id="C02_LEFT"				path="C02_left" cols="1" rows="8"/>
+		
+		<Image id="C03_BOTTOM"				path="C03_bottom" cols="1" rows="10"/>
+		<Image id="C03_RIGHT"				path="C03_right" cols="1" rows="10"/>
+		<Image id="C03_TOP"				path="C03_top" cols="1" rows="10"/>
+		<Image id="C03_LEFT"				path="C03_left" cols="1" rows="10"/>
+		
+		<Image id="C04_BOTTOM"				path="C04_bottom" cols="1" rows="10"/>
+		<Image id="C04_RIGHT"				path="C04_right" cols="1" rows="10"/>
+		<Image id="C04_TOP"				path="C04_top" cols="1" rows="10"/>
+		<Image id="C04_LEFT"				path="C04_left" cols="1" rows="10"/>
+		
+		<Image id="C05_BOTTOM"				path="C05_bottom" cols="1" rows="10"/>
+		<Image id="C05_RIGHT"				path="C05_right" cols="1" rows="10"/>
+		<Image id="C05_TOP"				path="C05_top" cols="1" rows="10"/>
+		<Image id="C05_LEFT"				path="C05_left" cols="1" rows="10"/>
+		
+		<Image id="C06_BOTTOM"				path="C06_bottom" cols="1" rows="8"/>
+		<Image id="C06_RIGHT"				path="C06_right" cols="1" rows="8"/>
+		<Image id="C06_TOP"				path="C06_top" cols="1" rows="8"/>
+		<Image id="C06_LEFT"				path="C06_left" cols="1" rows="8"/>
+		
+		<Image id="C07_BOTTOM"				path="C07_bottom" cols="1" rows="10"/>
+		<Image id="C07_RIGHT"				path="C07_right" cols="1" rows="10"/>
+		<Image id="C07_TOP"				path="C07_top" cols="1" rows="10"/>
+		<Image id="C07_LEFT"				path="C07_left" cols="1" rows="10"/>
+		
+		<Image id="C08_BOTTOM"				path="C08_bottom" cols="1" rows="12"/>
+		<Image id="C08_RIGHT"				path="C08_right" cols="1" rows="12"/>
+		<Image id="C08_TOP"				path="C08_top" cols="1" rows="12"/>
+		<Image id="C08_LEFT"				path="C08_left" cols="1" rows="12"/>
+		
+		<Image id="C09_BOTTOM"				path="C09_bottom" cols="1" rows="8"/>
+		<Image id="C09_RIGHT"				path="C09_right" cols="1" rows="8"/>
+		<Image id="C09_TOP"				path="C09_top" cols="1" rows="8"/>
+		<Image id="C09_LEFT"				path="C09_left" cols="1" rows="8"/>
+		
+		<Image id="C10_BOTTOM"				path="C10_bottom" cols="1" rows="12"/>
+		<Image id="C10_RIGHT"				path="C10_right" cols="1" rows="12"/>
+		<Image id="C10_TOP"				path="C10_top" cols="1" rows="12"/>
+		<Image id="C10_LEFT"				path="C10_left" cols="1" rows="12"/>
+		
+		<Image id="C11_BOTTOM"				path="C11_bottom" cols="1" rows="8"/>
+		<Image id="C11_RIGHT"				path="C11_right" cols="1" rows="8"/>
+		<Image id="C11_TOP"				path="C11_top" cols="1" rows="8"/>
+		<Image id="C11_LEFT"				path="C11_left" cols="1" rows="8"/>
+		
+		<Image id="C12_BOTTOM"				path="C12_bottom" cols="1" rows="10"/>
+		<Image id="C12_RIGHT"				path="C12_right" cols="1" rows="10"/>
+		<Image id="C12_TOP"				path="C12_top" cols="1" rows="10"/>
+		<Image id="C12_LEFT"				path="C12_left" cols="1" rows="10"/>
+		
+		<Image id="C13_BOTTOM"				path="C13_bottom" cols="1" rows="10"/>
+		<Image id="C13_RIGHT"				path="C13_right" cols="1" rows="10"/>
+		<Image id="C13_TOP"				path="C13_top" cols="1" rows="10"/>
+		<Image id="C13_LEFT"				path="C13_left" cols="1" rows="10"/>
+
+		<Image id="DRAGONFLY"				path="DragonFly" cols="1" rows="14"/>
+		<Image id="DRAGONFIRE"				path="DragonFire" cols="1" rows="18"/>
+		<Image id="DRAGONFLY_LEFT"			path="DragonFly_left" cols="1" rows="14"/>
+
+
+		<SetDefaults path="images/comics" idprefix="IMAGE_" />
+
+		<Image id="COMICS_WINDOW"	 		path="window" />
+		<Image id="COMICS_BOX"	 			path="Box" />
+		<Image id="COMICS_BOX_GLOW"	 		path="Box_Glow" />
+		<Image id="COMICS_BOX_CORNER"	 		path="Box_Corner" />	
+		<Image id="COMICS_BOX_CORNER_MIRROR"	 	path="Box_Corner_Mirror" />
+		<Image id="COMICS_SKY_BACK" 			path="SkyBack" />
+		<Image id="COMICS_SKY_FRONT" 			path="SkyFront" />
+		<Image id="COMICS_SKY_MIDLE" 			path="SkyMiddle" />
+		<Image id="COMICS_SKY2_BACK" 			path="Sky2Back" />
+		<Image id="COMICS_SKY2_FRONT" 			path="Sky2Front" />
+		<Image id="COMICS_SKY2_MIDLE" 			path="Sky2Middle" />
+		<Image id="COMICS_MAGIC_WAND" 			path="MagicWand" />
+		<Image id="COMICS_MAGIC_WAND_EFF"		path="MagicWand_Eff" />
+		<Image id="COMICS_ETI_QUESTIONS"		path="EtyEff" />
+
+		<SetDefaults path="images/comics/ComicsBG" idprefix="IMAGE_COMICS_BG_" />
+		<Image id="EP_0"	 			path="ep0" />
+		<Image id="EP_1_1"	 			path="ep1_1" />
+		<Image id="EP_1_2"	 			path="ep1_2" />
+		<Image id="EP_2_1"	 			path="ep2_1" />
+		<Image id="EP_2_2"	 			path="ep2_2" />
+		<Image id="EP_3_1"	 			path="ep3_1" />
+		<Image id="EP_3_2"	 			path="ep3_2" />
+		<Image id="EP_4_1"	 			path="ep4_1" />
+		<Image id="EP_4_2"	 			path="ep4_2" />
+		<Image id="EP_5_1"	 			path="ep5_1" />
+		<Image id="EP_5_2"	 			path="ep5_2" />
+		<Image id="EP_6_1"	 			path="ep6_1" />
+		<Image id="EP_6_2"	 			path="ep6_2" />
+		<Image id="EP_7_1"	 			path="ep7_1" />
+		<Image id="EP_7_2"	 			path="ep7_2" />
+
+		<Image id="EP_1_1_MASK"	 			path="ep1_1mask" />
+		<Image id="EP_1_2_MASK"	 			path="ep1_2mask" />
+		<Image id="EP_2_1_MASK"	 			path="ep2_1mask" />
+		<Image id="EP_2_2_MASK"	 			path="ep2_2mask" />
+		<Image id="EP_4_1_MASK"	 			path="ep4_1mask" />
+		<Image id="EP_4_2_MASK"	 			path="ep4_2mask" />
+		<Image id="EP_5_1_MASK"	 			path="ep5_1mask" />
+		<Image id="EP_5_2_MASK"	 			path="ep5_2mask" />
+		<Image id="EP_6_1_MASK"	 			path="ep6_1mask" />
+		<Image id="EP_6_2_MASK"	 			path="ep6_2mask" />
+		<Image id="EP_7_1_MASK"	 			path="ep7_1mask" />
+		<Image id="EP_7_2_MASK"	 			path="ep7_2mask" />
+
+		<SetDefaults path="images/comics/Characters" idprefix="IMAGE_COMICS_CH_" />
+		<Image id="ALICE"	 			path="alice" cols="1" rows="7"/>
+		<Image id="RUDY"	 			path="rudy" cols="1" rows="6"/>
+		<Image id="VILLAGE_BOY" 			path="villageboy" cols="1" rows="5"/>
+		<Image id="VILLAGE_GIRL" 			path="villagegirl" cols="1" rows="4"/>
+		<Image id="SNOWMAN"	 			path="ety" cols="1" rows="3"/>
+		<Image id="PIRATE"	 			path="pirate" cols="1" rows="3"/>
+		<Image id="BUGABOO_01"	 			path="scarecrow"/>
+		<Image id="WIZARD"	 			path="warlock" cols="1" rows="6"/>
+		<Image id="TROLL"	 			path="Troll" cols="1" rows="3"/>
+		<Image id="KING"	 			path="king" cols="1" rows="4"/>
+
+		<Image id="BIRD"	 			path="bird_a" cols="1" rows="4"/>
+		<Image id="BIRD2"	 			path="bird_b" cols="1" rows="4"/>
+		<Image id="ARCHIVIST"	 			path="Archivist" cols="1" rows="3"/>
+		<Image id="PEOPLE1_1"	 			path="people1_1"/>
+		<Image id="PEOPLE1_2"	 			path="people1_2"/>
+		<Image id="PEOPLE1_3"	 			path="people1_3"/>
+		<Image id="PEOPLE1_4"	 			path="people1_4"/>
+		<Image id="PEOPLE2_1"	 			path="people2_1"/>
+		<Image id="PEOPLE2_2"	 			path="people2_2"/>
+		<Image id="PEOPLE3_1"	 			path="people3_1"/>
+		<Image id="PEOPLE3_2"	 			path="people3_2"/>
+		<Image id="PEOPLE3_3"	 			path="people3_3"/>
+		<Image id="PEOPLE4_1"	 			path="people4_1"/>
+		<Image id="PEOPLE4_2"	 			path="people4_2"/>
+		<Image id="PEOPLE4_3"	 			path="people4_3"/>
+		<Image id="PEOPLE5_1"	 			path="people5_1"/>
+		<Image id="PEOPLE5_2"	 			path="people5_2"/>
+		<Image id="PEOPLE6_1"	 			path="people6_1"/>
+		<Image id="PEOPLE6_2"	 			path="people6_2"/>
+		<Image id="PEOPLE6_3"	 			path="people6_3"/>
+		<Image id="PEOPLE6_4"	 			path="people6_4"/>
+		<Image id="PEOPLE6_5"	 			path="people6_5"/>
+		<Image id="PEOPLE6_6"	 			path="people6_6"/>
+		<Image id="CHAIR"	 			path="scarecrow_chair"/>
+
+		<SetDefaults path="images/Map" idprefix="IMAGE_MAP_" />
+		<Image id="BONUS_01"	 			path="Map_bonus_01" cols="1" rows="2"/>
+		<Image id="BONUS_02"	 			path="Map_bonus_02" cols="1" rows="2"/>
+		<Image id="BONUS_03"	 			path="Map_bonus_03" cols="1" rows="2"/>
+		<Image id="BONUS_04"	 			path="Map_bonus_04" cols="1" rows="2"/>
+		<Image id="BONUS_05"	 			path="Map_bonus_05" cols="1" rows="2"/>
+		<Image id="BONUS_06"	 			path="Map_bonus_06" cols="1" rows="2"/>
+		<Image id="BONUS_07"	 			path="Map_bonus_07" cols="1" rows="2"/>
+		<Image id="ANIM_WHEEL"	 			path="Wheel" cols="1" rows="7"/>
+		<Image id="ANIM_WIND_FLAG" 			path="Windflag" cols="1" rows="37"/>
+		<Image id="ANIM_FLAG_01" 			path="Flag1" cols="1" rows="8"/>
+		<Image id="ANIM_FLAG_02" 			path="Flag2" cols="1" rows="8"/>
+		<Image id="ANIM_FLAG_03" 			path="Flag3" cols="1" rows="8"/>
+		<Image id="ANIM_SHEEPS_01" 			path="Sheep1" cols="1" rows="13"/>
+		<Image id="ANIM_SHEEPS_02" 			path="Sheep2" cols="1" rows="13"/>
+		<Image id="SHIP" 				path="Ship"/>
+		<Image id="ANIM_FISH_01" 			path="Fish1" cols="1" rows="28"/>
+		<Image id="ANIM_FISH_02" 			path="Fish2" cols="1" rows="27"/>
+		<Image id="MAP_LIGHTHOUSE_EFF" 			path="Map_bonus_02eff"/>
+		<Image id="MAP_TAVERN_EFF" 			path="Map_bonus_05eff"/>
+
+  </Resources>
+	
+</ResourceManifest>

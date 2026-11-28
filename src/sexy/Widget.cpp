@@ -1,0 +1,153 @@
+#include "Widget.h"
+#include <algorithm>
+
+namespace Sexy {
+
+ButtonWidget::ButtonWidget(int id, ButtonListener* listener)
+    : mId(id), mButtonListener(listener) {
+    mColors[COLOR_LABEL] = Color(255, 255, 255, 255);
+    mColors[COLOR_LABEL_HILITE] = Color(255, 255, 0, 255);
+    mColors[COLOR_DARK_OUTLINE] = Color(0, 0, 0, 255);
+    mColors[COLOR_LIGHT_OUTLINE] = Color(255, 255, 255, 255);
+    mColors[COLOR_MEDIUM_OUTLINE] = Color(128, 128, 128, 255);
+    mColors[COLOR_BKG] = Color(0, 0, 0, 0);
+}
+
+void ButtonWidget::Draw(Graphics* g) {
+    if (!mVisible) return;
+
+    if (!mFrameNoDraw) {
+        Image* img = mButtonImage;
+        if (mIsDown && mDownImage) img = mDownImage;
+        else if (mIsOver && mOverImage) img = mOverImage;
+        if (img) {
+            g->DrawImage(img, 0, 0);
+        }
+    }
+
+    if (mFont && !mLabel.empty()) {
+        g->SetFont(mFont);
+        g->SetColor(mIsOver ? mColors[COLOR_LABEL_HILITE] : mColors[COLOR_LABEL]);
+        int ty = (mHeight - mFont->GetAscent()) / 2 + mFont->GetAscent() + mTextOffsetY;
+        g->WriteString(mLabel, mTextOffsetX, ty, mWidth, mLabelJustify, true);
+    }
+}
+
+void ButtonWidget::MouseDown(int, int, int btn) {
+    if (mDisabled) return;
+    mIsDown = true;
+    if (mButtonListener && btn == 0) {
+        mButtonListener->ButtonPress(mId);
+    }
+}
+
+void ButtonWidget::MouseUp(int x, int y, int btn) {
+    bool wasDown = mIsDown;
+    mIsDown = false;
+    if (!mDisabled && wasDown && btn == 0 && x >= 0 && x < mWidth && y >= 0 && y < mHeight) {
+        if (mButtonListener) {
+            mButtonListener->ButtonDepress(mId);
+        }
+    }
+}
+
+void WidgetManager::AddWidget(Widget* w) {
+    if (!w) return;
+    if (std::find(mWidgets.begin(), mWidgets.end(), w) == mWidgets.end()) {
+        mWidgets.push_back(w);
+        w->AddedToManager(this);
+    }
+}
+
+void WidgetManager::RemoveWidget(Widget* w) {
+    if (!w) return;
+    if (mOverWidget == w) mOverWidget = nullptr;
+    if (mDownWidget == w) mDownWidget = nullptr;
+    auto it = std::find(mWidgets.begin(), mWidgets.end(), w);
+    if (it != mWidgets.end()) {
+        mWidgets.erase(it);
+        w->RemovedFromManager(this);
+    }
+}
+
+void WidgetManager::BringToFront(Widget* w) {
+    auto it = std::find(mWidgets.begin(), mWidgets.end(), w);
+    if (it != mWidgets.end()) {
+        mWidgets.erase(it);
+        mWidgets.push_back(w);
+    }
+}
+
+void WidgetManager::Update() {
+    auto copy = mWidgets;
+    for (Widget* w : copy) {
+        if (w->mVisible) w->Update();
+    }
+}
+
+void WidgetManager::UpdateF(float frac) {
+    auto copy = mWidgets;
+    for (Widget* w : copy) {
+        if (w->mVisible) w->UpdateF(frac);
+    }
+}
+
+void WidgetManager::DrawScreen(Graphics* g) {
+    for (Widget* w : mWidgets) {
+        if (!w->mVisible) continue;
+        g->PushState();
+        g->Translate(w->mX, w->mY);
+        w->Draw(g);
+        g->PopState();
+    }
+    for (Widget* w : mWidgets) {
+        if (!w->mVisible) continue;
+        g->PushState();
+        g->Translate(w->mX, w->mY);
+        w->DrawOverlay(g);
+        g->PopState();
+    }
+}
+
+void WidgetManager::MouseMove(int x, int y) {
+    Widget* hit = nullptr;
+    for (int i = static_cast<int>(mWidgets.size()) - 1; i >= 0; --i) {
+        if (mWidgets[i]->Contains(x, y)) {
+            hit = mWidgets[i];
+            break;
+        }
+    }
+    if (hit != mOverWidget) {
+        if (mOverWidget) mOverWidget->MouseLeave();
+        mOverWidget = hit;
+        if (mOverWidget) mOverWidget->MouseEnter();
+    }
+    if (mOverWidget) {
+        mOverWidget->MouseMove(x - mOverWidget->mX, y - mOverWidget->mY);
+    }
+}
+
+void WidgetManager::MouseDown(int x, int y, int btn) {
+    MouseMove(x, y);
+    if (mOverWidget) {
+        mDownWidget = mOverWidget;
+        mDownWidget->MouseDown(x - mDownWidget->mX, y - mDownWidget->mY, btn);
+    }
+}
+
+void WidgetManager::MouseUp(int x, int y, int btn) {
+    if (mDownWidget) {
+        Widget* d = mDownWidget;
+        mDownWidget = nullptr;
+        d->MouseUp(x - d->mX, y - d->mY, btn);
+    }
+    MouseMove(x, y);
+}
+
+void WidgetManager::KeyDown(int key) {
+    if (!mWidgets.empty()) {
+        mWidgets.back()->KeyDown(key);
+    }
+}
+
+} // namespace Sexy

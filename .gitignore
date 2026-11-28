@@ -1,4 +1,7 @@
-.godot/
 build/
+android/.gradle/
+android/app/build/
+android/local.properties
 *.tmp
-*.uid
+*.user
+.vs/
