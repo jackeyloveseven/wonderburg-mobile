@@ -1,0 +1,126 @@
+#pragma once
+#include "game/Entities.h"
+#include "game/LevelData.h"
+#include "game/RoadGraph.h"
+#include <string>
+#include <vector>
+
+namespace Game {
+
+enum class BottomTab {
+    GOALS = 0,
+    SPELLS = 1,
+    MATERIALS = 2,
+    BLUEPRINTS = 3,
+    PLOT_ROOT = 4,       // Sell / Houses / Functional
+    PLOT_HOUSES = 5,     // House types 1..6 + Back
+    PLOT_SPECIAL = 6,    // Functional types 7..18 + Back
+    PLOT_BUILDING = 7,   // Sell / Upgrade / Repair / Demolish / etc.
+};
+
+enum class LevelOutcome {
+    PLAYING = 0,
+    WON_GOLD = 1,
+    WON_SILVER = 2,
+    LOST_TIMEOUT = 3,
+};
+
+struct TutorialState {
+    bool active = false;
+    int step = 0; // index into Level 1 tutorial sequence (slice 731 / 0x2db)
+    bool waitingClick = false;
+    float bounceTime = 0.0f;
+    std::u16string text;
+};
+
+class GameLogic {
+public:
+    EconomyConfig mEcon;
+    LevelConfig mConfig;
+    RoadGraph mRoad;
+
+    std::vector<PlotState> mPlots;
+    std::vector<CharacterAgent> mAgents;
+    std::vector<GoalRuntime> mGoals;
+    std::vector<FloatingRentEffect> mRentEffects;
+
+    int mMoney = 0;
+    int mWood = 0;
+    int mTotalWorkers = 0;
+    int mFreeWorkers = 0;
+    int mTotalRentCollected = 0;
+    int mTotalRepairs = 0;
+    int mTotalUpgrades = 0;
+
+    float mElapsedTime = 0.0f;
+    float mRentProgress = 0.0f; // 0.0 .. 1.0
+    float mRentCycleSec = 10.0f;
+    int mRentIncomePerCycle = 0;
+
+    // Pending deliveries
+    int mPendingWorkers = 0;
+    float mWorkerHireTimer = 0.0f;
+    float mWorkerHireDuration = 2.0f;
+
+    int mPendingWood = 0;
+    float mWoodDeliveryTimer = 0.0f;
+    float mWoodDeliveryDuration = 2.0f;
+
+    // UI / Selection state
+    int mSelectedPlot = -1;
+    int mHoveredPlot = -1;
+    BottomTab mActiveTab = BottomTab::GOALS;
+    bool mUnlockedBlueprints[19] = {};
+    std::u16string mStatusHint;
+    bool mPaused = false;
+    LevelOutcome mOutcome = LevelOutcome::PLAYING;
+
+    TutorialState mTutorial;
+
+    float mVillagerSpawnTimer = 0.0f;
+    int mNextAgentId = 1;
+
+    static GameLogic& Inst();
+
+    void InitLevel(int levelIdx, bool skipTutorial = false);
+    void Update(float dt);
+
+    // Actions
+    void SelectPlot(int plotIdx);
+    void SetTab(BottomTab tab);
+    bool HireWorkers(int count);        // 1..3
+    bool BuyMaterials(int packIdx);     // 0..5
+    bool BuyBlueprint(int bldgType);    // 1..18
+    bool BuyPlot(int plotIdx);
+    bool SellPlot(int plotIdx);
+    bool StartBuild(int plotIdx, int bldgType);
+    bool StartUpgrade(int plotIdx);
+    bool StartRepair(int plotIdx);
+    bool StartDemolish(int plotIdx);
+
+    // Tutorial
+    void SkipTutorial();
+    void AdvanceTutorialClick();
+
+    // Helpers
+    int GetTotalRentPerCycle() const;
+    std::u16string FormatGoalText(const GoalRuntime& g) const;
+    std::u16string FormatMoney(int amount) const;
+
+private:
+    void SpawnInitialVillagers();
+    void UpdateVillagerSpawner(float dt);
+    void UpdateAgents(float dt);
+    void UpdatePlots(float dt);
+    void UpdateRentCycle(float dt);
+    void UpdateDeliveries(float dt);
+    void EvaluateGoals();
+    void CompletePlotJob(PlotState& p);
+    void DispatchWorkersToPlot(PlotState& p, int count);
+    void SpawnWorkerAgent(int spawnNode, int targetPlot);
+    void SpawnVillagerAgent();
+    void UpdateTutorialText();
+    void TriggerTutorialEvent(int evt);
+};
+
+} // namespace Game

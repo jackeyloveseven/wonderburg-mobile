@@ -55,6 +55,16 @@ public:
     void UpdateMapTooltip(int levelIdx, int mx, int my);
     void DrawMapLevelTooltip(Sexy::Graphics* g);
     void ResetMapTooltip();
+
+    // Board (M3) rendering
+    void DrawBoardWorld(Sexy::Graphics* g, float gearAngle);
+    void DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime);
+    void DrawBoardTopUI(Sexy::Graphics* g);
+    void DrawBoardRadialTimer(Sexy::Graphics* g);
+    void DrawBoardRentClock(Sexy::Graphics* g);
+    void DrawBoardGoals(Sexy::Graphics* g);
+    void DrawBoardTutorial(Sexy::Graphics* g, float bounceTime);
+    void DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, const std::u16string& body);
 };
 
 } // namespace Game

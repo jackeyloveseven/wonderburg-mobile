@@ -5,8 +5,10 @@
 #include "Renderer.h"
 #include "MainScreen.h"
 #include "MapScreen.h"
+#include "Board.h"
 #include <SDL.h>
 #include <cstdio>
+#include <cstdlib>
 
 namespace Game {
 
@@ -20,6 +22,11 @@ WonderburgApp::~WonderburgApp() {
         mWidgetMgr.RemoveWidget(mMapScreen);
         delete mMapScreen;
         mMapScreen = nullptr;
+    }
+    if (mBoard) {
+        mWidgetMgr.RemoveWidget(mBoard);
+        delete mBoard;
+        mBoard = nullptr;
     }
 }
 
@@ -42,12 +49,19 @@ void WonderburgApp::OnInitDone() {
 
     if (mStartScreen == "map") {
         ShowMapScreen();
+    } else if (mStartScreen == "board") {
+        StartLevel(mStartLevel, mSkipTutorial);
     } else {
         ShowMainScreen(false, true);
     }
 }
 
 void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
+    if (mBoard) {
+        mWidgetMgr.RemoveWidget(mBoard);
+        delete mBoard;
+        mBoard = nullptr;
+    }
     if (mMapScreen) {
         mWidgetMgr.RemoveWidget(mMapScreen);
         delete mMapScreen;
@@ -64,6 +78,11 @@ void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
 }
 
 void WonderburgApp::ShowMapScreen() {
+    if (mBoard) {
+        mWidgetMgr.RemoveWidget(mBoard);
+        delete mBoard;
+        mBoard = nullptr;
+    }
     if (mMainScreen) {
         mWidgetMgr.RemoveWidget(mMainScreen);
         delete mMainScreen;
@@ -78,17 +97,54 @@ void WonderburgApp::ShowMapScreen() {
     mWidgetMgr.AddWidget(mMapScreen);
 }
 
-void WonderburgApp::StartLevel(int levelIdx) {
-    SDL_Log("StartLevel(%d) requested (M3 Board/GameLogic pending)", levelIdx + 1);
-    if (mMapScreen) {
-        char buf[96];
-        if (levelIdx < 32) {
-            std::snprintf(buf, sizeof(buf), "第 %d 关（M3 关卡引擎即将接入）", levelIdx + 1);
-        } else {
-            std::snprintf(buf, sizeof(buf), "奖金关卡 %d（M3 关卡引擎即将接入）", levelIdx - 31);
-        }
-        mMapScreen->OpenNoticeDialog(Sexy::Utf8ToU16(buf));
+void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
+    if (mMainScreen) {
+        mWidgetMgr.RemoveWidget(mMainScreen);
+        delete mMainScreen;
+        mMainScreen = nullptr;
     }
+    if (mMapScreen) {
+        mWidgetMgr.RemoveWidget(mMapScreen);
+        delete mMapScreen;
+        mMapScreen = nullptr;
+    }
+    if (mBoard) {
+        mWidgetMgr.RemoveWidget(mBoard);
+        delete mBoard;
+        mBoard = nullptr;
+    }
+    mBoard = new Board(this, levelIdx, skipTutorial);
+    mWidgetMgr.AddWidget(mBoard);
+}
+
+void WonderburgApp::RunScriptCommand(const std::string& cmd) {
+    if (!mBoard) return;
+    auto& gl = GameLogic::Inst();
+    if (cmd.rfind("tab:", 0) == 0) {
+        gl.SetTab((BottomTab)std::atoi(cmd.c_str() + 4));
+    } else if (cmd.rfind("hire:", 0) == 0) {
+        gl.HireWorkers(std::atoi(cmd.c_str() + 5));
+    } else if (cmd.rfind("buywood:", 0) == 0) {
+        gl.BuyMaterials(std::atoi(cmd.c_str() + 8));
+    } else if (cmd.rfind("select:", 0) == 0) {
+        gl.SelectPlot(std::atoi(cmd.c_str() + 7));
+    } else if (cmd.rfind("build:", 0) == 0) {
+        gl.StartBuild(gl.mSelectedPlot, std::atoi(cmd.c_str() + 6));
+    } else if (cmd == "repair") {
+        gl.StartRepair(gl.mSelectedPlot);
+    } else if (cmd == "upgrade") {
+        gl.StartUpgrade(gl.mSelectedPlot);
+    } else if (cmd == "tutclick") {
+        gl.AdvanceTutorialClick();
+    } else if (cmd == "win") {
+        gl.mTotalRentCollected = 5000;
+        for (auto& p : gl.mPlots) {
+            if (p.index == 3 || p.index == 4) { p.isOwned = true; p.buildingType = 1; p.isBroken = false; }
+        }
+        gl.mTotalRepairs = 1;
+        gl.Update(0.01f);
+    }
+    mBoard->RebuildActionButtons();
 }
 
 int WonderburgApp::RunSelfTest() {

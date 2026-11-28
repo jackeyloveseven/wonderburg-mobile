@@ -30,6 +30,9 @@ public:
     bool mSelfTest = false;
     std::string mScreenshotPath;
     std::string mStartScreen = "main";
+    int mStartLevel = 0;
+    bool mSkipTutorial = false;
+    std::string mScriptActions;
     int mUnlockChapter = -1;
     int mTargetTicks = -1;
     bool mHasHover = false;
@@ -46,6 +49,7 @@ public:
 
     virtual void OnInitDone() {}
     virtual int RunSelfTest() { return 0; }
+    virtual void RunScriptCommand(const std::string&) {}
 
     void Quit() { mRunning = false; }
     bool SaveScreenshotPNG(const std::string& path);

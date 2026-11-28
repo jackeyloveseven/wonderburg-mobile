@@ -18,6 +18,9 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
         else if (a == "--headless") mHeadless = true;
         else if (a == "--screenshot" && i + 1 < argc) mScreenshotPath = argv[++i];
         else if (a == "--screen" && i + 1 < argc) mStartScreen = argv[++i];
+        else if (a == "--level" && i + 1 < argc) mStartLevel = std::atoi(argv[++i]);
+        else if (a == "--skip-tutorial") mSkipTutorial = true;
+        else if (a == "--script" && i + 1 < argc) mScriptActions = argv[++i];
         else if (a == "--unlock" && i + 1 < argc) mUnlockChapter = std::atoi(argv[++i]);
         else if (a == "--ticks" && i + 1 < argc) mTargetTicks = std::atoi(argv[++i]);
         else if (a == "--hover" && i + 2 < argc) {
@@ -169,8 +172,28 @@ int SexyAppBase::Run() {
     constexpr double FIXED_DT = 0.01; // 100 Hz PopCap tick
 
     // Headless deterministic tick mode
-    if (mTargetTicks >= 0) {
-        for (int t = 0; t < mTargetTicks; ++t) {
+    if (mTargetTicks >= 0 || !mScriptActions.empty()) {
+        if (!mScriptActions.empty()) {
+            size_t pos = 0;
+            while (pos < mScriptActions.size()) {
+                size_t comma = mScriptActions.find(',', pos);
+                std::string tok = (comma == std::string::npos)
+                                      ? mScriptActions.substr(pos)
+                                      : mScriptActions.substr(pos, comma - pos);
+                pos = (comma == std::string::npos) ? mScriptActions.size() : (comma + 1);
+                if (tok.rfind("wait:", 0) == 0) {
+                    int ticks = std::atoi(tok.c_str() + 5);
+                    for (int t = 0; t < ticks; ++t) {
+                        mWidgetMgr.Update();
+                        mWidgetMgr.UpdateF(1.0f);
+                        ++mUpdateCnt;
+                    }
+                } else if (!tok.empty()) {
+                    RunScriptCommand(tok);
+                }
+            }
+        }
+        for (int t = 0; t < std::max(0, mTargetTicks); ++t) {
             if (mHasHover && t == std::max(0, mTargetTicks - 25)) {
                 mWidgetMgr.MouseMove(mHoverX, mHoverY);
             }
