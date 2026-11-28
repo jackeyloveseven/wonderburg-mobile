@@ -25,6 +25,9 @@ const TEX_ONSALE := "res://assets/images/effects/onsale.png"
 const TEX_WORK_TOOL := "res://assets/images/effects/Upgrade_01.png"
 const TEX_RENT_FX := "res://assets/images/effects/EffectRent.png"
 const TEX_SHIELD := "res://assets/images/effects/Shield.png"
+const TEX_BAR_BG := "res://assets/images/effects/IndicateBar_BG.png"
+const TEX_BAR_FILL := "res://assets/images/effects/IndicateBar.png"
+const TEX_SMOKE := "res://assets/images/effects/Smoke.png"
 const SPRITE_SCALE := Vector2(0.76, 0.76)
 
 var plot_index: int = 0
@@ -42,6 +45,7 @@ var _work_workers: int = 0
 var _work_action: String = ""
 var _pulse_time: float = 0.0
 var _status_base_y: float = -34.0
+var _smoke_timer: float = 1.5
 
 var _base_sprite: Sprite2D
 var _upgrade_sprite: Sprite2D
@@ -52,7 +56,7 @@ var _status_sprite: Sprite2D
 var _shield_sprite: Sprite2D
 var _work_tool_sprite: Sprite2D
 var _level_label: Label
-var _progress_bar: ProgressBar
+var _progress_bar: TextureProgressBar
 var _tap_button: Button
 
 
@@ -115,22 +119,16 @@ func _ready() -> void:
 	_level_label.visible = false
 	add_child(_level_label)
 
-	_progress_bar = ProgressBar.new()
-	_progress_bar.position = Vector2(-44, 40)
-	_progress_bar.size = Vector2(88, 12)
+	_progress_bar = TextureProgressBar.new()
+	_progress_bar.position = Vector2(-50, 38)
+	_progress_bar.size = Vector2(100, 19)
 	_progress_bar.min_value = 0.0
 	_progress_bar.max_value = 1.0
-	_progress_bar.show_percentage = false
+	_progress_bar.step = 0.01
+	_progress_bar.texture_under = load(TEX_BAR_BG)
+	_progress_bar.texture_progress = load(TEX_BAR_FILL)
 	_progress_bar.visible = false
 	_progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.12, 0.09, 0.06, 0.85)
-	bg.set_corner_radius_all(4)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.32, 0.85, 0.36, 1.0)
-	fill.set_corner_radius_all(4)
-	_progress_bar.add_theme_stylebox_override("background", bg)
-	_progress_bar.add_theme_stylebox_override("fill", fill)
 	add_child(_progress_bar)
 
 	_tap_button = Button.new()
@@ -260,6 +258,12 @@ func tick(delta: float, speed_mult: float) -> void:
 	if _status_sprite != null and _status_sprite.visible:
 		_pulse_time += delta * 4.0
 		_status_sprite.position.y = _status_base_y + sin(_pulse_time) * 3.0
+
+	if state == State.READY and not is_damaged and not building_id.is_empty():
+		_smoke_timer -= delta
+		if _smoke_timer <= 0.0:
+			_smoke_timer = randf_range(2.2, 3.6)
+			_spawn_chimney_smoke()
 
 	if not is_busy():
 		return
@@ -447,3 +451,20 @@ func play_rent_fx() -> void:
 			fx.frame = clampi(int(v), 0, 10)
 	, 0.0, 10.9, 0.65)
 	tw.finished.connect(fx.queue_free)
+
+
+func _spawn_chimney_smoke() -> void:
+	if not is_inside_tree():
+		return
+	var sm := Sprite2D.new()
+	sm.texture = load(TEX_SMOKE)
+	sm.position = Vector2(14, -44)
+	sm.scale = Vector2(0.18, 0.18)
+	sm.modulate = Color(1.0, 1.0, 1.0, 0.55)
+	add_child(sm)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(sm, "position", Vector2(24, -76), 1.8)
+	tw.tween_property(sm, "scale", Vector2(0.36, 0.36), 1.8)
+	tw.tween_property(sm, "modulate:a", 0.0, 1.8)
+	tw.finished.connect(sm.queue_free)

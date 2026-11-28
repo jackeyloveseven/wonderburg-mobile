@@ -1,12 +1,16 @@
 extends Control
 
 var _dragon_timer: float = 0.0
+var _eye_timer: float = 0.0
+var _sway_t: float = 0.0
 var _silent_check: bool = true
 
 @onready var _stage: Control = $Stage
 @onready var _left_orn: TextureRect = $LeftOrn
 @onready var _right_orn: TextureRect = $RightOrn
 @onready var _dragon_body: Sprite2D = $Stage/DragonBody
+@onready var _dragon_eye: Sprite2D = $Stage/DragonEye
+@onready var _canopy: TextureRect = $Stage/Canopy
 @onready var _play_label: Label = $Stage/PlayBtn/Label
 @onready var _mode_label: Label = $Stage/ModeBtn/Label
 @onready var _audio_label: Label = $Stage/AudioBtn/Label
@@ -14,7 +18,7 @@ var _silent_check: bool = true
 @onready var _ota_btn_label: Label = $Stage/OtaBtn/Label
 @onready var _ota_modal: Control = $Stage/OtaModal
 @onready var _ota_status: Label = $Stage/OtaModal/StatusLabel
-@onready var _ota_progress: ProgressBar = $Stage/OtaModal/ProgressBar
+@onready var _ota_progress: TextureProgressBar = $Stage/OtaModal/ProgressBar
 @onready var _ota_action_btn: TextureButton = $Stage/OtaModal/ActionBtn
 
 
@@ -32,6 +36,11 @@ func _ready() -> void:
 	_silent_check = true
 	OtaManager.check_for_update()
 
+	for i in range(4):
+		var bf := AmbientButterfly.new()
+		_stage.add_child(bf)
+		bf.setup(Rect2(60, 140, 880, 480))
+
 
 func _on_resized() -> void:
 	GameState.apply_stage_frame(size, _stage, _left_orn, _right_orn)
@@ -41,6 +50,12 @@ func _process(delta: float) -> void:
 	if _dragon_body != null:
 		_dragon_timer += delta * 6.0
 		_dragon_body.frame = int(_dragon_timer) % 8
+	if _dragon_eye != null:
+		_eye_timer += delta * 4.0
+		_dragon_eye.frame = int(_eye_timer) % 8
+	if _canopy != null:
+		_sway_t += delta * 1.4
+		_canopy.position.y = sin(_sway_t) * 3.0
 
 
 func _refresh_labels() -> void:

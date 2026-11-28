@@ -130,9 +130,14 @@ func _run_checks() -> void:
 
 func assert_ota_helpers() -> void:
 	var ota: Node = (load("res://scripts/autoload/ota_manager.gd") as GDScript).new()
-	_assert(ota.get_current_version() == "0.2.0", "Base OTA version should be 0.2.0")
-	_assert(ota.is_newer_version("0.2.1", "0.2.0"), "0.2.1 > 0.2.0")
-	_assert(ota.is_newer_version("1.0.0", "0.2.9"), "1.0.0 > 0.2.9")
-	_assert(not ota.is_newer_version("0.2.0", "0.2.0"), "0.2.0 == 0.2.0")
-	_assert(not ota.is_newer_version("0.1.9", "0.2.0"), "0.1.9 < 0.2.0")
+	_assert(ota.get_current_version() == "0.3.0", "Base OTA version should be 0.3.0")
+	_assert(ota.is_newer_version("0.3.1", "0.3.0"), "0.3.1 > 0.3.0")
+	_assert(ota.is_newer_version("1.0.0", "0.3.9"), "1.0.0 > 0.3.9")
+	_assert(not ota.is_newer_version("0.3.0", "0.3.0"), "0.3.0 == 0.3.0")
+	_assert(not ota.is_newer_version("0.2.9", "0.3.0"), "0.2.9 < 0.3.0")
 	ota.free()
+
+	var rg := RoadGraph.new()
+	rg.setup([Vector2(0, 0), Vector2(100, 0), Vector2(100, 100)], [[0, 1], [1, 2]])
+	var path := rg.find_path(Vector2(5, 5), Vector2(95, 95))
+	_assert(path.size() >= 3, "RoadGraph should route via intermediate road node (100, 0)")

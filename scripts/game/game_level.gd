@@ -49,6 +49,10 @@ var active_tab: String = "goals"
 var plots: Array[PlotNode] = []
 var selected_plot: PlotNode = null
 var workers: Array[WorkerAgent] = []
+var villagers: Array[VillagerAgent] = []
+var road_graph: RoadGraph = RoadGraph.new()
+var _order_bar_timer: float = 0.0
+var _order_bar_duration: float = 1.2
 
 @onready var _stage: Control = $Stage
 @onready var _left_orn: TextureRect = $LeftOrn
@@ -77,6 +81,7 @@ var workers: Array[WorkerAgent] = []
 }
 @onready var _desk_title: Label = $Stage/DeskInfoPanel/Margin/VBox/DeskTitle
 @onready var _desk_hint: Label = $Stage/DeskInfoPanel/Margin/VBox/DeskHint
+@onready var _order_bar: TextureProgressBar = $Stage/DeskInfoPanel/Margin/VBox/OrderBar
 @onready var _desk_row: HBoxContainer = $Stage/DeskScroll/DeskRow
 
 @onready var _intro_dialog: PanelContainer = $Stage/IntroDialog
@@ -139,6 +144,30 @@ func _setup_level(level_id: int) -> void:
 	for child in _workers_layer.get_children():
 		child.queue_free()
 	workers.clear()
+	villagers.clear()
+
+	road_graph = RoadGraph.new()
+	road_graph.setup(level_data.get("road_nodes", []), level_data.get("road_edges", []))
+
+	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
+	for i in range(total_workers):
+		var w := WorkerAgent.new()
+		_workers_layer.add_child(w)
+		w.setup(road_graph, hub, hub + Vector2(i * 18 - 9, 0))
+		workers.append(w)
+
+	var node_count: int = road_graph.nodes.size()
+	if node_count > 0:
+		for i in range(5):
+			var v := VillagerAgent.new()
+			_workers_layer.add_child(v)
+			v.setup(road_graph, i, i % node_count)
+			villagers.append(v)
+
+	for i in range(4):
+		var bf := AmbientButterfly.new()
+		_workers_layer.add_child(bf)
+		bf.setup(Rect2(60, 70, 900, 460))
 
 	var plot_configs: Array = level_data["plots"]
 	for i in range(plot_configs.size()):
@@ -200,6 +229,15 @@ func _process(delta: float) -> void:
 			workers.remove_at(i)
 		else:
 			w.tick(delta, speed_mult)
+
+	for v in villagers:
+		if is_instance_valid(v):
+			v.tick(delta)
+
+	if _order_bar != null and _order_bar_timer > 0.0:
+		_order_bar_timer = maxf(0.0, _order_bar_timer - delta)
+		_order_bar.visible = _order_bar_timer > 0.0
+		_order_bar.value = 1.0 - (_order_bar_timer / maxf(0.1, _order_bar_duration))
 
 	rent_timer += delta
 	if rent_timer >= RENT_CYCLE_SECONDS:
@@ -329,12 +367,29 @@ func _free_workers() -> int:
 
 
 func _spawn_worker_for_plot(plot: PlotNode, count: int) -> void:
-	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 420))
-	for i in range(count):
+	var assigned := 0
+	for w in workers:
+		if is_instance_valid(w) and w.is_available():
+			w.assign_plot(plot)
+			assigned += 1
+			if assigned >= count:
+				return
+	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
+	while assigned < count:
 		var w := WorkerAgent.new()
 		_workers_layer.add_child(w)
-		w.setup(hub + Vector2(i * 14 - 7, 0), plot)
+		w.setup(road_graph, hub, hub)
+		w.assign_plot(plot)
 		workers.append(w)
+		assigned += 1
+
+
+func _trigger_order_bar(duration: float = 1.2) -> void:
+	_order_bar_duration = duration
+	_order_bar_timer = duration
+	if _order_bar != null:
+		_order_bar.visible = true
+		_order_bar.value = 0.0
 
 
 func try_build_on_selected(b_id: String) -> bool:
@@ -474,6 +529,14 @@ func try_hire_worker(count: int = 1, cost: int = HIRE_WORKER_COST) -> bool:
 		return false
 	gold -= cost
 	total_workers += count
+	var hub: Vector2 = level_data.get("hub_pos", Vector2(512, 320))
+	var entry: Vector2 = road_graph.nodes[0] if not road_graph.nodes.is_empty() else hub
+	for i in range(count):
+		var w := WorkerAgent.new()
+		_workers_layer.add_child(w)
+		w.setup(road_graph, hub, entry + Vector2(i * 14, 0))
+		workers.append(w)
+	_trigger_order_bar(1.2)
 	AudioManager.play_sfx("order_workers")
 	_refresh_hud()
 	_refresh_desk()
@@ -491,6 +554,7 @@ func try_buy_materials(amount: int = BUY_MATERIALS_AMOUNT, base_cost: int = BUY_
 		return false
 	gold -= cost
 	materials += amount
+	_trigger_order_bar(0.9)
 	AudioManager.play_sfx("order_materials")
 	_refresh_hud()
 	_refresh_desk()

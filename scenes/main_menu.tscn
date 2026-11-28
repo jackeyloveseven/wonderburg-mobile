@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/images/game_ui/Widescreen_Ornament.png" id="2_orn"]
@@ -21,6 +21,9 @@
 [ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnOver.png" id="19_dbtn_o"]
 [ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnDown.png" id="20_dbtn_d"]
 [ext_resource type="Texture2D" path="res://assets/images/interface/DialogBox.png" id="21_dlg"]
+[ext_resource type="Texture2D" path="res://assets/images/interface/DragonEye.png" id="22_deye"]
+[ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar_BG.png" id="23_barbg"]
+[ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar.png" id="24_barfill"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -74,6 +77,11 @@ texture = ExtResource("4_dback")
 [node name="DragonBody" type="Sprite2D" parent="Stage"]
 position = Vector2(224, 584)
 texture = ExtResource("5_dbody")
+vframes = 8
+
+[node name="DragonEye" type="Sprite2D" parent="Stage"]
+position = Vector2(168, 560)
+texture = ExtResource("22_deye")
 vframes = 8
 
 [node name="DragonFront" type="TextureRect" parent="Stage"]
@@ -341,15 +349,18 @@ text = "正在检查更新..."
 theme_override_font_sizes/font_size = 17
 theme_override_colors/font_color = Color(0.24, 0.12, 0.04, 1)
 
-[node name="ProgressBar" type="ProgressBar" parent="Stage/OtaModal"]
+[node name="ProgressBar" type="TextureProgressBar" parent="Stage/OtaModal"]
 visible = false
 layout_mode = 0
-offset_left = 376.0
+offset_left = 412.0
 offset_top = 370.0
-offset_right = 648.0
-offset_bottom = 394.0
+offset_right = 612.0
+offset_bottom = 392.0
 max_value = 1.0
-show_percentage = true
+step = 0.01
+nine_patch_stretch = true
+texture_under = ExtResource("23_barbg")
+texture_progress = ExtResource("24_barfill")
 
 [node name="ActionBtn" type="TextureButton" parent="Stage/OtaModal"]
 layout_mode = 0

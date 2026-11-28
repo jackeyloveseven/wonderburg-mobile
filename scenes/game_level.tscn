@@ -1,4 +1,4 @@
-[gd_scene load_steps=27 format=3]
+[gd_scene load_steps=29 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game_level.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/images/game_ui/Widescreen_Ornament.png" id="2_orn"]
@@ -26,6 +26,8 @@
 [ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnOver.png" id="24_dbtn_o"]
 [ext_resource type="Texture2D" path="res://assets/images/interface/DialogBtnDown.png" id="25_dbtn_d"]
 [ext_resource type="Texture2D" path="res://assets/images/dialogs/1_Witch.png" id="26_witch"]
+[ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar_BG.png" id="27_barbg"]
+[ext_resource type="Texture2D" path="res://assets/images/effects/IndicateBar.png" id="28_barfill"]
 
 [node name="GameLevel" type="Control"]
 layout_mode = 3
@@ -398,6 +400,16 @@ autowrap_mode = 3
 text = "达成所有目标即可通关"
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.96, 0.92, 0.80, 1)
+
+[node name="OrderBar" type="TextureProgressBar" parent="Stage/DeskInfoPanel/Margin/VBox"]
+visible = false
+custom_minimum_size = Vector2(100, 14)
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+nine_patch_stretch = true
+texture_under = ExtResource("27_barbg")
+texture_progress = ExtResource("28_barfill")
 
 [node name="DeskScroll" type="ScrollContainer" parent="Stage"]
 layout_mode = 0

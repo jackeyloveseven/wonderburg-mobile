@@ -25,6 +25,9 @@ const SFX_PATHS := {
 	"spell_euphoria": "res://assets/sounds/SpellEuphoria.ogg",
 	"win": "res://assets/sounds/UILevelCompleted.ogg",
 	"lose": "res://assets/sounds/UILevelFailed.ogg",
+	"hit_man": "res://assets/sounds/HitInMan.ogg",
+	"hit_woman": "res://assets/sounds/HitInWoman.ogg",
+	"hit_kid": "res://assets/sounds/HitInKid.ogg",
 }
 
 var _bgm_player: AudioStreamPlayer
