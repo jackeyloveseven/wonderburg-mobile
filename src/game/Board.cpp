@@ -35,7 +35,10 @@ enum BoardBtnId {
     BTN_ACT_SELL = 60,
     BTN_ACT_UPGRADE = 61,
     BTN_ACT_REPAIR = 62,
+    BTN_ACT_UNCURSE = 63,
     BTN_ACT_DEMOLISH = 64,
+    BTN_ACT_REINFORCE = 65,
+    BTN_ACT_PROTECT = 66,
     BTN_BUY_PLOT = 68,
     BTN_SKIP_TUTORIAL = 0x47,
     BTN_MODAL_1 = 80,
@@ -132,7 +135,7 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
     RebuildActionButtons();
 
     GameLogic::Inst().PlaySfx("SOUND_UI_GAMEENTRY");
-    mApp->mSoundMgr.PlayMusic("Music/Episode01.ogg", true);
+    mApp->mSoundMgr.PlayMusic(LevelConfig::GetMusicForLevel(levelIdx), true);
 }
 
 Board::~Board() {
@@ -218,15 +221,52 @@ void Board::RebuildActionButtons() {
             AddActionBtn(BTN_HIRE_1 + i, lbl, sub, h, n1, o1, d1, spColor, 0, x, slotY, false);
             x += (n1 ? n1->mWidth : 78) + 3;
         }
-        // Spells 4..6 (locked on Level 1, 108x78)
-        Sexy::Image* n2 = res->GetImage("IMAGE_BTN_SPELLS4_6_DISABLED");
+        // Spells 4..6 (108x78): Speed, Euphoria, Charm
+        Sexy::Image* n2 = res->GetImage("IMAGE_BTN_SPELLS4_6_NORMAL");
+        Sexy::Image* o2 = res->GetImage("IMAGE_BTN_SPELLS4_6_OVER");
+        Sexy::Image* d2 = res->GetImage("IMAGE_BTN_SPELLS4_6_DOWN");
+        Sexy::Image* dis2 = res->GetImage("IMAGE_BTN_SPELLS4_6_DISABLED");
         Sexy::Image* spGrey = res->GetImage("IMAGE_BTN_SPELLS_GREY");
         const std::u16string spellFallback[3] = {u"加速咒", u"狂欢咒", u"幸运咒"};
         for (int i = 0; i < 3; ++i) {
+            bool unl = gl.IsSpellUnlocked(i);
+            int cost = (3 + i < (int)gl.mEcon.workerSpellCost.size()) ? gl.mEcon.workerSpellCost[3 + i] : 40000;
             std::u16string lbl = (dwarfNames && db.GetArrayLen(0x2d0) >= 6) ? dwarfNames[3 + i] : spellFallback[i];
-            std::u16string h = (hints && db.GetArrayLen(0x2ca) >= 6) ? hints[3 + i] : (lbl + u" (后续关卡解锁)");
-            AddActionBtn(BTN_SPELL_1 + i, lbl, u"", h, n2, n2, n2, spGrey, 1 + i, x, slotY, true);
+            std::u16string sub = unl ? (u"$" + gl.FormatMoney(cost)) : u"";
+            std::u16string h = (hints && db.GetArrayLen(0x2ca) >= 6) ? hints[3 + i] : lbl;
+            if (!unl) h += u" (后续关卡解锁)";
+            AddActionBtn(BTN_SPELL_1 + i, lbl, sub, h,
+                         unl ? n2 : dis2, unl ? o2 : dis2, unl ? d2 : dis2,
+                         unl ? spColor : spGrey, 1 + i, x, slotY, !unl);
             x += (n2 ? n2->mWidth : 108) + 3;
+        }
+    } else if (gl.mActiveTab == BottomTab::BLUEPRINTS) {
+        Sexy::Image* nImg = res->GetImage("IMAGE_BTN_EMPTYSLOT");
+        Sexy::Image* oImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_OVER");
+        Sexy::Image* dImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_DOWN");
+        Sexy::Image* disImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_DISABLED");
+        Sexy::Image* houses = res->GetImage("IMAGE_BTN_HOUSES_COLORED");
+        Sexy::Image* housesGrey = res->GetImage("IMAGE_BTN_HOUSES_GREY");
+        std::vector<int> cands;
+        for (int b = 2; b <= 18; ++b) {
+            if (!gl.mUnlockedBlueprints[b]) cands.push_back(b);
+        }
+        if (cands.empty()) {
+            for (int b = 2; b <= 7; ++b) cands.push_back(b);
+        }
+        int cnt = std::min(6, (int)cands.size());
+        int x = 230;
+        int w = nImg ? nImg->mWidth : 78;
+        for (int i = 0; i < cnt; ++i) {
+            int b = cands[i];
+            bool owned = gl.mUnlockedBlueprints[b];
+            int cost = (b - 1 < (int)gl.mEcon.blueprintCost.size()) ? gl.mEcon.blueprintCost[b - 1] : 13000;
+            std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"蓝图";
+            std::u16string sub = owned ? u"已拥有" : (u"$" + gl.FormatMoney(cost));
+            AddActionBtn(BTN_BP_BASE + b, name, sub, u"购买蓝图: " + name,
+                         owned ? disImg : nImg, owned ? disImg : oImg, owned ? disImg : dImg,
+                         owned ? housesGrey : houses, b - 1, x, slotY, false);
+            x += w + 5;
         }
     } else if (gl.mActiveTab == BottomTab::MATERIALS) {
         Sexy::Image* nImg = res->GetImage("IMAGE_BTN_MATERIALS_NORMAL");
@@ -310,7 +350,12 @@ void Board::RebuildActionButtons() {
         AddActionBtn(BTN_PLOT_BACK, db.GetStr(0xcf), u"", u"返回", smN, smO, smD, esIcons, 0, x, slotY);
         x += (smN ? smN->mWidth : 78) + 3;
         int slotW = nImg ? nImg->mWidth : 78;
-        for (int b = 7; b <= 12; ++b) {
+        std::vector<int> specials;
+        for (int b = 7; b <= 18; ++b) if (gl.mUnlockedBlueprints[b]) specials.push_back(b);
+        for (int b = 7; b <= 18 && (int)specials.size() < 6; ++b) if (!gl.mUnlockedBlueprints[b]) specials.push_back(b);
+        int cnt = std::min(6, (int)specials.size());
+        for (int i = 0; i < cnt; ++i) {
+            int b = specials[i];
             bool unl = gl.mUnlockedBlueprints[b];
             std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"建筑";
             int wood = gl.mEcon.GetBuildWood(b);
@@ -330,25 +375,46 @@ void Board::RebuildActionButtons() {
                          res->GetImage("IMAGE_BTN_BUY_DOWN"), nullptr, -1, 450, slotY);
         } else if (p.buildingType > 0 && p.jobType == PlotJobType::NONE) {
             const std::u16string* acts = db.GetStrArray(0x2c5); // 出售, 升级, 修理, 驱邪, 拆除
-            int x = 320;
+            int x = 260;
             int sellP = gl.mEcon.GetSellPrice(p.buildingType, p.upgradeLevel);
             AddActionBtn(BTN_ACT_SELL, acts ? acts[0] : u"出售", u"+$" + gl.FormatMoney(sellP), u"出售住宅",
                          res->GetImage("IMAGE_BTN_BUILDING1"), res->GetImage("IMAGE_BTN_BUILDING1_OVER"),
                          res->GetImage("IMAGE_BTN_BUILDING1_DOWN"), nullptr, -1, x, slotY);
-            x += 86;
-            if (!p.isBroken && p.upgradeLevel < 3) {
+            x += 82;
+            if (!p.isBroken && !p.isCursed && p.upgradeLevel < 3) {
                 int uWood = gl.mEcon.GetUpgradeWood(p.buildingType, p.upgradeLevel);
                 AddActionBtn(BTN_ACT_UPGRADE, acts ? acts[1] : u"升级", AsciiU16(std::to_string(uWood)) + u"木", u"升级提高租金",
                              res->GetImage("IMAGE_BTN_BUILDING2"), res->GetImage("IMAGE_BTN_BUILDING2_OVER"),
                              res->GetImage("IMAGE_BTN_BUILDING2_DOWN"), nullptr, -1, x, slotY);
-                x += 86;
+                x += 82;
             }
             if (p.isBroken) {
                 int rWood = gl.mEcon.GetRepairWood(p.buildingType);
                 AddActionBtn(BTN_ACT_REPAIR, acts ? acts[2] : u"修理", AsciiU16(std::to_string(rWood)) + u"木", u"修理破损住宅",
                              res->GetImage("IMAGE_BTN_BUILDING3"), res->GetImage("IMAGE_BTN_BUILDING3_OVER"),
                              res->GetImage("IMAGE_BTN_BUILDING3_DOWN"), nullptr, -1, x, slotY);
-                x += 86;
+                x += 82;
+            }
+            if (p.isCursed) {
+                int uCost = gl.GetEffectiveUncurseCost(p.buildingType);
+                AddActionBtn(BTN_ACT_UNCURSE, acts ? acts[3] : u"驱邪", u"$" + gl.FormatMoney(uCost), u"驱除诅咒恢复收租",
+                             res->GetImage("IMAGE_BTN_BUILDING4"), res->GetImage("IMAGE_BTN_BUILDING4_OVER"),
+                             res->GetImage("IMAGE_BTN_BUILDING4_DOWN"), nullptr, -1, x, slotY);
+                x += 82;
+            }
+            if (gl.HasSpecialBuilding(7) && !p.isReinforced && p.buildingType <= 6) {
+                int rw = gl.mEcon.GetReinforceWood(p.buildingType);
+                AddActionBtn(BTN_ACT_REINFORCE, u"加固", AsciiU16(std::to_string(rw)) + u"木", u"加固防止损坏",
+                             res->GetImage("IMAGE_BTN_BUILDING6"), res->GetImage("IMAGE_BTN_BUILDING6_OVER"),
+                             res->GetImage("IMAGE_BTN_BUILDING6_DOWN"), nullptr, -1, x, slotY);
+                x += 82;
+            }
+            if (gl.HasSpecialBuilding(9) && !p.isProtected && p.buildingType <= 6) {
+                int pc = gl.mEcon.GetProtectCost(p.buildingType);
+                AddActionBtn(BTN_ACT_PROTECT, u"结界", u"$" + gl.FormatMoney(pc), u"施加结界免疫诅咒",
+                             res->GetImage("IMAGE_BTN_BUILDING6"), res->GetImage("IMAGE_BTN_BUILDING6_OVER"),
+                             res->GetImage("IMAGE_BTN_BUILDING6_DOWN"), nullptr, -1, x, slotY);
+                x += 82;
             }
             AddActionBtn(BTN_ACT_DEMOLISH, acts ? acts[4] : u"拆除", u"", u"拆除建筑",
                          res->GetImage("IMAGE_BTN_BUILDING5"), res->GetImage("IMAGE_BTN_BUILDING5_OVER"),
@@ -406,6 +472,48 @@ void Board::UpdateLeftPanelInfo() {
         int price = gl.mEcon.GetBuyPrice(p.buildingType, false);
         info.title = u"购买地产";
         info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(price), gl.mMoney >= price});
+    } else if (hid == BTN_ACT_UNCURSE && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+        const auto& p = gl.mPlots[gl.mSelectedPlot];
+        int cost = gl.GetEffectiveUncurseCost(p.buildingType);
+        info.title = u"驱邪仪式";
+        info.descLines.push_back(u"解除诅咒恢复收租");
+        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        info.costRows.push_back({"IMAGE_ICON_WORKER", u"1 个矮人", gl.mFreeWorkers >= 1});
+    } else if (hid == BTN_ACT_REINFORCE && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+        const auto& p = gl.mPlots[gl.mSelectedPlot];
+        int wood = gl.mEcon.GetReinforceWood(p.buildingType);
+        info.title = u"加固住宅";
+        info.descLines.push_back(u"免疫后续损坏");
+        info.costRows.push_back({"IMAGE_ICON_MATERIALS", AsciiU16(std::to_string(wood)) + u" 建筑材料", gl.mWood >= wood});
+        info.costRows.push_back({"IMAGE_ICON_WORKER", u"1 个矮人", gl.mFreeWorkers >= 1});
+    } else if (hid == BTN_ACT_PROTECT && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+        const auto& p = gl.mPlots[gl.mSelectedPlot];
+        int cost = gl.mEcon.GetProtectCost(p.buildingType);
+        info.title = u"施加结界";
+        info.descLines.push_back(u"免疫章节诅咒");
+        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        info.costRows.push_back({"IMAGE_ICON_WORKER", u"1 个矮人", gl.mFreeWorkers >= 1});
+    } else if (hid >= BTN_BP_BASE + 1 && hid <= BTN_BP_BASE + 18) {
+        int b = hid - BTN_BP_BASE;
+        std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"蓝图";
+        int cost = (b - 1 < (int)gl.mEcon.blueprintCost.size()) ? gl.mEcon.blueprintCost[b - 1] : 13000;
+        info.title = u"蓝图: " + name;
+        info.descLines.push_back(gl.mUnlockedBlueprints[b] ? u"已解锁" : u"购买后可建造");
+        if (!gl.mUnlockedBlueprints[b]) {
+            info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        }
+    } else if (hid >= BTN_SPELL_1 && hid <= BTN_SPELL_3) {
+        int si = hid - BTN_SPELL_1;
+        const std::u16string names[3] = {u"加速咒", u"狂欢咒", u"幸运咒"};
+        const std::u16string descs[3] = {u"施工与移动2倍速", u"租金收益翻倍", u"一键驱邪并免疫"};
+        int cost = (3 + si < (int)gl.mEcon.workerSpellCost.size()) ? gl.mEcon.workerSpellCost[3 + si] : 40000;
+        info.title = names[si];
+        info.descLines.push_back(descs[si]);
+        if (gl.IsSpellUnlocked(si)) {
+            info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        } else {
+            info.descLines.push_back(u"后续关卡解锁");
+        }
     } else if (hid >= BTN_HIRE_1 && hid <= BTN_HIRE_3) {
         int cnt = hid - BTN_HIRE_1 + 1;
         int cost = (cnt - 1 < (int)gl.mEcon.workerSpellCost.size()) ? gl.mEcon.workerSpellCost[cnt - 1] : 65000 * cnt;
@@ -526,13 +634,15 @@ void Board::UpdateF(float dtFrac) {
     BottomTab prevTab = gl.mActiveTab;
     int prevPlot = gl.mSelectedPlot;
     bool prevBroken = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].isBroken : false;
+    bool prevCursed = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].isCursed : false;
     PlotJobType prevJob = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].jobType : PlotJobType::NONE;
 
     gl.Update(dt);
 
     bool curBroken = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].isBroken : false;
+    bool curCursed = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].isCursed : false;
     PlotJobType curJob = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].jobType : PlotJobType::NONE;
-    if (prevTab != gl.mActiveTab || prevPlot != gl.mSelectedPlot || prevBroken != curBroken || prevJob != curJob) {
+    if (prevTab != gl.mActiveTab || prevPlot != gl.mSelectedPlot || prevBroken != curBroken || prevCursed != curCursed || prevJob != curJob) {
         mHoveredBtnId = -1;
         UpdateTabPositions();
         RebuildActionButtons();
@@ -620,6 +730,12 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             cdFrac = std::clamp(gl.mWorkerHireTimer / std::max(0.01f, gl.mWorkerHireDuration), 0.0f, 1.0f);
         } else if (a.id >= BTN_MAT_BASE && a.id < BTN_MAT_BASE + 6 && gl.mPendingWood > 0) {
             cdFrac = std::clamp(gl.mWoodDeliveryTimer / std::max(0.01f, gl.mWoodDeliveryDuration), 0.0f, 1.0f);
+        } else if (a.id == BTN_SPELL_1 && gl.mSpeedSpellTimer > 0.0f) {
+            cdFrac = std::clamp(gl.mSpeedSpellTimer / 25.0f, 0.0f, 1.0f);
+        } else if (a.id == BTN_SPELL_2 && gl.mEuphoriaSpellTimer > 0.0f) {
+            cdFrac = std::clamp(gl.mEuphoriaSpellTimer / 25.0f, 0.0f, 1.0f);
+        } else if (a.id == BTN_SPELL_3 && gl.mCharmSpellTimer > 0.0f) {
+            cdFrac = std::clamp(gl.mCharmSpellTimer / 35.0f, 0.0f, 1.0f);
         }
         if (cdFrac >= 0.0f) {
             int barW = bw - 12;
@@ -661,6 +777,15 @@ int Board::HitTestPlot(int x, int y) const {
                 : ((!p.isOwned && bImg && bImg->mNumRows >= 15) ? 14 : 5);
             if (bImg && bImg->IsPixelOpaque(lx, ly, cel)) return idx;
             if (!bImg && lx >= 36 && lx <= 220 && ly >= 40 && ly <= 216) return idx;
+        }
+    }
+    // 14px touch-friendly radial fallback for mobile finger taps
+    for (int idx : order) {
+        const auto& p = gl.mPlots[idx];
+        int rx = (int)p.pos.x + 42;
+        int ry = (int)p.pos.y + 46;
+        if (x >= rx && x < rx + 172 && y >= ry && y < ry + 168) {
+            return idx;
         }
     }
     return -1;
@@ -830,7 +955,14 @@ void Board::ButtonDepress(int id) {
         return;
     }
     if (id >= BTN_SPELL_1 && id <= BTN_SPELL_3) {
-        gl.PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        gl.CastSpell(id - BTN_SPELL_1);
+        RebuildActionButtons();
+        return;
+    }
+    if (id >= BTN_BP_BASE + 1 && id <= BTN_BP_BASE + 18) {
+        if (gl.BuyBlueprint(id - BTN_BP_BASE)) {
+            RebuildActionButtons();
+        }
         return;
     }
     if (id >= BTN_MAT_BASE && id < BTN_MAT_BASE + 6) {
@@ -890,6 +1022,21 @@ void Board::ButtonDepress(int id) {
     }
     if (id == BTN_ACT_REPAIR) {
         gl.StartRepair(gl.mSelectedPlot);
+        RebuildActionButtons();
+        return;
+    }
+    if (id == BTN_ACT_UNCURSE) {
+        gl.StartUncurse(gl.mSelectedPlot);
+        RebuildActionButtons();
+        return;
+    }
+    if (id == BTN_ACT_REINFORCE) {
+        gl.StartReinforce(gl.mSelectedPlot);
+        RebuildActionButtons();
+        return;
+    }
+    if (id == BTN_ACT_PROTECT) {
+        gl.StartProtect(gl.mSelectedPlot);
         RebuildActionButtons();
         return;
     }

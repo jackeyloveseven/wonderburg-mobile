@@ -67,6 +67,9 @@ struct EconomyConfig {
     int GetBuildWood(int bldgType) const;
     int GetRepairWood(int bldgType) const;
     int GetRepairCost(int bldgType) const;
+    int GetReinforceWood(int bldgType) const;
+    int GetProtectCost(int bldgType) const;
+    int GetUncurseCost(int bldgType) const;
     int GetBuyPrice(int bldgType, bool isOwnedLot) const;
     int GetSellPrice(int bldgType, int stars) const;
 };
@@ -85,6 +88,8 @@ struct LevelConfig {
     bool initialBlueprints[19] = {};
 
     static LevelConfig Load(int levelIdx);
+    static int GetEpisodeForLevel(int levelIdx);
+    static std::string GetMusicForLevel(int levelIdx);
 };
 
 } // namespace Game

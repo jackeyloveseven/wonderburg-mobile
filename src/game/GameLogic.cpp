@@ -80,6 +80,12 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
     mTotalRentCollected = 0;
     mTotalRepairs = 0;
     mTotalUpgrades = 0;
+    mTotalReinforces = 0;
+    mTotalProtects = 0;
+    mTotalUncurses = 0;
+    mTotalSpellsCast = 0;
+    mTotalWorkersHired = 0;
+    mTotalBuiltCount = 0;
 
     mElapsedTime = 0.0f;
     mRentProgress = 0.0f;
@@ -88,6 +94,10 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
     mWorkerHireTimer = 0.0f;
     mPendingWood = 0;
     mWoodDeliveryTimer = 0.0f;
+    mSpeedSpellTimer = 0.0f;
+    mEuphoriaSpellTimer = 0.0f;
+    mCharmSpellTimer = 0.0f;
+    mCurseEventTimer = 22.0f;
 
     mSelectedPlot = -1;
     mHoveredPlot = -1;
@@ -270,6 +280,30 @@ void GameLogic::Update(float dt) {
     UpdateVillagerSpawner(dt);
     UpdateRentCycle(dt);
 
+    if (mSpeedSpellTimer > 0.0f) mSpeedSpellTimer = std::max(0.0f, mSpeedSpellTimer - dt);
+    if (mEuphoriaSpellTimer > 0.0f) mEuphoriaSpellTimer = std::max(0.0f, mEuphoriaSpellTimer - dt);
+    if (mCharmSpellTimer > 0.0f) mCharmSpellTimer = std::max(0.0f, mCharmSpellTimer - dt);
+
+    // Chapter Curses (Episode 2..7)
+    int ep = LevelConfig::GetEpisodeForLevel(mConfig.levelIdx);
+    if (ep >= 1 && mCharmSpellTimer <= 0.0f) {
+        mCurseEventTimer -= dt;
+        if (mCurseEventTimer <= 0.0f) {
+            mCurseEventTimer = 24.0f + (float)(std::rand() % 12);
+            std::vector<int> candidates;
+            for (const auto& p : mPlots) {
+                if (p.isOwned && p.buildingType > 0 && p.buildingType <= 6 &&
+                    !p.isCursed && !p.isProtected && p.jobType == PlotJobType::NONE) {
+                    candidates.push_back(p.index);
+                }
+            }
+            if (!candidates.empty()) {
+                int pick = candidates[std::rand() % candidates.size()];
+                TriggerCurseOnPlot(pick);
+            }
+        }
+    }
+
     // Update floating rent effects
     for (int i = (int)mRentEffects.size() - 1; i >= 0; --i) {
         mRentEffects[i].age += dt;
@@ -304,6 +338,7 @@ void GameLogic::UpdateDeliveries(float dt) {
             mWorkerHireTimer = 0.0f;
             mTotalWorkers += cnt;
             mFreeWorkers += cnt;
+            mTotalWorkersHired += cnt;
             for (int i = 0; i < cnt; ++i) {
                 int sNode = mRoad.PickRandomSpawnNode();
                 SpawnWorkerAgent(sNode, -1);
@@ -336,13 +371,17 @@ void GameLogic::UpdatePlots(float dt) {
         if (p.isForSale) {
             p.onSaleAnim += dt * 2.5f;
         }
+        if (p.isCursed) {
+            p.curseAnim += dt * 4.5f;
+        }
         float targetHover = (mHoveredPlot == p.index) ? 1.0f : 0.0f;
         p.hoverAlpha += (targetHover - p.hoverAlpha) * std::min(1.0f, dt * 12.0f);
         float targetSel = (mSelectedPlot == p.index) ? 1.0f : 0.0f;
         p.selectAlpha += (targetSel - p.selectAlpha) * std::min(1.0f, dt * 14.0f);
 
         if (p.jobType != PlotJobType::NONE && p.arrivedWorkers > 0) {
-            p.hammerPhase += dt * 7.5f;
+            float spellMul = (mSpeedSpellTimer > 0.0f) ? 2.0f : 1.0f;
+            p.hammerPhase += dt * 7.5f * spellMul;
             p.dustTimer += dt;
             if (p.dustTimer >= 0.22f) {
                 p.dustTimer = 0.0f;
@@ -355,7 +394,7 @@ void GameLogic::UpdatePlots(float dt) {
                 dp.scale = 0.35f + 0.15f * (float)(std::rand() % 3);
                 mDustPuffs.push_back(dp);
             }
-            float speedMul = 1.0f + 0.35f * (float)std::max(0, p.arrivedWorkers - 1);
+            float speedMul = (1.0f + 0.35f * (float)std::max(0, p.arrivedWorkers - 1)) * spellMul;
             p.jobProgress += (100.0f / std::max(1.0f, p.jobDuration)) * speedMul * dt;
             if (p.jobProgress >= 100.0f) {
                 p.jobProgress = 100.0f;
@@ -372,8 +411,11 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         p.buildingType = p.targetBuildingType;
         p.upgradeLevel = 0;
         p.isBroken = false;
+        p.isCursed = false;
+        p.curseKind = 0;
         p.isOwned = true;
         p.isForSale = false;
+        mTotalBuiltCount++;
     } else if (doneJob == PlotJobType::UPGRADE) {
         p.upgradeLevel = std::min(3, p.upgradeLevel + 1);
         mTotalUpgrades++;
@@ -385,6 +427,19 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         p.buildingType = 0;
         p.upgradeLevel = 0;
         p.isBroken = false;
+        p.isCursed = false;
+        p.isReinforced = false;
+        p.isProtected = false;
+    } else if (doneJob == PlotJobType::REINFORCE) {
+        p.isReinforced = true;
+        mTotalReinforces++;
+    } else if (doneJob == PlotJobType::PROTECT) {
+        p.isProtected = true;
+        mTotalProtects++;
+    } else if (doneJob == PlotJobType::UNCURSE) {
+        p.isCursed = false;
+        p.curseKind = 0;
+        mTotalUncurses++;
     }
 
     p.jobType = PlotJobType::NONE;
@@ -414,9 +469,9 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         PlaySfx("SOUND_GAME_HOUSE_BUILDING_READY");
         TriggerTutorialEvent(TEVT_FINISH_BUILD);
     }
-    if (doneJob == PlotJobType::REPAIR) {
+    if (doneJob == PlotJobType::REPAIR || doneJob == PlotJobType::UNCURSE) {
         PlaySfx("SOUND_GAME_HOUSE_REPAIR_UNCURSE_READY");
-        TriggerTutorialEvent(TEVT_FINISH_REPAIR);
+        if (doneJob == PlotJobType::REPAIR) TriggerTutorialEvent(TEVT_FINISH_REPAIR);
     }
     if (doneJob == PlotJobType::UPGRADE) {
         PlaySfx("SOUND_GAME_HOUSE_UPGRADE_READY");
@@ -450,7 +505,8 @@ void GameLogic::UpdateAgents(float dt) {
                 a.pos = tgt;
                 a.pathIdx++;
             } else {
-                float step = std::min(dist, a.speed * dt);
+                float wMul = (a.kind == AgentKind::WORKER && mSpeedSpellTimer > 0.0f) ? 2.0f : 1.0f;
+                float step = std::min(dist, a.speed * wMul * dt);
                 a.pos.x += (dx / dist) * step;
                 a.pos.y += (dy / dist) * step;
                 if (std::fabs(dx) >= std::fabs(dy)) {
@@ -506,9 +562,14 @@ void GameLogic::UpdateRentCycle(float dt) {
     if (mRentProgress >= 1.0f) {
         mRentProgress -= 1.0f;
         int collected = 0;
+        float mult = 1.0f;
+        if (HasSpecialBuilding(10)) mult += 0.15f;
+        if (HasSpecialBuilding(11)) mult += 0.20f;
+        if (mEuphoriaSpellTimer > 0.0f) mult *= 2.0f;
+
         for (const auto& p : mPlots) {
-            if (p.isOwned && p.buildingType > 0 && !p.isBroken && p.jobType == PlotJobType::NONE) {
-                int r = mEcon.GetRent(p.buildingType, p.upgradeLevel);
+            if (p.isOwned && p.buildingType > 0 && !p.isBroken && !p.isCursed && p.jobType == PlotJobType::NONE) {
+                int r = (int)(mEcon.GetRent(p.buildingType, p.upgradeLevel) * mult);
                 if (r > 0) {
                     collected += r;
                     FloatingRentEffect fx;
@@ -521,19 +582,59 @@ void GameLogic::UpdateRentCycle(float dt) {
         if (collected > 0) {
             mMoney += collected;
             mTotalRentCollected += collected;
-            PlaySfx("SOUND_GAME_GET_RENT");
+            PlaySfx(mEuphoriaSpellTimer > 0.0f ? "SOUND_GAME_GET_RENT_PREMIUM" : "SOUND_GAME_GET_RENT");
         }
     }
 }
 
 int GameLogic::GetTotalRentPerCycle() const {
     int sum = 0;
+    float mult = 1.0f;
+    if (HasSpecialBuilding(10)) mult += 0.15f;
+    if (HasSpecialBuilding(11)) mult += 0.20f;
+    if (mEuphoriaSpellTimer > 0.0f) mult *= 2.0f;
     for (const auto& p : mPlots) {
-        if (p.isOwned && p.buildingType > 0 && !p.isBroken && p.jobType == PlotJobType::NONE) {
-            sum += mEcon.GetRent(p.buildingType, p.upgradeLevel);
+        if (p.isOwned && p.buildingType > 0 && !p.isBroken && !p.isCursed && p.jobType == PlotJobType::NONE) {
+            sum += (int)(mEcon.GetRent(p.buildingType, p.upgradeLevel) * mult);
         }
     }
     return sum;
+}
+
+bool GameLogic::HasSpecialBuilding(int bldgType) const {
+    for (const auto& p : mPlots) {
+        if (p.isOwned && p.buildingType == bldgType && !p.isBroken && !p.isCursed && p.jobType == PlotJobType::NONE) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool GameLogic::IsSpellUnlocked(int spellIdx) const {
+    if (HasSpecialBuilding(9)) return true; // Magic Tower unlocks all spells
+    if (spellIdx == 0) return mConfig.levelIdx >= 4;
+    if (spellIdx == 1) return mConfig.levelIdx >= 9;
+    if (spellIdx == 2) return mConfig.levelIdx >= 14;
+    return false;
+}
+
+int GameLogic::GetEffectiveWorkerCost(int count) const {
+    int base = (count - 1 < (int)mEcon.workerSpellCost.size()) ? mEcon.workerSpellCost[count - 1] : 65000 * count;
+    if (HasSpecialBuilding(7)) base = (base * 3) / 4;
+    return base;
+}
+
+int GameLogic::GetEffectiveMaterialCost(int packIdx) const {
+    if (packIdx < 0 || packIdx >= (int)mEcon.materialPackCost.size()) return 13000;
+    int base = mEcon.materialPackCost[packIdx];
+    if (HasSpecialBuilding(8)) base = (base * 3) / 4;
+    return base;
+}
+
+int GameLogic::GetEffectiveUncurseCost(int bldgType) const {
+    int base = mEcon.GetUncurseCost(bldgType);
+    if (HasSpecialBuilding(9)) base = (base * 7) / 10;
+    return base;
 }
 
 int GameLogic::GetOwnedHouseCount() const {
@@ -569,7 +670,20 @@ void GameLogic::EvaluateGoals() {
                 g.completed = (mTotalRentCollected >= g.targetVal);
                 break;
             }
-            case 3: { // Blueprint (hidden)
+            case 2: { // Own targetCount buildings of paramBldg upgraded to >= targetVal stars
+                int reqCount = (g.targetCount > 0) ? g.targetCount : 1;
+                int reqStars = (g.targetVal > 0) ? g.targetVal : 1;
+                int cnt = 0;
+                for (const auto& p : mPlots) {
+                    if (p.isOwned && p.buildingType == g.paramBldg && p.upgradeLevel >= reqStars && !p.isBroken) {
+                        cnt++;
+                    }
+                }
+                g.currentVal = cnt;
+                g.completed = (cnt >= reqCount);
+                break;
+            }
+            case 3: { // Blueprint unlocked
                 g.completed = (g.paramBldg >= 1 && g.paramBldg <= 18) ? mUnlockedBlueprints[g.paramBldg] : true;
                 break;
             }
@@ -578,9 +692,84 @@ void GameLogic::EvaluateGoals() {
                 g.completed = (mMoney >= g.targetVal);
                 break;
             }
-            case 5: { // Repair house targetCount times
+            case 5: { // Repair house targetCount/targetVal times
+                int req = (g.targetCount > 0) ? g.targetCount : std::max(1, g.targetVal);
                 g.currentVal = mTotalRepairs;
-                g.completed = (mTotalRepairs >= g.targetCount);
+                g.completed = (mTotalRepairs >= req);
+                break;
+            }
+            case 6: // Build on all plots
+            case 9: { // Own all plots
+                int owned = 0;
+                for (const auto& p : mPlots) {
+                    if (p.isOwned && (g.type == 9 || (p.buildingType > 0 && p.jobType != PlotJobType::BUILD))) {
+                        owned++;
+                    }
+                }
+                g.currentVal = owned;
+                g.completed = (!mPlots.empty() && owned == (int)mPlots.size());
+                break;
+            }
+            case 8: { // Reinforce N houses
+                int req = std::max(1, g.targetVal);
+                int cnt = 0;
+                for (const auto& p : mPlots) if (p.isOwned && p.isReinforced) cnt++;
+                g.currentVal = std::max(cnt, mTotalReinforces);
+                g.completed = (g.currentVal >= req);
+                break;
+            }
+            case 10: { // Protect N houses
+                int req = std::max(1, g.targetVal);
+                int cnt = 0;
+                for (const auto& p : mPlots) if (p.isOwned && p.isProtected) cnt++;
+                g.currentVal = std::max(cnt, mTotalProtects);
+                g.completed = (g.currentVal >= req);
+                break;
+            }
+            case 11: { // Own N upgraded/unbroken buildings of paramBldg
+                int req = std::max(1, g.targetVal);
+                int cnt = 0;
+                for (const auto& p : mPlots) {
+                    if (p.isOwned && p.buildingType == g.paramBldg && !p.isBroken && !p.isCursed) cnt++;
+                }
+                g.currentVal = cnt;
+                g.completed = (cnt >= req);
+                break;
+            }
+            case 12: { // Hire / have N workers
+                int req = std::max(1, g.targetVal);
+                g.currentVal = mTotalWorkers;
+                g.completed = (mTotalWorkers >= req);
+                break;
+            }
+            case 13:
+            case 14: { // Build specific building / special building
+                bool built = false;
+                for (const auto& p : mPlots) {
+                    if (p.isOwned && p.buildingType == g.paramBldg && p.jobType != PlotJobType::BUILD) {
+                        built = true;
+                        break;
+                    }
+                }
+                g.currentVal = built ? 1 : 0;
+                g.completed = built;
+                break;
+            }
+            case 16:
+            case 17:
+            case 18: { // Uncurse N times
+                int req = (g.targetCount > 0) ? g.targetCount : std::max(1, g.targetVal);
+                g.currentVal = mTotalUncurses;
+                g.completed = (mTotalUncurses >= req);
+                break;
+            }
+            case 19:
+            case 20:
+            case 21:
+            case 22: { // Cast spells / total built
+                int req = std::max(1, g.targetVal);
+                g.currentVal = std::max(mTotalSpellsCast, mTotalBuiltCount);
+                g.completed = (g.currentVal >= req);
                 break;
             }
             default:
@@ -638,7 +827,7 @@ bool GameLogic::HireWorkers(int count) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
     }
-    int cost = (count - 1 < (int)mEcon.workerSpellCost.size()) ? mEcon.workerSpellCost[count - 1] : 65000 * count;
+    int cost = GetEffectiveWorkerCost(count);
     if (mMoney < cost) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
@@ -657,7 +846,7 @@ bool GameLogic::BuyMaterials(int packIdx) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
     }
-    int cost = mEcon.materialPackCost[packIdx];
+    int cost = GetEffectiveMaterialCost(packIdx);
     int qty = mEcon.materialPackQty[packIdx];
     if (mMoney < cost) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
@@ -844,6 +1033,121 @@ bool GameLogic::StartDemolish(int plotIdx) {
     return true;
 }
 
+bool GameLogic::StartReinforce(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
+    auto& p = mPlots[plotIdx];
+    if (!p.isOwned || p.buildingType <= 0 || p.isReinforced || p.jobType != PlotJobType::NONE) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    int woodNeed = mEcon.GetReinforceWood(p.buildingType);
+    if (mWood < woodNeed || mFreeWorkers < 1) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    mWood -= woodNeed;
+    p.jobType = PlotJobType::REINFORCE;
+    p.jobProgress = 0.0f;
+    p.jobDuration = 3.2f;
+    p.workersRequired = 1;
+    p.arrivedWorkers = 0;
+    p.jobStarted = true;
+    DispatchWorkersToPlot(p, 1);
+    PlaySfx("SOUND_GAME_HOUSE_INSPECT");
+    return true;
+}
+
+bool GameLogic::StartProtect(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
+    auto& p = mPlots[plotIdx];
+    if (!p.isOwned || p.buildingType <= 0 || p.isProtected || p.jobType != PlotJobType::NONE) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    int cost = mEcon.GetProtectCost(p.buildingType);
+    if (mMoney < cost || mFreeWorkers < 1) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    mMoney -= cost;
+    p.jobType = PlotJobType::PROTECT;
+    p.jobProgress = 0.0f;
+    p.jobDuration = 3.0f;
+    p.workersRequired = 1;
+    p.arrivedWorkers = 0;
+    p.jobStarted = true;
+    DispatchWorkersToPlot(p, 1);
+    PlaySfx("SOUND_GAME_HOUSE_PROTECT");
+    return true;
+}
+
+bool GameLogic::StartUncurse(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
+    auto& p = mPlots[plotIdx];
+    if (!p.isOwned || p.buildingType <= 0 || !p.isCursed || p.jobType != PlotJobType::NONE) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    int cost = GetEffectiveUncurseCost(p.buildingType);
+    if (mMoney < cost || mFreeWorkers < 1) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    mMoney -= cost;
+    p.jobType = PlotJobType::UNCURSE;
+    p.jobProgress = 0.0f;
+    p.jobDuration = 3.5f;
+    p.workersRequired = 1;
+    p.arrivedWorkers = 0;
+    p.jobStarted = true;
+    DispatchWorkersToPlot(p, 1);
+    PlaySfx("SOUND_GAME_HOUSE_UNCURSING");
+    return true;
+}
+
+bool GameLogic::CastSpell(int spellIdx) {
+    if (spellIdx < 0 || spellIdx > 2 || !IsSpellUnlocked(spellIdx)) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    int cost = (3 + spellIdx < (int)mEcon.workerSpellCost.size()) ? mEcon.workerSpellCost[3 + spellIdx] : 40000;
+    if (mMoney < cost) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    mMoney -= cost;
+    mTotalSpellsCast++;
+    if (spellIdx == 0) {
+        mSpeedSpellTimer = 25.0f;
+    } else if (spellIdx == 1) {
+        mEuphoriaSpellTimer = 25.0f;
+    } else if (spellIdx == 2) {
+        mCharmSpellTimer = 35.0f;
+        for (auto& p : mPlots) {
+            if (p.isOwned && p.isCursed) {
+                p.isCursed = false;
+                p.curseKind = 0;
+                mTotalUncurses++;
+            }
+        }
+    }
+    PlaySfx("SOUND_GAME_ORDER_SPELL");
+    return true;
+}
+
+void GameLogic::TriggerCurseOnPlot(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return;
+    auto& p = mPlots[plotIdx];
+    if (p.buildingType <= 0) return;
+    int ep = std::max(1, LevelConfig::GetEpisodeForLevel(mConfig.levelIdx));
+    p.isCursed = true;
+    p.curseKind = std::clamp(ep, 1, 6);
+    p.curseAnim = 0.0f;
+    char snd[48];
+    std::snprintf(snd, sizeof(snd), "SOUND_GAME_HOUSE_CURSED_EP%d", std::clamp(ep + 1, 2, 7));
+    PlaySfx(snd);
+}
+
 std::u16string GameLogic::FormatGoalText(const GoalRuntime& g) const {
     const MetaDB& db = MetaDB::Inst();
     if (g.type == 0) {
@@ -868,13 +1172,53 @@ std::u16string GameLogic::FormatGoalText(const GoalRuntime& g) const {
         }
         return res;
     }
+    if (g.type == 2) {
+        std::u16string bName = (g.paramBldg >= 0 && g.paramBldg < (int)mEcon.buildingNames.size())
+                                   ? mEcon.buildingNames[g.paramBldg] : u"木屋";
+        int reqStars = std::max(1, g.targetVal);
+        int reqCnt = std::max(1, g.targetCount);
+        std::u16string tmpl = db.GetStr(0x26); // 建造%d级的%d个%s
+        std::u16string res = ReplaceFirst(tmpl, u"%d", IntToU16(reqStars));
+        res = ReplaceFirst(res, u"%d", IntToU16(reqCnt));
+        return ReplaceFirst(res, u"%s", bName);
+    }
     if (g.type == 4) {
         std::u16string tmpl = db.GetStr(0x1c); // 赚取$%s金币
         return ReplaceFirst(tmpl, u"%s", FormatMoney(g.targetVal));
     }
     if (g.type == 5) {
+        int req = (g.targetCount > 0) ? g.targetCount : std::max(1, g.targetVal);
         std::u16string tmpl = db.GetStr(0x21); // 修理同间住宅%d次
-        return ReplaceFirst(tmpl, u"%d", IntToU16(g.targetCount));
+        return ReplaceFirst(tmpl, u"%d", IntToU16(req));
+    }
+    if (g.type == 6 || g.type == 9) {
+        return u"占领并建设全部地块";
+    }
+    if (g.type == 8) {
+        return ReplaceFirst(db.GetStr(0x15), u"%d", IntToU16(std::max(1, g.targetVal)));
+    }
+    if (g.type == 10) {
+        return ReplaceFirst(db.GetStr(0x1f), u"%d", IntToU16(std::max(1, g.targetVal)));
+    }
+    if (g.type == 11) {
+        std::u16string bName = (g.paramBldg >= 0 && g.paramBldg < (int)mEcon.buildingNames.size())
+                                   ? mEcon.buildingNames[g.paramBldg] : u"住宅";
+        return u"拥有" + IntToU16(std::max(1, g.targetVal)) + u"个完好" + bName;
+    }
+    if (g.type == 12) {
+        return ReplaceFirst(db.GetStr(0x27), u"%d", IntToU16(std::max(1, g.targetVal)));
+    }
+    if (g.type == 13 || g.type == 14) {
+        std::u16string bName = (g.paramBldg >= 0 && g.paramBldg < (int)mEcon.buildingNames.size())
+                                   ? mEcon.buildingNames[g.paramBldg] : u"建筑";
+        return ReplaceFirst(db.GetStr(0x22), u"%s", bName);
+    }
+    if (g.type == 16 || g.type == 17 || g.type == 18) {
+        int req = (g.targetCount > 0) ? g.targetCount : std::max(1, g.targetVal);
+        return ReplaceFirst(db.GetStr(0x25), u"%d", IntToU16(req));
+    }
+    if (g.type >= 19 && g.type <= 22) {
+        return u"施放法术或建造 (" + IntToU16(g.currentVal) + u"/" + IntToU16(std::max(1, g.targetVal)) + u")";
     }
     return u"";
 }

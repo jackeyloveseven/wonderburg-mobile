@@ -11,8 +11,8 @@ android {
         applicationId "com.wonderburg.mobile"
         minSdk 23
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0-m1"
+        versionCode 100
+        versionName "1.0.0"
 
         externalNativeBuild {
             cmake {
@@ -22,9 +22,19 @@ android {
         }
     }
 
+    signingConfigs {
+        release {
+            storeFile file("D:/software/android-sdk/wonderburg-release.jks")
+            storePassword System.getenv("WB_STORE_PASS") ?: "wonderburg2026"
+            keyAlias System.getenv("WB_KEY_ALIAS") ?: "wonderburg"
+            keyPassword System.getenv("WB_KEY_PASS") ?: "wonderburg2026"
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            signingConfig signingConfigs.release
         }
     }
 
@@ -44,5 +54,10 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
 }

@@ -1,0 +1,232 @@
+#include "game/ComicsScreen.h"
+#include "game/WonderburgApp.h"
+#include "game/MetaDB.h"
+#include "game/Renderer.h"
+#include "sexy/ResourceManager.h"
+#include "sexy/SoundManager.h"
+#include "sexy/ImageFont.h"
+#include <SDL.h>
+#include <algorithm>
+#include <cmath>
+
+namespace Game {
+
+namespace {
+
+static std::string U16ToAscii(const std::u16string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (char16_t c : s) out.push_back((char)(c & 0x7F));
+    return out;
+}
+
+static void DrawComicNineSlice(Sexy::Graphics* g, Sexy::Image* img, const Sexy::Rect& dst, int corner) {
+    if (!img || dst.mWidth <= 0 || dst.mHeight <= 0) return;
+    int iw = img->mWidth, ih = img->mHeight;
+    int c = std::min({corner, iw / 2, ih / 2, dst.mWidth / 2, dst.mHeight / 2});
+    int mw = std::max(0, dst.mWidth - c * 2);
+    int mh = std::max(0, dst.mHeight - c * 2);
+    int smw = std::max(1, iw - c * 2);
+    int smh = std::max(1, ih - c * 2);
+
+    g->DrawImageStretched(img, Sexy::Rect(dst.mX, dst.mY, c, c), Sexy::Rect(0, 0, c, c));
+    g->DrawImageStretched(img, Sexy::Rect(dst.mX + dst.mWidth - c, dst.mY, c, c), Sexy::Rect(iw - c, 0, c, c));
+    g->DrawImageStretched(img, Sexy::Rect(dst.mX, dst.mY + dst.mHeight - c, c, c), Sexy::Rect(0, ih - c, c, c));
+    g->DrawImageStretched(img, Sexy::Rect(dst.mX + dst.mWidth - c, dst.mY + dst.mHeight - c, c, c), Sexy::Rect(iw - c, ih - c, c, c));
+    if (mw > 0) {
+        g->DrawImageStretched(img, Sexy::Rect(dst.mX + c, dst.mY, mw, c), Sexy::Rect(c, 0, smw, c));
+        g->DrawImageStretched(img, Sexy::Rect(dst.mX + c, dst.mY + dst.mHeight - c, mw, c), Sexy::Rect(c, ih - c, smw, c));
+    }
+    if (mh > 0) {
+        g->DrawImageStretched(img, Sexy::Rect(dst.mX, dst.mY + c, c, mh), Sexy::Rect(0, c, c, smh));
+        g->DrawImageStretched(img, Sexy::Rect(dst.mX + dst.mWidth - c, dst.mY + c, c, mh), Sexy::Rect(iw - c, c, c, smh));
+    }
+    if (mw > 0 && mh > 0) {
+        g->DrawImageStretched(img, Sexy::Rect(dst.mX + c, dst.mY + c, mw, mh), Sexy::Rect(c, c, smw, smh));
+    }
+}
+
+} // namespace
+
+ComicsScreen::ComicsScreen(WonderburgApp* app, int comicIdx, int nextLevelIdx)
+    : mApp(app), mComicIdx(std::clamp(comicIdx, 0, 19)), mNextLevelIdx(nextLevelIdx) {
+    Resize(0, 0, 1024, 768);
+    const auto& db = MetaDB::Inst();
+
+    // Load comic dialogue slice: 0x24e + mComicIdx
+    int textSlice = 0x24e + mComicIdx;
+    int len = db.GetArrayLen(textSlice);
+    const std::u16string* arr = db.GetStrArray(textSlice);
+    if (arr && len > 0) {
+        for (int i = 0; i < len; ++i) {
+            if (!arr[i].empty()) mLines.push_back(arr[i]);
+        }
+    }
+    if (mLines.empty()) {
+        mLines.push_back(u"艾丽莎来到了奇迹小镇...");
+    }
+
+    auto* res = &mApp->mResourceMgr;
+    auto* fntBtn = res->GetFont("FONT_BUTTON");
+    mSkipBtn = new Sexy::ButtonWidget(1, this);
+    mSkipBtn->SetFont(fntBtn);
+    mSkipBtn->mLabel = db.GetStr(0xd4); // 跳过
+    if (mSkipBtn->mLabel.empty()) mSkipBtn->mLabel = u"跳过";
+    mSkipBtn->mButtonImage = res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL");
+    mSkipBtn->mOverImage = res->GetImage("IMAGE_DIALOG_BUTTON_OVER");
+    mSkipBtn->mDownImage = res->GetImage("IMAGE_DIALOG_BUTTON_DOWN");
+    mSkipBtn->mTextOffsetY = -4;
+    mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color::White);
+    mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 190));
+    int bw = mSkipBtn->mButtonImage ? mSkipBtn->mButtonImage->mWidth : 138;
+    int bh = mSkipBtn->mButtonImage ? mSkipBtn->mButtonImage->mHeight : 36;
+    mSkipBtn->Resize(1024 - bw - 34, 768 - bh - 26, bw, bh);
+
+    mApp->mSoundMgr.PlayMusic("Music/Storyline.ogg", true);
+}
+
+ComicsScreen::~ComicsScreen() {
+    delete mSkipBtn;
+}
+
+void ComicsScreen::AddedToManager(Sexy::WidgetManager* wm) {
+    Widget::AddedToManager(wm);
+    if (mSkipBtn) wm->AddWidget(mSkipBtn);
+}
+
+void ComicsScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
+    Widget::RemovedFromManager(wm);
+    if (mSkipBtn) wm->RemoveWidget(mSkipBtn);
+}
+
+void ComicsScreen::UpdateF(float dtFrac) {
+    float dt = dtFrac * 0.01f;
+    mPulseTime += dt;
+    mSkyScroll[0] = std::fmod(mSkyScroll[0] + dt * 12.0f, 1024.0f);
+    mSkyScroll[1] = std::fmod(mSkyScroll[1] + dt * 22.0f, 1024.0f);
+    mSkyScroll[2] = std::fmod(mSkyScroll[2] + dt * 34.0f, 1024.0f);
+}
+
+void ComicsScreen::Draw(Sexy::Graphics* g) {
+    auto* res = &mApp->mResourceMgr;
+    const auto& db = MetaDB::Inst();
+
+    g->SetColor(Sexy::Color(18, 12, 8, 255));
+    g->FillRect(Sexy::Rect(0, 0, 1024, 768));
+
+    // Clip sky clouds & comic scene strictly inside the comic window frame
+    int wx = 112, wy = 116, ww = 800, wh = 460;
+    if (Sexy::Image* win = res->GetImage("IMAGE_COMICS_WINDOW")) {
+        wx = (1024 - win->mWidth) / 2;
+        wy = (768 - win->mHeight) / 2;
+        ww = win->mWidth;
+        wh = win->mHeight;
+    }
+
+    g->PushState();
+    g->SetClipRect(wx + 16, wy + 16, std::max(1, ww - 32), std::max(1, wh - 32));
+    const char* skyIds[3] = {"IMAGE_COMICS_SKY_BACK", "IMAGE_COMICS_SKY_MIDLE", "IMAGE_COMICS_SKY_FRONT"};
+    for (int i = 0; i < 3; ++i) {
+        if (Sexy::Image* sky = res->GetImage(skyIds[i])) {
+            int ox = -(int)mSkyScroll[i];
+            int w = std::max(1, sky->mWidth);
+            for (int x = wx + (ox % w); x < wx + ww; x += w) {
+                g->DrawImage(sky, x, wy + 16);
+            }
+        }
+    }
+
+    // Comic background from MetaDB slice 0x24d
+    const std::u16string* bgIds = db.GetStrArray(0x24d);
+    int nBg = db.GetArrayLen(0x24d);
+    std::string bgId = (bgIds && mComicIdx < nBg) ? U16ToAscii(bgIds[mComicIdx]) : "IMAGE_COMICS_BG_EP_0";
+    if (Sexy::Image* bg = res->GetImage(bgId)) {
+        g->DrawImage(bg, (1024 - bg->mWidth) / 2, (768 - bg->mHeight) / 2);
+    }
+    if (Sexy::Image* mask = res->GetImage(bgId + "_MASK")) {
+        g->DrawImage(mask, (1024 - mask->mWidth) / 2, (768 - mask->mHeight) / 2);
+    }
+    g->PopState();
+
+    // Comic outer window frame
+    if (Sexy::Image* win = res->GetImage("IMAGE_COMICS_WINDOW")) {
+        g->DrawImage(win, wx, wy);
+    }
+
+    // Character portrait on bottom-left (cel 0 only, sprites are multi-row sheets)
+    const char* chIds[7] = {
+        "IMAGE_COMICS_CH_ALICE", "IMAGE_COMICS_CH_RUDY", "IMAGE_COMICS_CH_PIRATE",
+        "IMAGE_COMICS_CH_BUGABOO_01", "IMAGE_COMICS_CH_SNOWMAN", "IMAGE_COMICS_CH_WIZARD",
+        "IMAGE_COMICS_CH_ALICE"
+    };
+    int ep = std::clamp(mComicIdx / 3, 0, 6);
+    if (Sexy::Image* ch = res->GetImage(chIds[ep])) {
+        g->DrawImageCel(ch, 54, 768 - ch->GetCelHeight() - 40, 0);
+    }
+
+    // Speech bubble
+    Sexy::Rect boxR(270, 560, 560, 128);
+    if (Sexy::Image* glow = res->GetImage("IMAGE_COMICS_BOX_GLOW")) {
+        int a = (int)(130.0f + 90.0f * (0.5f + 0.5f * std::sin(mPulseTime * 4.5f)));
+        g->SetColorizeImages(true);
+        g->SetColor(Sexy::Color(255, 255, 255, a));
+        DrawComicNineSlice(g, glow, Sexy::Rect(boxR.mX - 10, boxR.mY - 10, boxR.mWidth + 20, boxR.mHeight + 20), 32);
+        g->SetColorizeImages(false);
+    }
+    if (Sexy::Image* box = res->GetImage("IMAGE_COMICS_BOX")) {
+        DrawComicNineSlice(g, box, boxR, 28);
+    }
+    if (Sexy::Image* corner = res->GetImage("IMAGE_COMICS_BOX_CORNER")) {
+        g->DrawImage(corner, boxR.mX - 26, boxR.mY + 42);
+    }
+
+    Sexy::ImageFont* fnt = res->GetFont("FONT_TEXT");
+    if (!fnt) fnt = res->GetFont("FONT_GEORGIA");
+    if (fnt && mStep < (int)mLines.size()) {
+        g->SetFont(fnt);
+        g->SetColor(Sexy::Color(55, 32, 14, 255));
+        g->WriteWordWrapped(Sexy::Rect(boxR.mX + 22, boxR.mY + 18, boxR.mWidth - 44, boxR.mHeight - 36),
+                            mLines[mStep], 24, -1);
+
+        std::u16string cont = db.GetStr(0x42);
+        if (cont.empty()) cont = u"点击继续...";
+        int cw = fnt->StringWidth(cont);
+        int pa = (int)(175.0f + 75.0f * (0.5f + 0.5f * std::sin(mPulseTime * 5.0f)));
+        g->SetColor(Sexy::Color(150, 82, 18, pa));
+        g->DrawString(cont, boxR.mX + boxR.mWidth - cw - 20, boxR.mY + boxR.mHeight - 16);
+    }
+}
+
+void ComicsScreen::MouseDown(int, int, int btn) {
+    if (btn != 0) return;
+    mApp->mSoundMgr.PlaySound(mApp->mResourceMgr.GetSound("SOUND_UI_CLICK"));
+    mStep++;
+    if (mStep >= (int)mLines.size()) {
+        Finish();
+    }
+}
+
+void ComicsScreen::KeyDown(int keyCode) {
+    if (keyCode == SDLK_SPACE || keyCode == SDLK_RETURN) {
+        MouseDown(0, 0, 0);
+    } else if (keyCode == SDLK_ESCAPE) {
+        Finish();
+    }
+}
+
+void ComicsScreen::ButtonDepress(int id) {
+    if (id == 1) {
+        mApp->mSoundMgr.PlaySound(mApp->mResourceMgr.GetSound("SOUND_UI_CLICK"));
+        Finish();
+    }
+}
+
+void ComicsScreen::Finish() {
+    if (mNextLevelIdx >= 0) {
+        mApp->StartLevel(mNextLevelIdx, mApp->mSkipTutorial);
+    } else {
+        mApp->ShowMapScreen();
+    }
+}
+
+} // namespace Game

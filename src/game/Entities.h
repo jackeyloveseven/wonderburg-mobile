@@ -12,6 +12,9 @@ enum class PlotJobType {
     DEMOLISH = 2,
     REPAIR = 3,
     UPGRADE = 4,
+    REINFORCE = 5,
+    PROTECT = 6,
+    UNCURSE = 7,
 };
 
 struct PlotState {
@@ -23,6 +26,10 @@ struct PlotState {
     bool isBroken = false;
     bool isForSale = false;
     bool isReinforced = false;
+    bool isCursed = false;
+    bool isProtected = false;
+    int curseKind = 0;    // 0=none, 1..6 = episode 2..7 curses
+    float curseAnim = 0.0f;
     int upgradeLevel = 0; // 0..3
 
     PlotJobType jobType = PlotJobType::NONE;

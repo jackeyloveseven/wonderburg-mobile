@@ -6,6 +6,7 @@
 #include "MainScreen.h"
 #include "MapScreen.h"
 #include "Board.h"
+#include "ComicsScreen.h"
 #include <SDL.h>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +28,11 @@ WonderburgApp::~WonderburgApp() {
         mWidgetMgr.RemoveWidget(mBoard);
         delete mBoard;
         mBoard = nullptr;
+    }
+    if (mComicsScreen) {
+        mWidgetMgr.RemoveWidget(mComicsScreen);
+        delete mComicsScreen;
+        mComicsScreen = nullptr;
     }
 }
 
@@ -51,27 +57,22 @@ void WonderburgApp::OnInitDone() {
         ShowMapScreen();
     } else if (mStartScreen == "board") {
         StartLevel(mStartLevel, mSkipTutorial);
+    } else if (mStartScreen == "comics") {
+        ShowComicsScreen(mStartLevel, -1);
     } else {
         ShowMainScreen(false, true);
     }
 }
 
+static void ClearActiveScreens(WonderburgApp* app) {
+    if (app->mMainScreen) { app->mWidgetMgr.RemoveWidget(app->mMainScreen); delete app->mMainScreen; app->mMainScreen = nullptr; }
+    if (app->mMapScreen) { app->mWidgetMgr.RemoveWidget(app->mMapScreen); delete app->mMapScreen; app->mMapScreen = nullptr; }
+    if (app->mBoard) { app->mWidgetMgr.RemoveWidget(app->mBoard); delete app->mBoard; app->mBoard = nullptr; }
+    if (app->mComicsScreen) { app->mWidgetMgr.RemoveWidget(app->mComicsScreen); delete app->mComicsScreen; app->mComicsScreen = nullptr; }
+}
+
 void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
-    if (mBoard) {
-        mWidgetMgr.RemoveWidget(mBoard);
-        delete mBoard;
-        mBoard = nullptr;
-    }
-    if (mMapScreen) {
-        mWidgetMgr.RemoveWidget(mMapScreen);
-        delete mMapScreen;
-        mMapScreen = nullptr;
-    }
-    if (mMainScreen) {
-        mWidgetMgr.RemoveWidget(mMainScreen);
-        delete mMainScreen;
-        mMainScreen = nullptr;
-    }
+    ClearActiveScreens(this);
     mMainScreen = new MainScreen(this);
     mMainScreen->InitIntro(fadeIn, playIntro);
     mWidgetMgr.AddWidget(mMainScreen);
@@ -79,42 +80,20 @@ void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
 }
 
 void WonderburgApp::ShowMapScreen() {
-    if (mBoard) {
-        mWidgetMgr.RemoveWidget(mBoard);
-        delete mBoard;
-        mBoard = nullptr;
-    }
-    if (mMainScreen) {
-        mWidgetMgr.RemoveWidget(mMainScreen);
-        delete mMainScreen;
-        mMainScreen = nullptr;
-    }
-    if (mMapScreen) {
-        mWidgetMgr.RemoveWidget(mMapScreen);
-        delete mMapScreen;
-        mMapScreen = nullptr;
-    }
+    ClearActiveScreens(this);
     mMapScreen = new MapScreen(this);
     mWidgetMgr.AddWidget(mMapScreen);
     mSoundMgr.PlayMusic("Music/Menu.ogg", true);
 }
 
+void WonderburgApp::ShowComicsScreen(int comicIdx, int nextLevelIdx) {
+    ClearActiveScreens(this);
+    mComicsScreen = new ComicsScreen(this, comicIdx, nextLevelIdx);
+    mWidgetMgr.AddWidget(mComicsScreen);
+}
+
 void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
-    if (mMainScreen) {
-        mWidgetMgr.RemoveWidget(mMainScreen);
-        delete mMainScreen;
-        mMainScreen = nullptr;
-    }
-    if (mMapScreen) {
-        mWidgetMgr.RemoveWidget(mMapScreen);
-        delete mMapScreen;
-        mMapScreen = nullptr;
-    }
-    if (mBoard) {
-        mWidgetMgr.RemoveWidget(mBoard);
-        delete mBoard;
-        mBoard = nullptr;
-    }
+    ClearActiveScreens(this);
     mBoard = new Board(this, levelIdx, skipTutorial);
     mWidgetMgr.AddWidget(mBoard);
 }
@@ -138,6 +117,12 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
         gl.StartUpgrade(gl.mSelectedPlot);
     } else if (cmd == "tutclick") {
         gl.AdvanceTutorialClick();
+    } else if (cmd.rfind("spell:", 0) == 0) {
+        gl.CastSpell(std::atoi(cmd.c_str() + 6));
+    } else if (cmd.rfind("bp:", 0) == 0) {
+        gl.BuyBlueprint(std::atoi(cmd.c_str() + 3));
+    } else if (cmd.rfind("curse:", 0) == 0) {
+        gl.TriggerCurseOnPlot(std::atoi(cmd.c_str() + 6));
     } else if (cmd == "win") {
         gl.mTotalRentCollected = 5000;
         for (auto& p : gl.mPlots) {

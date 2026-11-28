@@ -38,6 +38,8 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
 }
 
 bool SexyAppBase::Init() {
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     Uint32 sdlFlags = SDL_INIT_VIDEO | (mHeadless ? 0u : SDL_INIT_AUDIO);
     if (SDL_Init(sdlFlags) != 0) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());

@@ -1,6 +1,7 @@
 #include "game/LevelData.h"
 #include "game/MetaDB.h"
 #include <algorithm>
+#include <cstdio>
 
 namespace Game {
 
@@ -109,6 +110,19 @@ int EconomyConfig::GetRepairWood(int bldgType) const {
 int EconomyConfig::GetRepairCost(int bldgType) const {
     if (bldgType <= 0 || bldgType > (int)repairCost.size()) return 1300;
     return repairCost[bldgType - 1];
+}
+
+int EconomyConfig::GetReinforceWood(int bldgType) const {
+    if (bldgType > 0 && bldgType <= (int)reinforceWood.size()) return reinforceWood[bldgType - 1];
+    return 40 + std::clamp(bldgType, 1, 6) * 20;
+}
+
+int EconomyConfig::GetProtectCost(int bldgType) const {
+    return 25000 + std::clamp(bldgType, 1, 18) * 5000;
+}
+
+int EconomyConfig::GetUncurseCost(int bldgType) const {
+    return 15000 + std::clamp(bldgType, 1, 18) * 3000;
 }
 
 int EconomyConfig::GetBuyPrice(int bldgType, bool /*isOwnedLot*/) const {
@@ -228,6 +242,24 @@ LevelConfig LevelConfig::Load(int levelIdx) {
     }
 
     return cfg;
+}
+
+int LevelConfig::GetEpisodeForLevel(int levelIdx) {
+    if (levelIdx >= 32 && levelIdx <= 38) return levelIdx - 32;
+    if (levelIdx < 4) return 0;
+    if (levelIdx < 9) return 1;
+    if (levelIdx < 14) return 2;
+    if (levelIdx < 19) return 3;
+    if (levelIdx < 24) return 4;
+    if (levelIdx < 29) return 5;
+    return 6;
+}
+
+std::string LevelConfig::GetMusicForLevel(int levelIdx) {
+    int ep = std::clamp(GetEpisodeForLevel(levelIdx) + 1, 1, 7);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "Music/Episode%02d.ogg", ep);
+    return std::string(buf);
 }
 
 } // namespace Game

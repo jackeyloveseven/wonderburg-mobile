@@ -74,8 +74,9 @@ static void DrawNineSlice(Sexy::Graphics* g, Sexy::Image* img, const Sexy::Rect&
 }
 
 static int GetPlotCel(const PlotState& p, const Sexy::Image* bImg) {
+    int maxCel = bImg ? std::max(0, bImg->mNumRows - 1) : 0;
     if (p.jobType == PlotJobType::BUILD) {
-        return std::clamp((int)(p.jobProgress / 100.0f * 5.0f), 0, 4);
+        return std::clamp((int)(p.jobProgress / 100.0f * 5.0f), 0, std::min(4, maxCel));
     }
     if (p.jobType == PlotJobType::DEMOLISH && p.jobProgress >= 50.0f && bImg && bImg->mNumRows >= 10) {
         return 9;
@@ -83,7 +84,7 @@ static int GetPlotCel(const PlotState& p, const Sexy::Image* bImg) {
     if (!p.isOwned && bImg && bImg->mNumRows >= 15) {
         return 14;
     }
-    return 5;
+    return std::min(5, maxCel);
 }
 
 static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, const PlotState& p, float bounceTime) {
@@ -124,7 +125,32 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
 
     if (bImg) {
         int cel = GetPlotCel(p, bImg);
-        g->DrawImageCel(bImg, x, y, cel);
+        if (p.isCursed && bImg->mNumRows >= 11) {
+            int curseCel = std::clamp(10 + ((p.curseKind - 1) % 4), 10, bImg->mNumRows - 1);
+            g->DrawImageCel(bImg, x, y, cel);
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 255, 255, 210));
+            g->DrawImageCel(bImg, x, y, curseCel);
+            g->SetColorizeImages(false);
+        } else if (p.isCursed) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(180, 150, 235, 255));
+            g->DrawImageCel(bImg, x, y, cel);
+            g->SetColorizeImages(false);
+        } else {
+            g->DrawImageCel(bImg, x, y, cel);
+        }
+
+        // Protected charm shimmer
+        if (p.isProtected) {
+            if (Sexy::Image* sp = GetImg(res, "IMAGE_BUILDING_SPELLED")) {
+                int a = (int)(110.0f + 70.0f * (0.5f + 0.5f * std::sin(bounceTime * 3.5f)));
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 255, 255, a));
+                g->DrawImage(sp, x + 128 - sp->mWidth / 2, y + 60);
+                g->SetColorizeImages(false);
+            }
+        }
 
         // Hover / Selection yellow building outline (cel 7)
         if ((p.hoverAlpha > 0.02f || p.selectAlpha > 0.02f) && bImg->mNumRows >= 8) {
@@ -133,6 +159,21 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
             g->SetColor(Sexy::Color(255, 255, 255, (int)(a * 255.0f)));
             g->DrawImageCel(bImg, x, y, 7);
             g->SetColorizeImages(false);
+        }
+    }
+
+    // Floating chapter curse monster / effect overlay
+    if (p.isCursed && p.jobType == PlotJobType::NONE) {
+        const char* fxIds[6] = {
+            "IMAGE_ANIM_GHOST", "IMAGE_EFFECT_PIRATE", "IMAGE_EFFECT_TROLL",
+            "IMAGE_EFFECT_SNOWMAN", "IMAGE_EFFECT_WIZARD_CLOUD", "IMAGE_DRAGONFIRE"
+        };
+        int ck = std::clamp(p.curseKind - 1, 0, 5);
+        if (Sexy::Image* cImg = GetImg(res, fxIds[ck])) {
+            int cels = std::max(1, cImg->mNumRows * cImg->mNumCols);
+            int cCel = ((int)p.curseAnim) % cels;
+            int bob = (int)(std::sin(p.curseAnim * 0.7f) * 5.0f);
+            g->DrawImageCel(cImg, x + 128 - cImg->GetCelWidth() / 2, y + 70 + bob, cCel);
         }
     }
 
@@ -320,7 +361,7 @@ void Renderer::DrawBoardWorld(Sexy::Graphics* g, float gearAngle) {
     const auto& cfg = gl.mConfig;
 
     char bgId[32];
-    int bgIdx = (cfg.levelIdx < 32) ? (cfg.levelIdx + 1) : ((cfg.levelIdx % 32) + 1);
+    int bgIdx = std::clamp(cfg.levelIdx + 1, 1, 39);
     std::snprintf(bgId, sizeof(bgId), "IMAGE_BG_%02d", bgIdx);
     if (Sexy::Image* bg = GetImg(mRes, bgId)) {
         g->DrawImage(bg, 0, 0);
@@ -658,6 +699,39 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
     }
 
     DrawBoardTopUI(g);
+
+    // Active Spell Buff HUD (top-right)
+    {
+        struct BuffDraw { float timer; float maxDur; const char* iconId; const char* glowId; };
+        BuffDraw buffs[3] = {
+            {gl.mSpeedSpellTimer, 25.0f, "IMAGE_SPELL_SPEED", "IMAGE_SPELL_SPEED_GLOW"},
+            {gl.mEuphoriaSpellTimer, 25.0f, "IMAGE_SPELL_EUPHORIA", "IMAGE_SPELL_EUPHORIA_GLOW"},
+            {gl.mCharmSpellTimer, 35.0f, "IMAGE_SPELL_EUPHORIA", "IMAGE_SPELL_EUPHORIA_GLOW"}
+        };
+        int bx = 950;
+        for (int i = 0; i < 3; ++i) {
+            if (buffs[i].timer <= 0.0f) continue;
+            if (Sexy::Image* glow = GetImg(mRes, buffs[i].glowId)) {
+                int a = (int)(130.0f + 100.0f * (0.5f + 0.5f * std::sin(bounceTime * 6.0f)));
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 255, 255, a));
+                g->DrawImage(glow, bx - (glow->mWidth - 48) / 2, 10 - (glow->mHeight - 48) / 2);
+                g->SetColorizeImages(false);
+            }
+            if (Sexy::Image* ic = GetImg(mRes, buffs[i].iconId)) {
+                g->DrawImage(ic, bx, 10);
+            }
+            float frac = std::clamp(buffs[i].timer / buffs[i].maxDur, 0.0f, 1.0f);
+            if (Sexy::Image* bg = GetImg(mRes, "IMAGE_SPELL_READY_TIME_BG")) {
+                g->DrawImage(bg, bx - 4, 62);
+            }
+            if (Sexy::Image* act = GetImg(mRes, "IMAGE_SPELL_READY_TIME_ACT")) {
+                int fw = (int)(act->mWidth * frac);
+                if (fw > 0) g->DrawImage(act, bx - 4, 62, Sexy::Rect(0, 0, fw, act->mHeight));
+            }
+            bx -= 68;
+        }
+    }
 
     if (gl.mTutorial.active) {
         DrawBoardTutorial(g, bounceTime);

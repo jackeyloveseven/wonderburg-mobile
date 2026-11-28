@@ -434,7 +434,15 @@ void MapScreen::ButtonDepress(int id) {
     mApp->mSoundMgr.PlaySound(mRes->GetSound("SOUND_UI_CLICK"));
     if (id == 1) {
         int active = ProfileMgr::Inst().GetCurrentActiveLevel();
-        mApp->StartLevel(std::min(active, 31));
+        int lvl = std::min(active, 31);
+        const int introLvls[7] = {0, 4, 9, 14, 19, 24, 29};
+        for (int ep = 0; ep < 7; ++ep) {
+            if (lvl == introLvls[ep] && ProfileMgr::Inst().mLevelStatus[lvl] == 0) {
+                mApp->ShowComicsScreen(ep * 2, lvl);
+                return;
+            }
+        }
+        mApp->StartLevel(lvl);
     } else if (id == 2) {
         mApp->ShowMainScreen(true, false);
     } else if (id >= 4 && id <= 35) {

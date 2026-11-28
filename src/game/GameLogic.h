@@ -67,11 +67,23 @@ public:
     int mTotalRentCollected = 0;
     int mTotalRepairs = 0;
     int mTotalUpgrades = 0;
+    int mTotalReinforces = 0;
+    int mTotalProtects = 0;
+    int mTotalUncurses = 0;
+    int mTotalSpellsCast = 0;
+    int mTotalWorkersHired = 0;
+    int mTotalBuiltCount = 0;
 
     float mElapsedTime = 0.0f;
     float mRentProgress = 0.0f; // 0.0 .. 1.0
     float mRentCycleSec = 10.0f;
     int mRentIncomePerCycle = 0;
+
+    // Active Spells & Chapter Curses
+    float mSpeedSpellTimer = 0.0f;
+    float mEuphoriaSpellTimer = 0.0f;
+    float mCharmSpellTimer = 0.0f;
+    float mCurseEventTimer = 22.0f;
 
     // Pending deliveries
     int mPendingWorkers = 0;
@@ -114,6 +126,11 @@ public:
     bool StartUpgrade(int plotIdx);
     bool StartRepair(int plotIdx);
     bool StartDemolish(int plotIdx);
+    bool StartReinforce(int plotIdx);
+    bool StartProtect(int plotIdx);
+    bool StartUncurse(int plotIdx);
+    bool CastSpell(int spellIdx); // 0=Speed, 1=Euphoria, 2=Charm
+    void TriggerCurseOnPlot(int plotIdx);
 
     // Tutorial
     void SkipTutorial();
@@ -122,6 +139,11 @@ public:
     // Helpers
     int GetTotalRentPerCycle() const;
     int GetOwnedHouseCount() const;
+    bool HasSpecialBuilding(int bldgType) const;
+    bool IsSpellUnlocked(int spellIdx) const;
+    int GetEffectiveWorkerCost(int count) const;
+    int GetEffectiveMaterialCost(int packIdx) const;
+    int GetEffectiveUncurseCost(int bldgType) const;
     void PlaySfx(const std::string& id) const;
     std::u16string FormatGoalText(const GoalRuntime& g) const;
     std::u16string FormatMoney(int amount) const;
