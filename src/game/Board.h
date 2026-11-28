@@ -15,6 +15,7 @@ struct ActionSlotBtn {
     std::u16string hintText;
     Sexy::Image* icon = nullptr;
     int iconCel = -1;
+    bool locked = false;
 };
 
 class Board : public Sexy::Widget, public Sexy::ButtonListener {
@@ -46,15 +47,16 @@ public:
     void ButtonDepress(int id) override;
 
     void RebuildActionButtons();
+    void UpdateTabPositions();
 
 private:
     int HitTestPlot(int x, int y) const;
-    void UpdateTabPositions();
     void UpdateModalButtons();
     void ClearActionButtons();
     ActionSlotBtn& AddActionBtn(int id, const std::u16string& label, const std::u16string& sub,
                                 const std::u16string& hint, Sexy::Image* bgNorm, Sexy::Image* bgOver,
-                                Sexy::Image* bgDown, Sexy::Image* icon, int iconCel, int x, int y);
+                                Sexy::Image* bgDown, Sexy::Image* icon, int iconCel, int x, int y,
+                                bool locked = false);
 };
 
 } // namespace Game

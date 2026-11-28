@@ -52,6 +52,19 @@ void EconomyConfig::LoadFromMetaDB() {
     ReadIntSlice(0x103, workersReqRepair);
     ReadRectSlice(0x104, workersReqUpgrade);
     ReadIntSlice(0xfc, unlockLevelByBldg);
+
+    doorOffsets.clear();
+    int nDoors = db.GetArrayLen(200);
+    const Sexy::Point* doors = db.GetPointArray(200);
+    if (doors && nDoors > 0) {
+        doorOffsets.assign(doors, doors + nDoors);
+    }
+}
+
+Sexy::Point EconomyConfig::GetDoorOffset(int bldgType) const {
+    if (doorOffsets.empty()) return {128, 185};
+    int idx = std::clamp(bldgType, 0, (int)doorOffsets.size() - 1);
+    return doorOffsets[idx];
 }
 
 int EconomyConfig::GetRent(int bldgType, int stars) const {
@@ -100,8 +113,8 @@ int EconomyConfig::GetRepairCost(int bldgType) const {
 
 int EconomyConfig::GetBuyPrice(int bldgType, bool /*isOwnedLot*/) const {
     if (bldgType <= 0) {
-        // Empty plot buy price from slice 0xee[0] or 0xed[0]
-        return !buyBuildingPrice.empty() ? buyBuildingPrice[0] / 2 : 32500;
+        int v = MetaDB::Inst().GetInt(0x4a);
+        return v > 0 ? v : 26000;
     }
     if (bldgType <= (int)buyBuildingPrice.size()) return buyBuildingPrice[bldgType - 1];
     return 65000;

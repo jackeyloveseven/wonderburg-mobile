@@ -36,6 +36,8 @@ struct PlotState {
     float hoverAlpha = 0.0f;
     float selectAlpha = 0.0f;
     float onSaleAnim = 0.0f;
+    float hammerPhase = 0.0f;
+    float dustTimer = 0.0f;
     int repairCount = 0;
 };
 
@@ -93,6 +95,16 @@ struct FloatingRentEffect {
     float age = 0.0f;
     float duration = 1.6f;
     float coinFrame = 0.0f;
+};
+
+struct BoardDustPuff {
+    float x = 0.0f;
+    float y = 0.0f;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float age = 0.0f;
+    float duration = 0.7f;
+    float scale = 0.35f;
 };
 
 } // namespace Game

@@ -96,6 +96,7 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
     mOutcome = LevelOutcome::PLAYING;
     mStatusHint.clear();
     mRentEffects.clear();
+    mDustPuffs.clear();
     mAgents.clear();
     mNextAgentId = 1;
     mVillagerSpawnTimer = 0.5f;
@@ -104,16 +105,16 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
         mUnlockedBlueprints[i] = mConfig.initialBlueprints[i];
     }
 
-    // Init plots
+    // Init plots: slice[0x78 + levelIdx] stores center of each 256x256 plot (FUN_0042b0f0)
     mPlots.clear();
     for (int i = 0; i < (int)mConfig.plots.size(); ++i) {
         const auto& pi = mConfig.plots[i];
         PlotState ps;
         ps.index = i;
-        ps.pos = {(float)pi.x, (float)pi.y};
-        // Door anchor in front of 256x256 building sprite (center bottom of house)
-        ps.doorPos = {(float)pi.x + 128.0f, (float)pi.y + 185.0f};
+        ps.pos = {(float)pi.x - 128.0f, (float)pi.y - 128.0f};
         ps.buildingType = pi.buildingType;
+        Sexy::Point dOff = mEcon.GetDoorOffset(ps.buildingType);
+        ps.doorPos = {ps.pos.x + (float)dOff.x, ps.pos.y + (float)dOff.y};
         ps.isOwned = pi.isOwned;
         ps.isBroken = pi.isBroken;
         ps.upgradeLevel = pi.upgradeLevel;
@@ -161,8 +162,47 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
 
 void GameLogic::SpawnInitialVillagers() {
     if (mRoad.IsEmpty()) return;
+    const float fracs[3] = {0.15f, 0.45f, 0.75f};
+    int nSpawn = std::max(1, (int)mRoad.mEdgeSpawnNodes.size());
     for (int i = 0; i < 3; ++i) {
-        SpawnVillagerAgent();
+        int startNode = mRoad.mEdgeSpawnNodes.empty() ? (i % (int)mRoad.mNodes.size()) : mRoad.mEdgeSpawnNodes[i % nSpawn];
+        int endNode = mRoad.PickRandomSpawnNode(startNode);
+        CharacterAgent v;
+        v.id = mNextAgentId++;
+        v.kind = AgentKind::VILLAGER;
+        v.variant = 2 + (i * 2 + (std::rand() % 2)) % 6;
+        v.pos = mRoad.mNodes[startNode];
+        v.spawnNode = startNode;
+        v.speed = 62.0f + (float)(std::rand() % 18);
+        v.path = mRoad.FindRoadPath(v.pos, mRoad.mNodes[endNode]);
+        v.pathIdx = 0;
+        // Pre-advance along path so initial villagers are spaced across the streets
+        if (v.path.size() >= 2) {
+            float totalLen = 0.0f;
+            for (size_t k = 1; k < v.path.size(); ++k) {
+                float dx = v.path[k].x - v.path[k - 1].x;
+                float dy = v.path[k].y - v.path[k - 1].y;
+                totalLen += std::sqrt(dx * dx + dy * dy);
+            }
+            float targetDist = totalLen * fracs[i];
+            float acc = 0.0f;
+            for (size_t k = 1; k < v.path.size(); ++k) {
+                float dx = v.path[k].x - v.path[k - 1].x;
+                float dy = v.path[k].y - v.path[k - 1].y;
+                float seg = std::sqrt(dx * dx + dy * dy);
+                if (acc + seg >= targetDist && seg > 0.01f) {
+                    float t = (targetDist - acc) / seg;
+                    v.pos = {v.path[k - 1].x + dx * t, v.path[k - 1].y + dy * t};
+                    v.pathIdx = (int)k;
+                    v.dir = (std::fabs(dx) >= std::fabs(dy))
+                                ? ((dx >= 0.0f) ? CharDir::RIGHT : CharDir::LEFT)
+                                : ((dy >= 0.0f) ? CharDir::BOTTOM : CharDir::TOP);
+                    break;
+                }
+                acc += seg;
+            }
+        }
+        mAgents.push_back(v);
     }
 }
 
@@ -212,13 +252,14 @@ void GameLogic::Update(float dt) {
         mTutorial.bounceTime += dt;
     }
 
-    // Advance level clock (pause main countdown while waiting on modal tutorial steps? No, in original it runs slowly or after tutorial; keep normal timer except when paused)
+    // Advance level clock
     mElapsedTime += dt;
     if (mElapsedTime >= (float)mConfig.levelTimeSec) {
         mElapsedTime = (float)mConfig.levelTimeSec;
         EvaluateGoals();
         if (mOutcome == LevelOutcome::PLAYING) {
             mOutcome = LevelOutcome::LOST_TIMEOUT;
+            PlaySfx("SOUND_UI_LEVEL_FAILED");
         }
         return;
     }
@@ -239,6 +280,18 @@ void GameLogic::Update(float dt) {
         }
     }
 
+    // Update construction dust puffs
+    for (int i = (int)mDustPuffs.size() - 1; i >= 0; --i) {
+        auto& dp = mDustPuffs[i];
+        dp.age += dt;
+        dp.x += dp.vx * dt;
+        dp.y += dp.vy * dt;
+        dp.scale += dt * 0.45f;
+        if (dp.age >= dp.duration) {
+            mDustPuffs.erase(mDustPuffs.begin() + i);
+        }
+    }
+
     EvaluateGoals();
 }
 
@@ -255,6 +308,7 @@ void GameLogic::UpdateDeliveries(float dt) {
                 int sNode = mRoad.PickRandomSpawnNode();
                 SpawnWorkerAgent(sNode, -1);
             }
+            PlaySfx("SOUND_GAME_ORDER_READY");
             if (mTutorial.active && mTutorial.step == 12) {
                 mTutorial.step = 13;
                 UpdateTutorialText();
@@ -268,6 +322,7 @@ void GameLogic::UpdateDeliveries(float dt) {
             mWood += mPendingWood;
             mPendingWood = 0;
             mWoodDeliveryTimer = 0.0f;
+            PlaySfx("SOUND_GAME_ORDER_READY");
             if (mTutorial.active && mTutorial.step == 15) {
                 mTutorial.step = 16;
                 UpdateTutorialText();
@@ -287,6 +342,19 @@ void GameLogic::UpdatePlots(float dt) {
         p.selectAlpha += (targetSel - p.selectAlpha) * std::min(1.0f, dt * 14.0f);
 
         if (p.jobType != PlotJobType::NONE && p.arrivedWorkers > 0) {
+            p.hammerPhase += dt * 7.5f;
+            p.dustTimer += dt;
+            if (p.dustTimer >= 0.22f) {
+                p.dustTimer = 0.0f;
+                BoardDustPuff dp;
+                dp.x = p.pos.x + 88.0f + (float)(std::rand() % 80);
+                dp.y = p.doorPos.y - 10.0f - (float)(std::rand() % 28);
+                dp.vx = (float)((std::rand() % 30) - 15);
+                dp.vy = -18.0f - (float)(std::rand() % 16);
+                dp.duration = 0.65f;
+                dp.scale = 0.35f + 0.15f * (float)(std::rand() % 3);
+                mDustPuffs.push_back(dp);
+            }
             float speedMul = 1.0f + 0.35f * (float)std::max(0, p.arrivedWorkers - 1);
             p.jobProgress += (100.0f / std::max(1.0f, p.jobDuration)) * speedMul * dt;
             if (p.jobProgress >= 100.0f) {
@@ -324,6 +392,10 @@ void GameLogic::CompletePlotJob(PlotState& p) {
     p.jobProgress = 0.0f;
     p.arrivedWorkers = 0;
     p.jobStarted = false;
+    {
+        Sexy::Point dOff = mEcon.GetDoorOffset(p.buildingType);
+        p.doorPos = {p.pos.x + (float)dOff.x, p.pos.y + (float)dOff.y};
+    }
 
     // Release assigned workers back onto the road
     for (auto& a : mAgents) {
@@ -338,9 +410,21 @@ void GameLogic::CompletePlotJob(PlotState& p) {
     }
     mFreeWorkers = std::min(mFreeWorkers, mTotalWorkers);
 
-    if (doneJob == PlotJobType::BUILD) TriggerTutorialEvent(TEVT_FINISH_BUILD);
-    if (doneJob == PlotJobType::REPAIR) TriggerTutorialEvent(TEVT_FINISH_REPAIR);
-    if (doneJob == PlotJobType::UPGRADE) TriggerTutorialEvent(TEVT_FINISH_UPGRADE);
+    if (doneJob == PlotJobType::BUILD) {
+        PlaySfx("SOUND_GAME_HOUSE_BUILDING_READY");
+        TriggerTutorialEvent(TEVT_FINISH_BUILD);
+    }
+    if (doneJob == PlotJobType::REPAIR) {
+        PlaySfx("SOUND_GAME_HOUSE_REPAIR_UNCURSE_READY");
+        TriggerTutorialEvent(TEVT_FINISH_REPAIR);
+    }
+    if (doneJob == PlotJobType::UPGRADE) {
+        PlaySfx("SOUND_GAME_HOUSE_UPGRADE_READY");
+        TriggerTutorialEvent(TEVT_FINISH_UPGRADE);
+    }
+    if (doneJob == PlotJobType::DEMOLISH) {
+        PlaySfx("SOUND_GAME_HOUSE_DESTRUCTION_READY");
+    }
 }
 
 void GameLogic::UpdateAgents(float dt) {
@@ -437,6 +521,7 @@ void GameLogic::UpdateRentCycle(float dt) {
         if (collected > 0) {
             mMoney += collected;
             mTotalRentCollected += collected;
+            PlaySfx("SOUND_GAME_GET_RENT");
         }
     }
 }
@@ -451,9 +536,22 @@ int GameLogic::GetTotalRentPerCycle() const {
     return sum;
 }
 
+int GameLogic::GetOwnedHouseCount() const {
+    int cnt = 0;
+    for (const auto& p : mPlots) {
+        if (p.isOwned && p.buildingType > 0 && p.jobType != PlotJobType::BUILD) cnt++;
+    }
+    return cnt;
+}
+
+void GameLogic::PlaySfx(const std::string& id) const {
+    if (mPlaySfx) mPlaySfx(id);
+}
+
 void GameLogic::EvaluateGoals() {
     bool allDone = !mGoals.empty();
     for (auto& g : mGoals) {
+        bool wasDone = g.completed;
         switch (g.type) {
             case 0: { // Own N buildings of type paramBldg
                 int cnt = 0;
@@ -489,11 +587,15 @@ void GameLogic::EvaluateGoals() {
                 g.completed = true;
                 break;
         }
+        if (!wasDone && g.completed && !g.hidden) {
+            PlaySfx("SOUND_GAME_GOAL_EXECUTION");
+        }
         if (!g.completed) allDone = false;
     }
 
     if (allDone && mOutcome == LevelOutcome::PLAYING) {
         mOutcome = (mElapsedTime <= (float)mConfig.expertTimeSec) ? LevelOutcome::WON_GOLD : LevelOutcome::WON_SILVER;
+        PlaySfx("SOUND_UI_LEVEL_COMPLETED");
         int status = (mOutcome == LevelOutcome::WON_GOLD) ? 2 : 1;
         auto& prof = ProfileMgr::Inst();
         if (mConfig.levelIdx >= 0 && mConfig.levelIdx < ProfileMgr::TOTAL_LEVELS) {
@@ -510,6 +612,7 @@ void GameLogic::SelectPlot(int plotIdx) {
         mActiveTab = BottomTab::GOALS;
         return;
     }
+    PlaySfx("SOUND_GAME_CLICK_SLOT");
     const auto& p = mPlots[plotIdx];
     if (!p.isOwned || p.buildingType > 0) {
         mActiveTab = BottomTab::PLOT_BUILDING;
@@ -531,36 +634,57 @@ void GameLogic::SetTab(BottomTab tab) {
 }
 
 bool GameLogic::HireWorkers(int count) {
-    if (count < 1 || count > 3 || mPendingWorkers > 0) return false;
+    if (count < 1 || count > 3 || mPendingWorkers > 0) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     int cost = (count - 1 < (int)mEcon.workerSpellCost.size()) ? mEcon.workerSpellCost[count - 1] : 65000 * count;
-    if (mMoney < cost) return false;
+    if (mMoney < cost) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     mMoney -= cost;
     mPendingWorkers = count;
     mWorkerHireTimer = 0.0f;
     mWorkerHireDuration = 1.4f;
+    PlaySfx("SOUND_GAME_ORDER_WORKERS");
     TriggerTutorialEvent(TEVT_HIRE_WORKER);
     return true;
 }
 
 bool GameLogic::BuyMaterials(int packIdx) {
-    if (packIdx < 0 || packIdx >= (int)mEcon.materialPackCost.size() || mPendingWood > 0) return false;
+    if (packIdx < 0 || packIdx >= (int)mEcon.materialPackCost.size() || mPendingWood > 0) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     int cost = mEcon.materialPackCost[packIdx];
     int qty = mEcon.materialPackQty[packIdx];
-    if (mMoney < cost) return false;
+    if (mMoney < cost) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     mMoney -= cost;
     mPendingWood = qty;
     mWoodDeliveryTimer = 0.0f;
     mWoodDeliveryDuration = 1.4f;
+    PlaySfx("SOUND_GAME_ORDER_MATERIALS");
     TriggerTutorialEvent(TEVT_BUY_WOOD);
     return true;
 }
 
 bool GameLogic::BuyBlueprint(int bldgType) {
-    if (bldgType < 1 || bldgType > 18 || mUnlockedBlueprints[bldgType]) return false;
+    if (bldgType < 1 || bldgType > 18 || mUnlockedBlueprints[bldgType]) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     int cost = (bldgType - 1 < (int)mEcon.blueprintCost.size()) ? mEcon.blueprintCost[bldgType - 1] : 13000;
-    if (mMoney < cost) return false;
+    if (mMoney < cost) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     mMoney -= cost;
     mUnlockedBlueprints[bldgType] = true;
+    PlaySfx("SOUND_GAME_ORDER_BLUEPRINT");
     return true;
 }
 
@@ -569,10 +693,14 @@ bool GameLogic::BuyPlot(int plotIdx) {
     auto& p = mPlots[plotIdx];
     if (p.isOwned) return false;
     int price = mEcon.GetBuyPrice(p.buildingType, false);
-    if (mMoney < price) return false;
+    if (mMoney < price) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     mMoney -= price;
     p.isOwned = true;
     p.isForSale = false;
+    PlaySfx("SOUND_GAME_HOUSE_BOUGHT");
     EvaluateGoals();
     return true;
 }
@@ -580,13 +708,17 @@ bool GameLogic::BuyPlot(int plotIdx) {
 bool GameLogic::SellPlot(int plotIdx) {
     if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
     auto& p = mPlots[plotIdx];
-    if (!p.isOwned || p.jobType != PlotJobType::NONE || p.isBroken) return false;
+    if (!p.isOwned || p.jobType != PlotJobType::NONE || p.isBroken) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     int price = mEcon.GetSellPrice(p.buildingType, p.upgradeLevel);
     mMoney += price;
     p.isOwned = false;
     p.isForSale = true;
     mSelectedPlot = -1;
     mActiveTab = BottomTab::GOALS;
+    PlaySfx("SOUND_GAME_HOUSE_SOLD");
     EvaluateGoals();
     return true;
 }
@@ -620,7 +752,10 @@ bool GameLogic::StartBuild(int plotIdx, int bldgType) {
 
     int woodNeed = mEcon.GetBuildWood(bldgType);
     int reqWorkers = (bldgType - 1 < (int)mEcon.workersReqBuild.size()) ? mEcon.workersReqBuild[bldgType - 1] : 1;
-    if (mWood < woodNeed || mFreeWorkers < reqWorkers) return false;
+    if (mWood < woodNeed || mFreeWorkers < reqWorkers) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
 
     mWood -= woodNeed;
     p.jobType = PlotJobType::BUILD;
@@ -630,7 +765,12 @@ bool GameLogic::StartBuild(int plotIdx, int bldgType) {
     p.workersRequired = reqWorkers;
     p.arrivedWorkers = 0;
     p.jobStarted = true;
+    {
+        Sexy::Point dOff = mEcon.GetDoorOffset(bldgType);
+        p.doorPos = {p.pos.x + (float)dOff.x, p.pos.y + (float)dOff.y};
+    }
     DispatchWorkersToPlot(p, reqWorkers);
+    PlaySfx("SOUND_GAME_HOUSE_BUILDING");
     TriggerTutorialEvent(TEVT_START_BUILD);
     return true;
 }
@@ -641,7 +781,10 @@ bool GameLogic::StartRepair(int plotIdx) {
     if (!p.isOwned || p.buildingType == 0 || !p.isBroken || p.jobType != PlotJobType::NONE) return false;
     int woodNeed = mEcon.GetRepairWood(p.buildingType);
     int reqWorkers = (p.buildingType - 1 < (int)mEcon.workersReqRepair.size()) ? mEcon.workersReqRepair[p.buildingType - 1] : 1;
-    if (mWood < woodNeed || mFreeWorkers < reqWorkers) return false;
+    if (mWood < woodNeed || mFreeWorkers < reqWorkers) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
 
     mWood -= woodNeed;
     p.jobType = PlotJobType::REPAIR;
@@ -651,6 +794,7 @@ bool GameLogic::StartRepair(int plotIdx) {
     p.arrivedWorkers = 0;
     p.jobStarted = true;
     DispatchWorkersToPlot(p, reqWorkers);
+    PlaySfx("SOUND_GAME_HOUSE_REPAIRING");
     TriggerTutorialEvent(TEVT_START_REPAIR);
     return true;
 }
@@ -661,7 +805,10 @@ bool GameLogic::StartUpgrade(int plotIdx) {
     if (!p.isOwned || p.buildingType == 0 || p.isBroken || p.upgradeLevel >= 3 || p.jobType != PlotJobType::NONE) return false;
     int woodNeed = mEcon.GetUpgradeWood(p.buildingType, p.upgradeLevel);
     int reqWorkers = mEcon.GetUpgradeWorkers(p.buildingType, p.upgradeLevel);
-    if (mWood < woodNeed || mFreeWorkers < reqWorkers) return false;
+    if (mWood < woodNeed || mFreeWorkers < reqWorkers) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
 
     mWood -= woodNeed;
     p.jobType = PlotJobType::UPGRADE;
@@ -671,6 +818,7 @@ bool GameLogic::StartUpgrade(int plotIdx) {
     p.arrivedWorkers = 0;
     p.jobStarted = true;
     DispatchWorkersToPlot(p, reqWorkers);
+    PlaySfx("SOUND_GAME_HOUSE_UPGRADE");
     TriggerTutorialEvent(TEVT_START_UPGRADE);
     return true;
 }
@@ -680,7 +828,10 @@ bool GameLogic::StartDemolish(int plotIdx) {
     auto& p = mPlots[plotIdx];
     if (!p.isOwned || p.buildingType == 0 || p.jobType != PlotJobType::NONE) return false;
     int reqWorkers = (p.buildingType - 1 < (int)mEcon.workersReqDemolish.size()) ? mEcon.workersReqDemolish[p.buildingType - 1] : 1;
-    if (mFreeWorkers < reqWorkers) return false;
+    if (mFreeWorkers < reqWorkers) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
 
     p.jobType = PlotJobType::DEMOLISH;
     p.jobProgress = 0.0f;
@@ -689,6 +840,7 @@ bool GameLogic::StartDemolish(int plotIdx) {
     p.arrivedWorkers = 0;
     p.jobStarted = true;
     DispatchWorkersToPlot(p, reqWorkers);
+    PlaySfx("SOUND_GAME_HOUSE_DESTRUCTION");
     return true;
 }
 

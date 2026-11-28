@@ -64,7 +64,7 @@ public:
     void DrawBoardRentClock(Sexy::Graphics* g);
     void DrawBoardGoals(Sexy::Graphics* g);
     void DrawBoardTutorial(Sexy::Graphics* g, float bounceTime);
-    void DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, const std::u16string& body);
+    void DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, const std::u16string& body, int medalTier = 0);
 };
 
 } // namespace Game

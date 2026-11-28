@@ -57,8 +57,10 @@ struct EconomyConfig {
     std::vector<int> workersReqRepair;         // 18 entries (slice 0x103)
     std::vector<Sexy::Rect> workersReqUpgrade; // 18 entries (slice 0x104)
     std::vector<int> unlockLevelByBldg;        // 18 entries (slice 0xfc)
+    std::vector<Sexy::Point> doorOffsets;      // 19 entries (slice 200)
 
     void LoadFromMetaDB();
+    Sexy::Point GetDoorOffset(int bldgType) const;
     int GetRent(int bldgType, int stars) const;
     int GetUpgradeWorkers(int bldgType, int currentStars) const;
     int GetUpgradeWood(int bldgType, int currentStars) const;

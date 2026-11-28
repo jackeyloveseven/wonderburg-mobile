@@ -75,6 +75,7 @@ void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
     mMainScreen = new MainScreen(this);
     mMainScreen->InitIntro(fadeIn, playIntro);
     mWidgetMgr.AddWidget(mMainScreen);
+    mSoundMgr.PlayMusic("Music/Menu.ogg", true);
 }
 
 void WonderburgApp::ShowMapScreen() {
@@ -95,6 +96,7 @@ void WonderburgApp::ShowMapScreen() {
     }
     mMapScreen = new MapScreen(this);
     mWidgetMgr.AddWidget(mMapScreen);
+    mSoundMgr.PlayMusic("Music/Menu.ogg", true);
 }
 
 void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
@@ -144,6 +146,7 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
         gl.mTotalRepairs = 1;
         gl.Update(0.01f);
     }
+    mBoard->UpdateTabPositions();
     mBoard->RebuildActionButtons();
 }
 

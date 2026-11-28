@@ -2,6 +2,7 @@
 #include "game/Entities.h"
 #include "game/LevelData.h"
 #include "game/RoadGraph.h"
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,8 @@ public:
     std::vector<CharacterAgent> mAgents;
     std::vector<GoalRuntime> mGoals;
     std::vector<FloatingRentEffect> mRentEffects;
+    std::vector<BoardDustPuff> mDustPuffs;
+    std::function<void(const std::string&)> mPlaySfx;
 
     int mMoney = 0;
     int mWood = 0;
@@ -104,6 +107,8 @@ public:
 
     // Helpers
     int GetTotalRentPerCycle() const;
+    int GetOwnedHouseCount() const;
+    void PlaySfx(const std::string& id) const;
     std::u16string FormatGoalText(const GoalRuntime& g) const;
     std::u16string FormatMoney(int amount) const;
 

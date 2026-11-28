@@ -22,6 +22,9 @@ enum BoardBtnId {
     BTN_HIRE_1 = 5,
     BTN_HIRE_2 = 6,
     BTN_HIRE_3 = 7,
+    BTN_SPELL_1 = 8,
+    BTN_SPELL_2 = 9,
+    BTN_SPELL_3 = 10,
     BTN_MAT_BASE = 11,      // 11..16
     BTN_BP_BASE = 17,       // 17..35
     BTN_PLOT_SELL_ROOT = 40,
@@ -47,6 +50,12 @@ static std::u16string AsciiU16(const std::string& s) {
     return out;
 }
 
+static std::u16string ReplaceFirstU16(std::u16string s, const std::u16string& pat, const std::u16string& val) {
+    size_t pos = s.find(pat);
+    if (pos != std::u16string::npos) s.replace(pos, pat.size(), val);
+    return s;
+}
+
 static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy::ImageFont* fnt,
                                          const std::u16string& label, Sexy::Image* norm,
                                          Sexy::Image* over, Sexy::Image* down) {
@@ -67,6 +76,12 @@ static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy
 
 Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
     Resize(0, 0, 1024, 768);
+
+    GameLogic::Inst().mPlaySfx = [this](const std::string& id) {
+        if (!mApp) return;
+        int sid = mApp->mResourceMgr.GetSound(id);
+        if (sid >= 0) mApp->mSoundMgr.PlaySound(sid);
+    };
     GameLogic::Inst().InitLevel(levelIdx, skipTutorial);
 
     auto* res = (&mApp->mResourceMgr);
@@ -74,19 +89,19 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
     auto* fntLbl = res->GetFont("FONT_LABEL");
     auto* fntBtn = res->GetFont("FONT_BUTTON");
 
-    // Menu button seated inside bottom-right AVATAR_HOLDER silver slot
+    // Menu button seated inside bottom-right AVATAR_HOLDER lower silver cutout
     mMenuBtn = MakeStyledBtn(BTN_MENU, this, fntLbl, db.GetStr(0xd3),
                              res->GetImage("IMAGE_MENU_BUTTON"),
                              res->GetImage("IMAGE_MENU_BUTTON_OVER"),
                              res->GetImage("IMAGE_MENU_BUTTON_DOWN"));
-    mMenuBtn->Resize(861, 710, mMenuBtn->mWidth, mMenuBtn->mHeight);
+    mMenuBtn->Resize(861, 698, mMenuBtn->mWidth, mMenuBtn->mHeight);
 
     // Skip tutorial button cleanly below bottom-right of tutorial box
     mSkipTutBtn = MakeStyledBtn(BTN_SKIP_TUTORIAL, this, fntBtn, db.GetStr(0xd4),
                                 res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
                                 res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
                                 res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
-    mSkipTutBtn->Resize(640, 536, mSkipTutBtn->mWidth, mSkipTutBtn->mHeight);
+    mSkipTutBtn->Resize(534, 540, mSkipTutBtn->mWidth, mSkipTutBtn->mHeight);
     mSkipTutBtn->mVisible = GameLogic::Inst().mTutorial.active;
 
     // 4 Tab flags on bottom-left (exact X from MetaDB slice 0x18: 20, 102, 186, 268)
@@ -97,7 +112,7 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
     for (int i = 0; i < 4; ++i) {
         Sexy::Image* img = res->GetImage(tabIds[i]);
         mTabBtns[i] = MakeStyledBtn(BTN_TAB_GOALS + i, this, fntLbl, u"", img, img, img);
-        mTabBtns[i]->Resize(tabX[i], 546, img ? img->mWidth : 84, img ? img->mHeight : 100);
+        mTabBtns[i]->Resize(tabX[i], 550, img ? img->mWidth : 84, img ? img->mHeight : 100);
         if (i == 3 && GameLogic::Inst().mConfig.levelIdx == 0) {
             mTabBtns[i]->mVisible = false;
         }
@@ -114,9 +129,13 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
 
     UpdateTabPositions();
     RebuildActionButtons();
+
+    GameLogic::Inst().PlaySfx("SOUND_UI_GAMEENTRY");
+    mApp->mSoundMgr.PlayMusic("Music/Episode01.ogg", true);
 }
 
 Board::~Board() {
+    GameLogic::Inst().mPlaySfx = nullptr;
     ClearActionButtons();
     delete mMenuBtn;
     delete mSkipTutBtn;
@@ -154,12 +173,22 @@ void Board::RemovedFromManager(Sexy::WidgetManager* wm) {
 
 ActionSlotBtn& Board::AddActionBtn(int id, const std::u16string& label, const std::u16string& sub,
                                    const std::u16string& hint, Sexy::Image* bgNorm, Sexy::Image* bgOver,
-                                   Sexy::Image* bgDown, Sexy::Image* icon, int iconCel, int x, int y) {
+                                   Sexy::Image* bgDown, Sexy::Image* icon, int iconCel, int x, int y,
+                                   bool locked) {
     auto* fntLbl = mApp->mResourceMgr.GetFont("FONT_LABEL");
     auto* btn = MakeStyledBtn(id, this, fntLbl, u"", bgNorm, bgOver, bgDown);
     btn->Resize(x, y, btn->mWidth, btn->mHeight);
     if (mWidgetManager) mWidgetManager->AddWidget(btn);
-    ActionSlotBtn item; item.btn = btn; item.id = id; item.titleLabel = label; item.subLabel = sub; item.hintText = hint; item.icon = icon; item.iconCel = iconCel; mActionBtns.push_back(item);
+    ActionSlotBtn item;
+    item.btn = btn;
+    item.id = id;
+    item.titleLabel = label;
+    item.subLabel = sub;
+    item.hintText = hint;
+    item.icon = icon;
+    item.iconCel = iconCel;
+    item.locked = locked;
+    mActionBtns.push_back(item);
     return mActionBtns.back();
 }
 
@@ -169,22 +198,34 @@ void Board::RebuildActionButtons() {
     auto* res = (&mApp->mResourceMgr);
     const auto& db = MetaDB::Inst();
 
-    int slotY = 654;
+    const int slotY = 651;
+    const int gap = 5;
 
     if (gl.mActiveTab == BottomTab::SPELLS) {
         const std::u16string* dwarfNames = db.GetStrArray(0x2d0);
         const std::u16string* hints = db.GetStrArray(0x2ca);
-        Sexy::Image* nImg = res->GetImage("IMAGE_BTN_SPELLS1_3_NORMAL");
-        Sexy::Image* oImg = res->GetImage("IMAGE_BTN_SPELLS1_3_OVER");
-        Sexy::Image* dImg = res->GetImage("IMAGE_BTN_SPELLS1_3_DOWN");
-        Sexy::Image* spIcon = res->GetImage("IMAGE_BTN_SPELLS_COLORED");
-        int startX = 310;
+        Sexy::Image* n1 = res->GetImage("IMAGE_BTN_SPELLS1_3_NORMAL");
+        Sexy::Image* o1 = res->GetImage("IMAGE_BTN_SPELLS1_3_OVER");
+        Sexy::Image* d1 = res->GetImage("IMAGE_BTN_SPELLS1_3_DOWN");
+        Sexy::Image* spColor = res->GetImage("IMAGE_BTN_SPELLS_COLORED");
+        int x = 198;
         for (int i = 0; i < 3; ++i) {
             int cost = (i < (int)gl.mEcon.workerSpellCost.size()) ? gl.mEcon.workerSpellCost[i] : 65000 * (i + 1);
             std::u16string lbl = dwarfNames ? dwarfNames[i] : u"矮人";
             std::u16string sub = u"$" + gl.FormatMoney(cost);
             std::u16string h = hints ? hints[i] : u"";
-            AddActionBtn(BTN_HIRE_1 + i, lbl, sub, h, nImg, oImg, dImg, spIcon, 0, startX + i * 116, slotY);
+            AddActionBtn(BTN_HIRE_1 + i, lbl, sub, h, n1, o1, d1, spColor, 0, x, slotY, false);
+            x += (n1 ? n1->mWidth : 78) + gap;
+        }
+        // Spells 4..6 (locked on Level 1, 108x78)
+        Sexy::Image* n2 = res->GetImage("IMAGE_BTN_SPELLS4_6_DISABLED");
+        Sexy::Image* spGrey = res->GetImage("IMAGE_BTN_SPELLS_GREY");
+        const std::u16string spellFallback[3] = {u"加速咒", u"狂欢咒", u"幸运咒"};
+        for (int i = 0; i < 3; ++i) {
+            std::u16string lbl = (dwarfNames && db.GetArrayLen(0x2d0) >= 6) ? dwarfNames[3 + i] : spellFallback[i];
+            std::u16string h = (hints && db.GetArrayLen(0x2ca) >= 6) ? hints[3 + i] : (lbl + u" (后续关卡解锁)");
+            AddActionBtn(BTN_SPELL_1 + i, lbl, u"", h, n2, n2, n2, spGrey, 1 + i, x, slotY, true);
+            x += (n2 ? n2->mWidth : 108) + gap;
         }
     } else if (gl.mActiveTab == BottomTab::MATERIALS) {
         Sexy::Image* nImg = res->GetImage("IMAGE_BTN_MATERIALS_NORMAL");
@@ -192,75 +233,122 @@ void Board::RebuildActionButtons() {
         Sexy::Image* dImg = res->GetImage("IMAGE_BTN_MATERIALS_DOWN");
         Sexy::Image* icon = res->GetImage("IMAGE_BTN_MATERIALS_COLORED");
         int cnt = std::min((int)gl.mEcon.materialPackQty.size(), 6);
-        int startX = 286;
+        int x = 248;
+        int w = nImg ? nImg->mWidth : 78;
         for (int i = 0; i < cnt; ++i) {
             int qty = gl.mEcon.materialPackQty[i];
             int cost = gl.mEcon.materialPackCost[i];
             std::u16string lbl = AsciiU16(std::to_string(qty));
             std::u16string sub = u"$" + gl.FormatMoney(cost);
-            AddActionBtn(BTN_MAT_BASE + i, lbl, sub, lbl + u" 建筑材料", nImg, oImg, dImg, icon, -1, startX + i * 82, slotY);
+            AddActionBtn(BTN_MAT_BASE + i, lbl, sub, lbl + u" 建筑材料 ($" + gl.FormatMoney(cost) + u")",
+                         nImg, oImg, dImg, icon, -1, x, slotY);
+            x += w + gap;
         }
     } else if (gl.mActiveTab == BottomTab::PLOT_ROOT) {
         const std::u16string* arr = db.GetStrArray(0x2c6); // 出售, 住宅, 功能建筑
+        Sexy::Image* lgN = res->GetImage("IMAGE_BTN_BUILDINGS_LG");
+        Sexy::Image* lgO = res->GetImage("IMAGE_BTN_BUILDINGS_LG_OVER");
+        Sexy::Image* lgD = res->GetImage("IMAGE_BTN_BUILDINGS_LG_DOWN");
+        Sexy::Image* lgDis = res->GetImage("IMAGE_BTN_BUILDINGS_LG_DISABLED");
+        Sexy::Image* houses = res->GetImage("IMAGE_BTN_HOUSES_COLORED");
+        Sexy::Image* housesGrey = res->GetImage("IMAGE_BTN_HOUSES_GREY");
+
+        bool anySpecial = false;
+        for (int b = 7; b <= 18; ++b) if (gl.mUnlockedBlueprints[b]) anySpecial = true;
+
+        int x = 345;
+        AddActionBtn(BTN_PLOT_SELL_ROOT, arr ? arr[0] : u"出售", u"", u"出售空地皮",
+                     res->GetImage("IMAGE_BTN_BUILDING1"), res->GetImage("IMAGE_BTN_BUILDING1_OVER"),
+                     res->GetImage("IMAGE_BTN_BUILDING1_DOWN"), nullptr, -1, x, slotY);
+        x += 78 + 8;
+        AddActionBtn(BTN_PLOT_HOUSES, arr ? arr[1] : u"住宅", u"", u"建造住宅建筑",
+                     lgN, lgO, lgD, houses, 0, x, slotY);
+        x += (lgN ? lgN->mWidth : 102) + 8;
+        AddActionBtn(BTN_PLOT_SPECIAL, arr ? arr[2] : u"功能建筑", u"",
+                     anySpecial ? u"建造功能建筑" : u"功能建筑 (后续关卡解锁)",
+                     anySpecial ? lgN : lgDis, anySpecial ? lgO : lgDis, anySpecial ? lgD : lgDis,
+                     anySpecial ? houses : housesGrey, 6, x, slotY, !anySpecial);
+    } else if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
+        Sexy::Image* smN = res->GetImage("IMAGE_BTN_BUILDINGS_SM");
+        Sexy::Image* smO = res->GetImage("IMAGE_BTN_BUILDINGS_SM_OVER");
+        Sexy::Image* smD = res->GetImage("IMAGE_BTN_BUILDINGS_SM_DOWN");
         Sexy::Image* nImg = res->GetImage("IMAGE_BTN_EMPTYSLOT");
         Sexy::Image* oImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_OVER");
         Sexy::Image* dImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_DOWN");
-        Sexy::Image* icons = res->GetImage("IMAGE_BTN_EMPTYSLOT_ICONS");
-        int startX = 310;
-        AddActionBtn(BTN_PLOT_SELL_ROOT, arr ? arr[0] : u"出售", u"", u"出售空地皮", nImg, oImg, dImg, icons, 0, startX, slotY);
-        AddActionBtn(BTN_PLOT_HOUSES, arr ? arr[1] : u"住宅", u"", u"建造住宅建筑", nImg, oImg, dImg, icons, 1, startX + 96, slotY);
-        AddActionBtn(BTN_PLOT_SPECIAL, arr ? arr[2] : u"功能建筑", u"", u"建造功能建筑", nImg, oImg, dImg, icons, 2, startX + 192, slotY);
-    } else if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
-        Sexy::Image* nImg = res->GetImage("IMAGE_BTN_BUILDINGS_LG");
-        Sexy::Image* oImg = res->GetImage("IMAGE_BTN_BUILDINGS_LG_OVER");
-        Sexy::Image* dImg = res->GetImage("IMAGE_BTN_BUILDINGS_LG_DOWN");
+        Sexy::Image* disImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_DISABLED");
         Sexy::Image* houses = res->GetImage("IMAGE_BTN_HOUSES_COLORED");
         Sexy::Image* housesGrey = res->GetImage("IMAGE_BTN_HOUSES_GREY");
+
         int x = 200;
-        AddActionBtn(BTN_PLOT_BACK, db.GetStr(0xcf), u"", u"返回",
-                     res->GetImage("IMAGE_BTN_BUILDINGS_SM"),
-                     res->GetImage("IMAGE_BTN_BUILDINGS_SM_OVER"),
-                     res->GetImage("IMAGE_BTN_BUILDINGS_SM_DOWN"), nullptr, -1, x, slotY);
-        x += 60;
+        AddActionBtn(BTN_PLOT_BACK, db.GetStr(0xcf), u"", u"返回", smN, smO, smD, nullptr, -1, x, slotY);
+        x += (smN ? smN->mWidth : 78) + gap;
+        int slotW = nImg ? nImg->mWidth : 78;
         for (int b = 1; b <= 6; ++b) {
             bool unl = gl.mUnlockedBlueprints[b];
             std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"木屋";
             int wood = gl.mEcon.GetBuildWood(b);
-            std::u16string sub = unl ? (AsciiU16(std::to_string(wood)) + u"木") : u"未解锁";
-            AddActionBtn(BTN_BUILD_BASE + b, name, sub, name + u" (" + sub + u")",
-                         nImg, oImg, dImg, unl ? houses : housesGrey, b - 1, x, slotY);
-            x += 84;
+            std::u16string sub = unl ? (AsciiU16(std::to_string(wood)) + u"木") : u"";
+            std::u16string hint = unl ? (name + u" (" + sub + u")") : (name + u" (尚未解锁)");
+            AddActionBtn(BTN_BUILD_BASE + b, name, sub, hint,
+                         unl ? nImg : disImg, unl ? oImg : disImg, unl ? dImg : disImg,
+                         unl ? houses : housesGrey, b - 1, x, slotY, !unl);
+            x += slotW + gap;
+        }
+    } else if (gl.mActiveTab == BottomTab::PLOT_SPECIAL) {
+        Sexy::Image* smN = res->GetImage("IMAGE_BTN_BUILDINGS_SM");
+        Sexy::Image* smO = res->GetImage("IMAGE_BTN_BUILDINGS_SM_OVER");
+        Sexy::Image* smD = res->GetImage("IMAGE_BTN_BUILDINGS_SM_DOWN");
+        Sexy::Image* nImg = res->GetImage("IMAGE_BTN_EMPTYSLOT");
+        Sexy::Image* oImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_OVER");
+        Sexy::Image* dImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_DOWN");
+        Sexy::Image* disImg = res->GetImage("IMAGE_BTN_EMPTYSLOT_DISABLED");
+        Sexy::Image* houses = res->GetImage("IMAGE_BTN_HOUSES_COLORED");
+        Sexy::Image* housesGrey = res->GetImage("IMAGE_BTN_HOUSES_GREY");
+
+        int x = 200;
+        AddActionBtn(BTN_PLOT_BACK, db.GetStr(0xcf), u"", u"返回", smN, smO, smD, nullptr, -1, x, slotY);
+        x += (smN ? smN->mWidth : 78) + gap;
+        int slotW = nImg ? nImg->mWidth : 78;
+        for (int b = 7; b <= 12; ++b) {
+            bool unl = gl.mUnlockedBlueprints[b];
+            std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"建筑";
+            int wood = gl.mEcon.GetBuildWood(b);
+            std::u16string sub = unl ? (AsciiU16(std::to_string(wood)) + u"木") : u"";
+            std::u16string hint = unl ? (name + u" (" + sub + u")") : (name + u" (尚未解锁)");
+            AddActionBtn(BTN_BUILD_BASE + b, name, sub, hint,
+                         unl ? nImg : disImg, unl ? oImg : disImg, unl ? dImg : disImg,
+                         unl ? houses : housesGrey, b - 1, x, slotY, !unl);
+            x += slotW + gap;
         }
     } else if (gl.mActiveTab == BottomTab::PLOT_BUILDING && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
-        int startX = 290;
         if (!p.isOwned) {
             int price = gl.mEcon.GetBuyPrice(p.buildingType, false);
-            AddActionBtn(BTN_BUY_PLOT, db.GetStr(0x36), u"$" + gl.FormatMoney(price), u"购买此地皮",
+            AddActionBtn(BTN_BUY_PLOT, db.GetStr(0x36), u"$" + gl.FormatMoney(price), u"购买此地皮 ($" + gl.FormatMoney(price) + u")",
                          res->GetImage("IMAGE_BTN_BUY"),
                          res->GetImage("IMAGE_BTN_BUY_OVER"),
-                         res->GetImage("IMAGE_BTN_BUY_DOWN"), nullptr, -1, startX, slotY);
+                         res->GetImage("IMAGE_BTN_BUY_DOWN"), nullptr, -1, 450, slotY);
         } else if (p.buildingType > 0 && p.jobType == PlotJobType::NONE) {
             const std::u16string* acts = db.GetStrArray(0x2c5); // 出售, 升级, 修理, 驱邪, 拆除
-            int x = startX;
+            int x = 320;
             int sellP = gl.mEcon.GetSellPrice(p.buildingType, p.upgradeLevel);
             AddActionBtn(BTN_ACT_SELL, acts ? acts[0] : u"出售", u"+$" + gl.FormatMoney(sellP), u"出售住宅",
                          res->GetImage("IMAGE_BTN_BUILDING1"), res->GetImage("IMAGE_BTN_BUILDING1_OVER"),
                          res->GetImage("IMAGE_BTN_BUILDING1_DOWN"), nullptr, -1, x, slotY);
-            x += 96;
+            x += 86;
             if (!p.isBroken && p.upgradeLevel < 3) {
                 int uWood = gl.mEcon.GetUpgradeWood(p.buildingType, p.upgradeLevel);
                 AddActionBtn(BTN_ACT_UPGRADE, acts ? acts[1] : u"升级", AsciiU16(std::to_string(uWood)) + u"木", u"升级提高租金",
                              res->GetImage("IMAGE_BTN_BUILDING2"), res->GetImage("IMAGE_BTN_BUILDING2_OVER"),
                              res->GetImage("IMAGE_BTN_BUILDING2_DOWN"), nullptr, -1, x, slotY);
-                x += 96;
+                x += 86;
             }
             if (p.isBroken) {
                 int rWood = gl.mEcon.GetRepairWood(p.buildingType);
                 AddActionBtn(BTN_ACT_REPAIR, acts ? acts[2] : u"修理", AsciiU16(std::to_string(rWood)) + u"木", u"修理破损住宅",
                              res->GetImage("IMAGE_BTN_BUILDING3"), res->GetImage("IMAGE_BTN_BUILDING3_OVER"),
                              res->GetImage("IMAGE_BTN_BUILDING3_DOWN"), nullptr, -1, x, slotY);
-                x += 96;
+                x += 86;
             }
             AddActionBtn(BTN_ACT_DEMOLISH, acts ? acts[4] : u"拆除", u"", u"拆除建筑",
                          res->GetImage("IMAGE_BTN_BUILDING5"), res->GetImage("IMAGE_BTN_BUILDING5_OVER"),
@@ -279,8 +367,7 @@ void Board::UpdateTabPositions() {
 
     for (int i = 0; i < 4; ++i) {
         if (!mTabBtns[i]) continue;
-        int baseY = 546;
-        mTabBtns[i]->mY = (i == activeIdx) ? (baseY - 12) : baseY;
+        mTabBtns[i]->mY = (i == activeIdx) ? 538 : 550;
     }
 }
 
@@ -357,16 +444,16 @@ void Board::Draw(Sexy::Graphics* g) {
     r.DrawBoardHUD(g, mGearAngle, mBounceTime);
 
     if (mShowPauseModal) {
-        r.DrawBoardModal(g, u"游戏暂停", u"你可以继续游戏、重新开始本关，或返回世界地图。");
+        r.DrawBoardModal(g, u"游戏暂停", u"你可以继续游戏、重新开始本关，或返回世界地图。", 0);
     } else if (gl.mOutcome == LevelOutcome::WON_GOLD || gl.mOutcome == LevelOutcome::WON_SILVER) {
         const std::u16string* titles = db.GetStrArray(0x2cb);
-        const std::u16string* bodies = db.GetStrArray(0x2d1);
         int idx = (gl.mOutcome == LevelOutcome::WON_GOLD) ? 0 : 1;
-        r.DrawBoardModal(g, titles ? titles[idx] : u"妙极了!", bodies ? bodies[idx] : u"恭喜通关!");
+        int tier = (gl.mOutcome == LevelOutcome::WON_GOLD) ? 1 : 2;
+        r.DrawBoardModal(g, titles ? titles[idx] : u"妙极了!", u"", tier);
     } else if (gl.mOutcome == LevelOutcome::LOST_TIMEOUT) {
         const std::u16string* titles = db.GetStrArray(0x2cb);
         const std::u16string* bodies = db.GetStrArray(0x2d1);
-        r.DrawBoardModal(g, titles ? titles[2] : u"失败是成功之母", bodies ? bodies[2] : u"时间到了，再来一次吧!");
+        r.DrawBoardModal(g, titles ? titles[2] : u"失败是成功之母", bodies ? bodies[2] : u"时间到了，再来一次吧!", 0);
     }
 }
 
@@ -374,40 +461,73 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
     auto& gl = GameLogic::Inst();
     if (mShowPauseModal || gl.mOutcome != LevelOutcome::PLAYING) return;
 
-    // Draw action button icon overlays & sub-cost labels ABOVE child ButtonWidgets!
     auto* fntLbl = mApp->mResourceMgr.GetFont("FONT_LABEL");
+    Sexy::Image* lockImg = mApp->mResourceMgr.GetImage("IMAGE_BTN_LOCKED");
+
     for (const auto& a : mActionBtns) {
         if (!a.btn || !a.btn->mVisible) continue;
+        const int bx = a.btn->mX;
+        const int by = a.btn->mY;
+        const int bw = a.btn->mWidth;
+        const int bh = a.btn->mHeight;
+
+        // Icon cleanly fitted into middle band [by+20 .. by+56] so title & cost never collide
         if (a.icon) {
-            if (a.iconCel >= 0) {
-                int ix = a.btn->mX + (a.btn->mWidth - a.icon->GetCelWidth()) / 2;
-                int iy = a.btn->mY + (a.btn->mHeight - a.icon->GetCelHeight()) / 2 - 4;
-                g->DrawImageCel(a.icon, ix, iy, a.iconCel);
-            } else {
-                int ix = a.btn->mX + (a.btn->mWidth - a.icon->mWidth) / 2;
-                int iy = a.btn->mY + (a.btn->mHeight - a.icon->mHeight) / 2 - 4;
-                g->DrawImage(a.icon, ix, iy);
-            }
+            Sexy::Rect src = (a.iconCel >= 0)
+                ? a.icon->GetCelRect(a.iconCel)
+                : Sexy::Rect(0, 0, a.icon->mWidth, a.icon->mHeight);
+            const int maxW = std::max(16, bw - 16);
+            const int maxH = 36;
+            float scale = std::min((float)maxW / (float)std::max(1, src.mWidth),
+                                   (float)maxH / (float)std::max(1, src.mHeight));
+            scale = std::min(scale, 1.0f);
+            int dw = std::max(1, (int)(src.mWidth * scale));
+            int dh = std::max(1, (int)(src.mHeight * scale));
+            int ix = bx + (bw - dw) / 2;
+            int iy = by + 20 + (maxH - dh) / 2;
+            g->DrawImageStretched(a.icon, Sexy::Rect(ix, iy, dw, dh), src);
         }
+
+        if (a.locked && lockImg) {
+            int lw = 36, lh = 36;
+            g->DrawImageStretched(lockImg, Sexy::Rect(bx + (bw - lw) / 2, by + (bh - lh) / 2, lw, lh),
+                                  Sexy::Rect(0, 0, lockImg->mWidth, lockImg->mHeight));
+        }
+
         if (fntLbl && !a.titleLabel.empty()) {
             g->SetFont(fntLbl);
             int tw = fntLbl->StringWidth(a.titleLabel);
-            int tx = a.btn->mX + (a.btn->mWidth - tw) / 2;
-            int ty = a.btn->mY + 20;
-            g->SetColor(Sexy::Color(0, 0, 0, 150));
+            int tx = bx + (bw - tw) / 2;
+            int ty = by + 18;
+            g->SetColor(Sexy::Color(0, 0, 0, 160));
             g->DrawString(a.titleLabel, tx + 1, ty + 1);
-            g->SetColor(Sexy::Color::White);
+            g->SetColor(a.locked ? Sexy::Color(200, 200, 200, 255) : Sexy::Color::White);
             g->DrawString(a.titleLabel, tx, ty);
         }
         if (fntLbl && !a.subLabel.empty()) {
             g->SetFont(fntLbl);
             int tw = fntLbl->StringWidth(a.subLabel);
-            int tx = a.btn->mX + (a.btn->mWidth - tw) / 2;
-            int ty = a.btn->mY + a.btn->mHeight - 6;
-            g->SetColor(Sexy::Color(0, 0, 0, 150));
+            int tx = bx + (bw - tw) / 2;
+            int ty = by + bh - 6;
+            g->SetColor(Sexy::Color(0, 0, 0, 160));
             g->DrawString(a.subLabel, tx + 1, ty + 1);
             g->SetColor(Sexy::Color(255, 240, 140, 255));
             g->DrawString(a.subLabel, tx, ty);
+        }
+
+        // Delivery cooldown progress bar on active hire/material orders
+        float cdFrac = -1.0f;
+        if (a.id >= BTN_HIRE_1 && a.id <= BTN_HIRE_3 && gl.mPendingWorkers > 0) {
+            cdFrac = std::clamp(gl.mWorkerHireTimer / std::max(0.01f, gl.mWorkerHireDuration), 0.0f, 1.0f);
+        } else if (a.id >= BTN_MAT_BASE && a.id < BTN_MAT_BASE + 6 && gl.mPendingWood > 0) {
+            cdFrac = std::clamp(gl.mWoodDeliveryTimer / std::max(0.01f, gl.mWoodDeliveryDuration), 0.0f, 1.0f);
+        }
+        if (cdFrac >= 0.0f) {
+            int barW = bw - 12;
+            g->SetColor(Sexy::Color(0, 0, 0, 160));
+            g->FillRect(Sexy::Rect(bx + 6, by + bh - 18, barW, 5));
+            g->SetColor(Sexy::Color(110, 240, 90, 255));
+            g->FillRect(Sexy::Rect(bx + 6, by + bh - 18, (int)(barW * cdFrac), 5));
         }
     }
 }
@@ -415,33 +535,91 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
 int Board::HitTestPlot(int x, int y) const {
     if (y >= 598) return -1;
     const auto& gl = GameLogic::Inst();
-    // Reverse order so foreground (lower Y? higher Y) wins
-    int best = -1;
-    float bestY = -1e9f;
-    for (int i = 0; i < (int)gl.mPlots.size(); ++i) {
-        const auto& p = gl.mPlots[i];
-        int rx = (int)p.pos.x + 36;
-        int ry = (int)p.pos.y + 40;
-        int rw = 184;
-        int rh = 176;
-        if (x >= rx && x < rx + rw && y >= ry && y < ry + rh) {
-            if (p.pos.y > bestY) {
-                bestY = p.pos.y;
-                best = i;
-            }
+    auto* res = (&mApp->mResourceMgr);
+
+    std::vector<int> order;
+    order.reserve(gl.mPlots.size());
+    for (int i = 0; i < (int)gl.mPlots.size(); ++i) order.push_back(i);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return gl.mPlots[a].doorPos.y > gl.mPlots[b].doorPos.y;
+    });
+
+    for (int idx : order) {
+        const auto& p = gl.mPlots[idx];
+        int lx = x - (int)p.pos.x;
+        int ly = y - (int)p.pos.y;
+        if (lx < 0 || lx >= 256 || ly < 0 || ly >= 256) continue;
+
+        if (p.buildingType == 0 && p.jobType != PlotJobType::BUILD) {
+            Sexy::Image* slotImg = res->GetImage(p.isOwned ? "IMAGE_EMPTYSLOT_PLAYER" : "IMAGE_EMPTYSLOT_NONPLAYER");
+            if (slotImg && slotImg->IsPixelOpaque(lx, ly, 0)) return idx;
+            if (!slotImg && lx >= 40 && lx <= 216 && ly >= 60 && ly <= 216) return idx;
+        } else {
+            int bType = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
+            Sexy::Image* bImg = res->GetImage("IMAGE_BUILDING_" + std::to_string(bType));
+            int cel = (p.jobType == PlotJobType::BUILD)
+                ? std::clamp((int)(p.jobProgress / 100.0f * 5.0f), 0, 4)
+                : ((!p.isOwned && bImg && bImg->mNumRows >= 15) ? 14 : 5);
+            if (bImg && bImg->IsPixelOpaque(lx, ly, cel)) return idx;
+            if (!bImg && lx >= 36 && lx <= 220 && ly >= 40 && ly <= 216) return idx;
         }
     }
-    return best;
+    return -1;
 }
 
 void Board::MouseMove(int x, int y) {
     auto& gl = GameLogic::Inst();
+    const auto& db = MetaDB::Inst();
     gl.mHoveredPlot = HitTestPlot(x, y);
     gl.mStatusHint.clear();
+
+    // Top-left HUD hover hints (MetaDB slice 0x1a rects + slice 0x2cd templates)
+    const Sexy::Rect* topRects = db.GetRectArray(0x1a);
+    int nTop = db.GetArrayLen(0x1a);
+    const std::u16string* topHints = db.GetStrArray(0x2cd);
+    int nHints = db.GetArrayLen(0x2cd);
+    if (topRects && topHints && nTop >= 4 && nHints >= 4) {
+        for (int i = 0; i < 4; ++i) {
+            if (topRects[i].Contains(x, y)) {
+                if (i == 0) {
+                    int rem = std::max(0, gl.mConfig.levelTimeSec - (int)gl.mElapsedTime);
+                    char buf[32];
+                    std::snprintf(buf, sizeof(buf), "%02d:%02d", rem / 60, rem % 60);
+                    gl.mStatusHint = topHints[0] + u": " + AsciiU16(buf);
+                } else if (i == 1) {
+                    gl.mStatusHint = ReplaceFirstU16(topHints[1], u"%s", gl.FormatMoney(gl.mMoney));
+                } else if (i == 2) {
+                    gl.mStatusHint = ReplaceFirstU16(topHints[2], u"%d", AsciiU16(std::to_string(gl.mWood)));
+                } else if (i == 3) {
+                    std::u16string s = ReplaceFirstU16(topHints[3], u"%d", AsciiU16(std::to_string(gl.mTotalWorkers)));
+                    gl.mStatusHint = ReplaceFirstU16(s, u"%d", AsciiU16(std::to_string(gl.mFreeWorkers)));
+                }
+                return;
+            }
+        }
+    }
+
     for (const auto& a : mActionBtns) {
         if (a.btn && a.btn->mVisible && a.btn->Contains(x, y)) {
             gl.mStatusHint = a.hintText;
-            break;
+            return;
+        }
+    }
+
+    if (gl.mHoveredPlot >= 0 && gl.mHoveredPlot < (int)gl.mPlots.size()) {
+        const auto& p = gl.mPlots[gl.mHoveredPlot];
+        int bIdx = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
+        if (bIdx >= 0 && bIdx < (int)gl.mEcon.buildingNames.size()) {
+            std::u16string h = gl.mEcon.buildingNames[bIdx];
+            if (!p.isOwned) {
+                int price = gl.mEcon.GetBuyPrice(p.buildingType, false);
+                h += u" (售价 $" + gl.FormatMoney(price) + u")";
+            } else if (p.isBroken) {
+                h += u" (需要修理)";
+            } else if (p.buildingType > 0) {
+                h += u" (租金 $" + gl.FormatMoney(gl.mEcon.GetRent(p.buildingType, p.upgradeLevel)) + u")";
+            }
+            gl.mStatusHint = h;
         }
     }
 }
@@ -452,6 +630,7 @@ void Board::MouseDown(int x, int y, int btn) {
     if (mShowPauseModal || gl.mOutcome != LevelOutcome::PLAYING) return;
 
     if (gl.mTutorial.active && gl.mTutorial.waitingClick) {
+        gl.PlaySfx("SOUND_UI_CLICK");
         gl.AdvanceTutorialClick();
         return;
     }
@@ -474,12 +653,15 @@ void Board::KeyDown(int keyCode) {
         if (gl.mOutcome == LevelOutcome::PLAYING) {
             mShowPauseModal = !mShowPauseModal;
             gl.mPaused = mShowPauseModal;
+            gl.PlaySfx("SOUND_UI_CLICK");
             UpdateModalButtons();
         }
     } else if (keyCode == SDLK_SPACE && gl.mTutorial.active && gl.mTutorial.waitingClick) {
+        gl.PlaySfx("SOUND_UI_CLICK");
         gl.AdvanceTutorialClick();
     } else if (keyCode >= SDLK_1 && keyCode <= SDLK_4) {
         gl.SetTab((BottomTab)(keyCode - SDLK_1));
+        gl.PlaySfx("SOUND_UI_CLICK_TAB_BUTTON");
         UpdateTabPositions();
         RebuildActionButtons();
     }
@@ -490,15 +672,18 @@ void Board::ButtonDepress(int id) {
     if (id == BTN_MENU) {
         mShowPauseModal = !mShowPauseModal;
         gl.mPaused = mShowPauseModal;
+        gl.PlaySfx("SOUND_UI_CLICK");
         UpdateModalButtons();
         return;
     }
     if (id == BTN_SKIP_TUTORIAL) {
+        gl.PlaySfx("SOUND_UI_CLICK");
         gl.SkipTutorial();
         if (mSkipTutBtn) mSkipTutBtn->mVisible = false;
         return;
     }
     if (id >= BTN_MODAL_1 && id <= BTN_MODAL_3) {
+        gl.PlaySfx("SOUND_UI_CLICK");
         if (mShowPauseModal) {
             if (id == BTN_MODAL_1) {
                 mShowPauseModal = false;
@@ -528,12 +713,17 @@ void Board::ButtonDepress(int id) {
 
     if (id >= BTN_TAB_GOALS && id <= BTN_TAB_BLUEPRINTS) {
         gl.SetTab((BottomTab)(id - BTN_TAB_GOALS));
+        gl.PlaySfx("SOUND_UI_CLICK_TAB_BUTTON");
         UpdateTabPositions();
         RebuildActionButtons();
         return;
     }
     if (id >= BTN_HIRE_1 && id <= BTN_HIRE_3) {
         gl.HireWorkers(id - BTN_HIRE_1 + 1);
+        return;
+    }
+    if (id >= BTN_SPELL_1 && id <= BTN_SPELL_3) {
+        gl.PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return;
     }
     if (id >= BTN_MAT_BASE && id < BTN_MAT_BASE + 6) {
@@ -547,16 +737,25 @@ void Board::ButtonDepress(int id) {
         return;
     }
     if (id == BTN_PLOT_HOUSES) {
+        gl.PlaySfx("SOUND_UI_CLICK");
         gl.SetTab(BottomTab::PLOT_HOUSES);
         RebuildActionButtons();
         return;
     }
     if (id == BTN_PLOT_SPECIAL) {
+        bool anySpecial = false;
+        for (int b = 7; b <= 18; ++b) if (gl.mUnlockedBlueprints[b]) anySpecial = true;
+        if (!anySpecial) {
+            gl.PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+            return;
+        }
+        gl.PlaySfx("SOUND_UI_CLICK");
         gl.SetTab(BottomTab::PLOT_SPECIAL);
         RebuildActionButtons();
         return;
     }
     if (id == BTN_PLOT_BACK) {
+        gl.PlaySfx("SOUND_UI_CLICK");
         gl.SetTab(BottomTab::PLOT_ROOT);
         RebuildActionButtons();
         return;
