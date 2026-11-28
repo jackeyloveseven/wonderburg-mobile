@@ -513,7 +513,7 @@ void MainScreen::ButtonDepress(int id) {
     } else if (id == 4) {
         mApp->Quit();
     } else if (id == 1) {
-        SDL_Log("MainScreen: Play pressed (MapScreen scheduled for M2)");
+        mApp->ShowMapScreen();
     } else if (id == 2) {
         SDL_Log("MainScreen: Options pressed");
     } else if (id == 6) {

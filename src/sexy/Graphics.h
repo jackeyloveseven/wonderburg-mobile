@@ -79,6 +79,9 @@ public:
     void DrawImageCel(Image* img, int x, int y, int col, int row);
     void DrawImageRotated(Image* img, int x, int y, double rot, const Rect* src = nullptr);
     void DrawImageRotatedF(Image* img, float x, float y, double rot, const Rect* src = nullptr);
+    void DrawImageRotatedF(Image* img, float x, float y, double rot, float rotCenterX, float rotCenterY, const Rect* src = nullptr);
+    void DrawImageScaledF(Image* img, float x, float y, float scaleX, float scaleY, const Rect* src = nullptr);
+    void DrawImageStretched(Image* img, const Rect& dst, const Rect& src);
     void DrawImageTransformF(Image* img, Transform& transform, float cx, float cy, const Rect* src = nullptr);
 
     void DrawString(const std::u16string& s, int x, int y);

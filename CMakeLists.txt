@@ -20,8 +20,8 @@ set(SDL2_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
 
 add_subdirectory("${SDL2_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/SDL2" EXCLUDE_FROM_ALL)
 
-file(GLOB SEXY_SOURCES "src/sexy/*.cpp")
-file(GLOB GAME_SOURCES "src/game/*.cpp")
+file(GLOB SEXY_SOURCES CONFIGURE_DEPENDS "src/sexy/*.cpp")
+file(GLOB GAME_SOURCES CONFIGURE_DEPENDS "src/game/*.cpp")
 
 set(APP_SOURCES
     src/main.cpp

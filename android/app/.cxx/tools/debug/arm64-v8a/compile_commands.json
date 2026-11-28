@@ -56,6 +56,11 @@
 },
 {
   "directory": "D:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a",
+  "command": "D:\\software\\android-sdk\\ndk\\27.2.12479018\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang++.exe --target=aarch64-none-linux-android23 --sysroot=D:/software/android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/sysroot -Dmain_EXPORTS -ID:/Game/wonderburg-mobile/src -ID:/Game/wonderburg-mobile/third_party -ID:/software/cpp-tools/SDL2/include -ID:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a/SDL2/include -ID:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a/SDL2/include/SDL2 -ID:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a/SDL2/include-config-debug/SDL2 -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fno-limit-debug-info  -fPIC -std=gnu++17 -o CMakeFiles\\main.dir\\src\\game\\MapScreen.cpp.o -c D:\\Game\\wonderburg-mobile\\src\\game\\MapScreen.cpp",
+  "file": "D:\\Game\\wonderburg-mobile\\src\\game\\MapScreen.cpp"
+},
+{
+  "directory": "D:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a",
   "command": "D:\\software\\android-sdk\\ndk\\27.2.12479018\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang++.exe --target=aarch64-none-linux-android23 --sysroot=D:/software/android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/sysroot -Dmain_EXPORTS -ID:/Game/wonderburg-mobile/src -ID:/Game/wonderburg-mobile/third_party -ID:/software/cpp-tools/SDL2/include -ID:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a/SDL2/include -ID:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a/SDL2/include/SDL2 -ID:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a/SDL2/include-config-debug/SDL2 -g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security   -fno-limit-debug-info  -fPIC -std=gnu++17 -o CMakeFiles\\main.dir\\src\\game\\MetaDB.cpp.o -c D:\\Game\\wonderburg-mobile\\src\\game\\MetaDB.cpp",
   "file": "D:\\Game\\wonderburg-mobile\\src\\game\\MetaDB.cpp"
 },

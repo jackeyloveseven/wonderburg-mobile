@@ -1,7 +1,9 @@
 #pragma once
 #include "SexyTypes.h"
 #include <SDL.h>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace Sexy {
 
@@ -13,6 +15,7 @@ public:
     int mNumCols = 1;
     int mNumRows = 1;
     std::string mFilePath;
+    std::vector<uint8_t> mAlpha;
 
     Image() = default;
     ~Image();
@@ -24,6 +27,7 @@ public:
     int GetCelWidth() const { return mNumCols > 0 ? (mWidth / mNumCols) : mWidth; }
     int GetCelHeight() const { return mNumRows > 0 ? (mHeight / mNumRows) : mHeight; }
     int GetCelCount() const { return mNumCols * mNumRows; }
+    bool IsPixelOpaque(int x, int y, int cel = 0) const;
 
     Rect GetCelRect(int cel) const {
         int cw = GetCelWidth();

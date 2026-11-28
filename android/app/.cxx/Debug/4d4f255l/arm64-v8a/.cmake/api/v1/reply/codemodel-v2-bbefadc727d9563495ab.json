@@ -80,35 +80,35 @@
 				{
 					"directoryIndex" : 1,
 					"id" : "SDL2::@64fabd2bc978e414570d",
-					"jsonFile" : "target-SDL2-Debug-043317e8483af5091818.json",
+					"jsonFile" : "target-SDL2-Debug-22989e68bd2a3dacffac.json",
 					"name" : "SDL2",
 					"projectIndex" : 1
 				},
 				{
 					"directoryIndex" : 1,
 					"id" : "SDL2main::@64fabd2bc978e414570d",
-					"jsonFile" : "target-SDL2main-Debug-36467310664d62d64a77.json",
+					"jsonFile" : "target-SDL2main-Debug-8cc6125c2cacdaa47a2f.json",
 					"name" : "SDL2main",
 					"projectIndex" : 1
 				},
 				{
 					"directoryIndex" : 0,
 					"id" : "main::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-main-Debug-7b2beae09acbb11b5f2c.json",
+					"jsonFile" : "target-main-Debug-d1f9127d89d53e9bdaae.json",
 					"name" : "main",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 1,
 					"id" : "sdl_headers_copy::@64fabd2bc978e414570d",
-					"jsonFile" : "target-sdl_headers_copy-Debug-00879ad0789c29cfdae8.json",
+					"jsonFile" : "target-sdl_headers_copy-Debug-531589971f6bbe797672.json",
 					"name" : "sdl_headers_copy",
 					"projectIndex" : 1
 				},
 				{
 					"directoryIndex" : 1,
 					"id" : "uninstall::@64fabd2bc978e414570d",
-					"jsonFile" : "target-uninstall-Debug-6db80365c3db3f10b360.json",
+					"jsonFile" : "target-uninstall-Debug-5e96ee14947763bee61a.json",
 					"name" : "uninstall",
 					"projectIndex" : 1
 				}
@@ -118,7 +118,7 @@
 	"kind" : "codemodel",
 	"paths" : 
 	{
-		"build" : "D:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/armeabi-v7a",
+		"build" : "D:/Game/wonderburg-mobile/android/app/.cxx/Debug/4d4f255l/arm64-v8a",
 		"source" : "D:/Game/wonderburg-mobile"
 	},
 	"version" : 

@@ -326,4 +326,148 @@ void Renderer::DrawCredits(Sexy::Graphics* g, int scrollOffset, int maxScroll) {
     }
 }
 
+void Renderer::DrawDialogTextBox(Sexy::Graphics* g, const Sexy::Rect& r) {
+    if (!mRes || !g) return;
+    auto* img = mRes->GetImage("IMAGE_DIALOG_TEXT_BOX");
+    if (!img) return;
+    int x = r.mX, y = r.mY, w = r.mWidth, h = r.mHeight;
+    int cw = 30, ch = 30;
+    int x1 = x + w - cw;
+    int y1 = y + h - ch;
+    int mw = w - cw * 2;
+    int mh = h - ch * 2;
+
+    // 4 corners (0x0045bb00)
+    g->DrawImage(img, x, y, Sexy::Rect(0, 0, cw, ch));
+    g->DrawImage(img, x1, y, Sexy::Rect(60, 0, cw, ch));
+    g->DrawImage(img, x, y1, Sexy::Rect(0, 60, cw, ch));
+    g->DrawImage(img, x1, y1, Sexy::Rect(60, 60, cw, ch));
+    // 4 edges + center
+    g->DrawImageStretched(img, Sexy::Rect(x + cw, y, mw, ch), Sexy::Rect(30, 0, cw, ch));
+    g->DrawImageStretched(img, Sexy::Rect(x + cw, y1, mw, ch), Sexy::Rect(30, 60, cw, ch));
+    g->DrawImageStretched(img, Sexy::Rect(x, y + ch, cw, mh), Sexy::Rect(0, 30, cw, ch));
+    g->DrawImageStretched(img, Sexy::Rect(x1, y + ch, cw, mh), Sexy::Rect(60, 30, cw, ch));
+    g->DrawImageStretched(img, Sexy::Rect(x + cw, y + ch, mw, mh), Sexy::Rect(30, 30, cw, ch));
+}
+
+void Renderer::DrawMapBG(Sexy::Graphics* g) {
+    if (!mRes || !g) return;
+    if (auto* bg = mRes->GetImage("IMAGE_MAP_BG")) {
+        g->DrawImage(bg, 0, 0);
+    }
+}
+
+void Renderer::ResetMapTooltip() {
+    mTooltipDelay = 0.0f;
+    mTooltipAlpha = 0.0f;
+    mTooltipWaiting = false;
+    mTooltipFadeIn = false;
+    mTooltipFadeOut = false;
+    mTooltipLastLevel = -1;
+}
+
+void Renderer::UpdateMapTooltip(int levelIdx, int mx, int my) {
+    if (mTooltipLastLevel == -1) {
+        if (levelIdx != -1 && mTooltipAlpha <= 0.0f && !mTooltipWaiting) {
+            mTooltipDelay = 0.0f;
+            mTooltipWaiting = true;
+        }
+    } else if (levelIdx != -1 && mTooltipLastLevel != levelIdx) {
+        mTooltipDelay = 0.0f;
+        mTooltipWaiting = true;
+        mTooltipFadeOut = true;
+    }
+
+    if (levelIdx != -1 && mTooltipAlpha > 0.0f && mTooltipFadeOut) {
+        mTooltipFadeOut = false;
+        mTooltipFadeIn = true;
+        mTooltipWaiting = false;
+    }
+    if (mTooltipLastLevel != -1 && levelIdx == -1) {
+        mTooltipWaiting = false;
+        mTooltipFadeOut = true;
+        mTooltipFadeIn = false;
+    }
+
+    if (mTooltipWaiting) {
+        if (mTooltipDelay >= 1.0f) {
+            mTooltipWaiting = false;
+            mTooltipFadeIn = true;
+        } else {
+            mTooltipDelay += 0.2f;
+        }
+    }
+    if (mTooltipFadeIn) {
+        if (mTooltipAlpha >= 1.0f) {
+            mTooltipFadeIn = false;
+        } else {
+            mTooltipAlpha += 0.1f;
+        }
+    }
+    if (mTooltipFadeOut) {
+        if (mTooltipAlpha <= 0.0f) {
+            mTooltipFadeOut = false;
+            mTooltipLastLevel = -1;
+        } else {
+            mTooltipAlpha -= 0.1f;
+        }
+    }
+    if (!mTooltipFadeOut) {
+        mTooltipLastLevel = levelIdx;
+        mTooltipLastX = mx;
+        mTooltipLastY = my;
+    }
+}
+
+void Renderer::DrawMapLevelTooltip(Sexy::Graphics* g) {
+    if (!mRes || !g) return;
+    int alpha = static_cast<int>(mTooltipAlpha * 255.0f);
+    if (alpha <= 0) return;
+    if (alpha > 255) alpha = 255;
+
+    int showLevel = mTooltipLastLevel;
+    if (showLevel < 0) return;
+
+    auto& db = MetaDB::Inst();
+    const std::u16string* chapters = db.GetStrArray(0x2da);
+    int chIdx = ProfileMgr::Inst().GetChapterForLevel(showLevel);
+    std::u16string chName = (chapters && chIdx >= 0 && chIdx < 7) ? chapters[chIdx] : u"";
+    std::u16string text;
+    if (showLevel < 32) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), ". 关卡 %d", showLevel + 1);
+        text = chName + Sexy::Utf8ToU16(buf);
+    } else {
+        text = chName + u". 奖金关卡";
+    }
+
+    auto* font = mRes->GetFont("FONT_GEORGIA");
+    if (!font) font = mRes->GetFont("FONT_TEXT");
+    g->SetFont(font);
+
+    int drawX = mTooltipLastX;
+    int drawY = mTooltipLastY;
+    const Sexy::Point* offArr = db.GetPointArray(0x19); // [(20, 20), (20, -50)]
+    Sexy::Point off = offArr ? offArr[0] : Sexy::Point(20, 20);
+    Sexy::Point pad = db.GetPoint(0x14); // (15, 20)
+    int boxH = db.GetInt(0x1a);          // 62
+    if (boxH <= 0) boxH = 62;
+    int textW = font ? font->StringWidth(text) : 120;
+    int boxW = textW + pad.x * 2;
+    int boxX = drawX + off.x;
+    int boxY = drawY + off.y;
+    if (boxX + boxW > 934) {
+        boxX = drawX - boxW + 15;
+    }
+
+    g->SetColor(Sexy::Color(255, 255, 255, alpha));
+    g->SetColorizeImages(true);
+    DrawDialogTextBox(g, Sexy::Rect(boxX, boxY, boxW, boxH));
+    g->SetColorizeImages(false);
+
+    const auto& r2f = db.GetRect(0x2f); // (205, 205, 205, 255)
+    g->SetColor(Sexy::Color(r2f.mX, r2f.mY, r2f.mWidth, alpha));
+    g->WriteWordWrapped(Sexy::Rect(boxX, boxY + pad.y, boxW, boxH), text, -1, 0);
+}
+
 } // namespace Game

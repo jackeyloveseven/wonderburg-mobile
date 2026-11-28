@@ -23,6 +23,16 @@ public:
 
     Sexy::Image* mLogoImages[3] = {nullptr, nullptr, nullptr}; // +0x1e8..0x1f0
 
+    // Map level tooltip state (0x00457630)
+    float mTooltipDelay = 0.0f;                   // +0x104c
+    float mTooltipAlpha = 0.0f;                   // +0x1050
+    bool mTooltipWaiting = false;                 // +0x1054
+    bool mTooltipFadeIn = false;                  // +0x1055
+    bool mTooltipFadeOut = false;                 // +0x1056
+    int mTooltipLastX = 0;                        // +0x1058
+    int mTooltipLastY = 0;                        // +0x105c
+    int mTooltipLastLevel = -1;                   // +0x1060
+
     static Renderer& Inst();
 
     void Init(Sexy::ResourceManager* res);
@@ -39,6 +49,12 @@ public:
     void DrawMainWelcomePanel(Sexy::Graphics* g, float slideParam);
     void DrawMainLogos(Sexy::Graphics* g);
     void DrawCredits(Sexy::Graphics* g, int scrollOffset, int maxScroll);
+
+    void DrawDialogTextBox(Sexy::Graphics* g, const Sexy::Rect& r);
+    void DrawMapBG(Sexy::Graphics* g);
+    void UpdateMapTooltip(int levelIdx, int mx, int my);
+    void DrawMapLevelTooltip(Sexy::Graphics* g);
+    void ResetMapTooltip();
 };
 
 } // namespace Game

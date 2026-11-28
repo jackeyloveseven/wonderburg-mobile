@@ -29,6 +29,8 @@ public:
     // CLI test automation
     bool mSelfTest = false;
     std::string mScreenshotPath;
+    std::string mStartScreen = "main";
+    int mUnlockChapter = -1;
     int mTargetTicks = -1;
     bool mHasHover = false;
     int mHoverX = 0, mHoverY = 0;

@@ -163,6 +163,12 @@ void Graphics::DrawImageRotated(Image* img, int x, int y, double rot, const Rect
 }
 
 void Graphics::DrawImageRotatedF(Image* img, float x, float y, double rot, const Rect* src) {
+    if (!img) return;
+    Rect s = src ? *src : Rect(0, 0, img->mWidth, img->mHeight);
+    DrawImageRotatedF(img, x, y, rot, s.mWidth * 0.5f, s.mHeight * 0.5f, &s);
+}
+
+void Graphics::DrawImageRotatedF(Image* img, float x, float y, double rot, float rotCenterX, float rotCenterY, const Rect* src) {
     if (!mRenderer || !img || !img->mTexture) return;
     Rect s = src ? *src : Rect(0, 0, img->mWidth, img->mHeight);
     if (s.mWidth <= 0 || s.mHeight <= 0) return;
@@ -172,16 +178,37 @@ void Graphics::DrawImageRotatedF(Image* img, float x, float y, double rot, const
     float dy = y + mTransY;
     float dw = static_cast<float>(s.mWidth);
     float dh = static_cast<float>(s.mHeight);
+    float cx = rotCenterX;
+    float cy = rotCenterY;
     if (mScaleX != 1.0f || mScaleY != 1.0f) {
         dx = mScaleOrigX + (dx - mScaleOrigX) * mScaleX;
         dy = mScaleOrigY + (dy - mScaleOrigY) * mScaleY;
         dw *= mScaleX;
         dh *= mScaleY;
+        cx *= mScaleX;
+        cy *= mScaleY;
     }
     SDL_FRect dr{dx, dy, dw, dh};
-    SDL_FPoint center{dw * 0.5f, dh * 0.5f};
+    SDL_FPoint center{cx, cy};
     double deg = -rot * (180.0 / M_PI);
     SDL_RenderCopyExF(mRenderer, img->mTexture, &sr, &dr, deg, &center, SDL_FLIP_NONE);
+}
+
+void Graphics::DrawImageScaledF(Image* img, float x, float y, float scaleX, float scaleY, const Rect* src) {
+    if (!mRenderer || !img || !img->mTexture) return;
+    Rect s = src ? *src : Rect(0, 0, img->mWidth, img->mHeight);
+    if (s.mWidth <= 0 || s.mHeight <= 0) return;
+    Transform tr;
+    tr.Scale(scaleX, scaleY);
+    DrawImageTransformF(img, tr, x + s.mWidth * 0.5f, y + s.mHeight * 0.5f, &s);
+}
+
+void Graphics::DrawImageStretched(Image* img, const Rect& dst, const Rect& src) {
+    if (!mRenderer || !img || !img->mTexture || dst.mWidth <= 0 || dst.mHeight <= 0 || src.mWidth <= 0 || src.mHeight <= 0) return;
+    ApplyTexState(img->mTexture);
+    SDL_Rect sr{src.mX, src.mY, src.mWidth, src.mHeight};
+    SDL_FRect dr{dst.mX + mTransX, dst.mY + mTransY, static_cast<float>(dst.mWidth), static_cast<float>(dst.mHeight)};
+    SDL_RenderCopyF(mRenderer, img->mTexture, &sr, &dr);
 }
 
 void Graphics::DrawImageTransformF(Image* img, Transform& transform, float cx, float cy, const Rect* src) {

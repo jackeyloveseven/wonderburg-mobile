@@ -4,6 +4,7 @@
 #include "EffectsMgr.h"
 #include "Renderer.h"
 #include "MainScreen.h"
+#include "MapScreen.h"
 #include <SDL.h>
 #include <cstdio>
 
@@ -15,11 +16,19 @@ WonderburgApp::~WonderburgApp() {
         delete mMainScreen;
         mMainScreen = nullptr;
     }
+    if (mMapScreen) {
+        mWidgetMgr.RemoveWidget(mMapScreen);
+        delete mMapScreen;
+        mMapScreen = nullptr;
+    }
 }
 
 void WonderburgApp::OnInitDone() {
     MetaDB::Inst().Load("Project_en.met");
-    ProfileMgr::Inst().Load();
+    ProfileMgr::Inst().Load(mHeadless);
+    if (mUnlockChapter >= 0) {
+        ProfileMgr::Inst().SetChapterProgress(mUnlockChapter);
+    }
 
     mResourceMgr.ParseResourcesFile("Properties/resources.xml");
     mResourceMgr.LoadGroup("Init");
@@ -31,8 +40,55 @@ void WonderburgApp::OnInitDone() {
     EffectsMgr::Inst().Init(&mResourceMgr);
     Renderer::Inst().Init(&mResourceMgr);
 
+    if (mStartScreen == "map") {
+        ShowMapScreen();
+    } else {
+        ShowMainScreen(false, true);
+    }
+}
+
+void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
+    if (mMapScreen) {
+        mWidgetMgr.RemoveWidget(mMapScreen);
+        delete mMapScreen;
+        mMapScreen = nullptr;
+    }
+    if (mMainScreen) {
+        mWidgetMgr.RemoveWidget(mMainScreen);
+        delete mMainScreen;
+        mMainScreen = nullptr;
+    }
     mMainScreen = new MainScreen(this);
+    mMainScreen->InitIntro(fadeIn, playIntro);
     mWidgetMgr.AddWidget(mMainScreen);
+}
+
+void WonderburgApp::ShowMapScreen() {
+    if (mMainScreen) {
+        mWidgetMgr.RemoveWidget(mMainScreen);
+        delete mMainScreen;
+        mMainScreen = nullptr;
+    }
+    if (mMapScreen) {
+        mWidgetMgr.RemoveWidget(mMapScreen);
+        delete mMapScreen;
+        mMapScreen = nullptr;
+    }
+    mMapScreen = new MapScreen(this);
+    mWidgetMgr.AddWidget(mMapScreen);
+}
+
+void WonderburgApp::StartLevel(int levelIdx) {
+    SDL_Log("StartLevel(%d) requested (M3 Board/GameLogic pending)", levelIdx + 1);
+    if (mMapScreen) {
+        char buf[96];
+        if (levelIdx < 32) {
+            std::snprintf(buf, sizeof(buf), "第 %d 关（M3 关卡引擎即将接入）", levelIdx + 1);
+        } else {
+            std::snprintf(buf, sizeof(buf), "奖金关卡 %d（M3 关卡引擎即将接入）", levelIdx - 31);
+        }
+        mMapScreen->OpenNoticeDialog(Sexy::Utf8ToU16(buf));
+    }
 }
 
 int WonderburgApp::RunSelfTest() {

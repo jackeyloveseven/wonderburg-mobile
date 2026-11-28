@@ -17,6 +17,8 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
         if (a == "--self-test") mSelfTest = true;
         else if (a == "--headless") mHeadless = true;
         else if (a == "--screenshot" && i + 1 < argc) mScreenshotPath = argv[++i];
+        else if (a == "--screen" && i + 1 < argc) mStartScreen = argv[++i];
+        else if (a == "--unlock" && i + 1 < argc) mUnlockChapter = std::atoi(argv[++i]);
         else if (a == "--ticks" && i + 1 < argc) mTargetTicks = std::atoi(argv[++i]);
         else if (a == "--hover" && i + 2 < argc) {
             mHasHover = true;
@@ -172,7 +174,8 @@ int SexyAppBase::Run() {
             if (mHasHover && t == std::max(0, mTargetTicks - 25)) {
                 mWidgetMgr.MouseMove(mHoverX, mHoverY);
             }
-            if (mHasClick && t == mTargetTicks - 2) {
+            if (mHasClick && t == std::max(0, mTargetTicks - 15)) {
+                mWidgetMgr.MouseMove(mClickX, mClickY);
                 mWidgetMgr.MouseDown(mClickX, mClickY, 0);
                 mWidgetMgr.MouseUp(mClickX, mClickY, 0);
             }
