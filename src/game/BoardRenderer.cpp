@@ -32,6 +32,14 @@ static void DrawShadowString(Sexy::Graphics* g, const std::u16string& text, int 
     g->DrawString(text, x, y);
 }
 
+static void DrawFittedShadowString(Sexy::Graphics* g, const std::u16string& text, int boxX, int boxW, int baselineY,
+                                 const Sexy::Color& col, int justification = -1, int padX = 2, float minScale = 0.58f) {
+    g->SetColor(Sexy::Color(0, 0, 0, 145));
+    g->DrawFittedString(text, boxX + 1, boxW, baselineY + 1, justification, padX, minScale);
+    g->SetColor(col);
+    g->DrawFittedString(text, boxX, boxW, baselineY, justification, padX, minScale);
+}
+
 static Sexy::Color LerpColor(const Sexy::Color& a, const Sexy::Color& b, float t) {
     t = std::clamp(t, 0.0f, 1.0f);
     return Sexy::Color(
@@ -125,7 +133,26 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
 
     if (bImg) {
         int cel = GetPlotCel(p, bImg);
-        if (p.isCursed && bImg->mNumRows >= 11) {
+        if (p.jobType == PlotJobType::BUILD) {
+            float stage = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f) * 5.0f;
+            int c0 = std::clamp((int)std::floor(stage), 0, std::min(4, bImg->mNumRows - 1));
+            int c1 = std::min(c0 + 1, std::min(5, bImg->mNumRows - 1));
+            float blend = stage - (float)c0;
+            g->DrawImageCel(bImg, x, y, c0);
+            if (c1 != c0 && blend > 0.02f) {
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 255, 255, (int)(blend * 255.0f)));
+                g->DrawImageCel(bImg, x, y, c1);
+                g->SetColorizeImages(false);
+            }
+        } else if (p.jobType == PlotJobType::DEMOLISH) {
+            g->DrawImageCel(bImg, x, y, cel);
+            if (Sexy::Image* destImg = GetImg(res, "IMAGE_DESTROING")) {
+                int maxRow = std::max(0, destImg->mNumRows - 1);
+                int dCel = std::clamp((int)(p.jobProgress / 100.0f * (float)(maxRow + 1)), 0, maxRow);
+                g->DrawImageCel(destImg, x, y, dCel);
+            }
+        } else if (p.isCursed && bImg->mNumRows >= 11) {
             int curseCel = std::clamp(10 + ((p.curseKind - 1) % 4), 10, bImg->mNumRows - 1);
             g->DrawImageCel(bImg, x, y, cel);
             g->SetColorizeImages(true);
@@ -185,16 +212,41 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
             int sx = x + 128 - (step * p.upgradeLevel) / 2 + starOff.x;
             int sy = y + starOff.y;
             for (int s = 0; s < p.upgradeLevel; ++s) {
-                g->DrawImage(star, sx + s * step, sy);
+                if (s == p.upgradeLevel - 1 && p.starPopTimer > 0.0f) {
+                    float t = p.starPopTimer / 0.75f; // 1 -> 0
+                    float sc = 1.0f + 0.65f * std::sin(t * 3.1415926f);
+                    float cx = (float)(sx + s * step) + (float)star->mWidth * 0.5f;
+                    float cy = (float)sy + (float)star->mHeight * 0.5f;
+                    g->PushState();
+                    g->SetScale(sc, sc, cx, cy);
+                    g->DrawImage(star, sx + s * step, sy);
+                    g->PopState();
+                } else {
+                    g->DrawImage(star, sx + s * step, sy);
+                }
+            }
+            if (p.hasPermit) {
+                if (Sexy::Image* perm = GetImg(res, "IMAGE_BUILDING_PERMITED")) {
+                    Sexy::Point pOff = db.GetPoint(0x7e); // (-15, -13)
+                    g->DrawImage(perm, sx + p.upgradeLevel * step + pOff.x, sy + pOff.y);
+                }
             }
         }
     }
 
-    // Broken icon at front base (MetaDB 0x80.y + 0x7d.y = 190 - 42 = 148 per FUN_0044cb20)
-    if (p.isBroken && p.jobType == PlotJobType::NONE) {
+    // Broken icon at front base (fades smoothly during REPAIR per FUN_0044cb20)
+    if (p.isBroken && (p.jobType == PlotJobType::NONE || p.jobType == PlotJobType::REPAIR)) {
         if (Sexy::Image* broken = GetImg(res, "IMAGE_BUILDING_BROKEN")) {
-            int by = y + db.GetPoint(0x80).y + db.GetPoint(0x7d).y + (int)(std::sin(bounceTime * 4.0f) * 2.0f);
-            g->DrawImage(broken, x + 128 - broken->mWidth / 2, by);
+            int alpha = (p.jobType == PlotJobType::REPAIR)
+                ? (int)(std::clamp(1.0f - p.jobProgress / 100.0f, 0.0f, 1.0f) * 255.0f)
+                : 255;
+            if (alpha > 4) {
+                int by = y + db.GetPoint(0x80).y + db.GetPoint(0x7d).y + (int)(std::sin(bounceTime * 4.0f) * 2.0f);
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 255, 255, alpha));
+                g->DrawImage(broken, x + 128 - broken->mWidth / 2, by);
+                g->SetColorizeImages(false);
+            }
         }
     }
 
@@ -211,7 +263,22 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
         }
     }
 
-    // Job progress bar + swinging hammer
+    // Buyer offer speech bubble (FUN_0044cb20: IMAGE_BUILDING_BUY_MESSAGE + '价格$%s')
+    if (p.isOwned && p.hasOffer) {
+        if (Sexy::Image* buyMsg = GetImg(res, "IMAGE_BUILDING_BUY_MESSAGE")) {
+            int bx = x + 128 - buyMsg->mWidth / 2;
+            int by = y + 48 + (int)(std::sin(bounceTime * 4.0f) * 3.0f);
+            g->DrawImage(buyMsg, bx, by);
+            if (Sexy::ImageFont* fnt = GetFnt(res, "FONT_TEXT")) {
+                g->SetFont(fnt);
+                std::u16string priceTxt = u"价格$" + GameLogic::Inst().FormatMoney(p.offerPrice);
+                DrawFittedShadowString(g, priceTxt, bx - 20, buyMsg->mWidth + 40, by + buyMsg->mHeight + 14,
+                                       Sexy::Color(255, 238, 121, 255), 0, 2, 0.72f);
+            }
+        }
+    }
+
+    // Job progress bar + authentic construction/upgrade/repair tool animations (2_effects.c:9120-9245)
     if (p.jobType != PlotJobType::NONE) {
         Sexy::Image* barFill = GetImg(res, "IMAGE_EFFECT_INDICATE_BAR");
         Sexy::Image* barBg = GetImg(res, "IMAGE_EFFECT_INDICATE_BAR_BG");
@@ -232,10 +299,30 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
             g->DrawImage(barBg, bx, by);
         }
         if (p.arrivedWorkers > 0) {
-            if (Sexy::Image* hummer = GetImg(res, "IMAGE_EFFECT_HUMMER")) {
-                double ang = std::sin(p.hammerPhase) * 0.55;
-                g->DrawImageRotatedF(hummer, p.doorPos.x - (float)hummer->mWidth * 0.5f,
-                                     p.doorPos.y - 44.0f, ang);
+            float cx = (float)x + 128.0f;
+            float cy = (float)y + 112.0f;
+            if (p.jobType == PlotJobType::UPGRADE) {
+                if (Sexy::Image* h2 = GetImg(res, "IMAGE_EFFECT_HUMMER2")) {
+                    double ang = std::sin(p.hammerPhase * 1.1f) * 0.55;
+                    g->DrawImageRotatedF(h2, cx - 36.0f, cy - 26.0f, ang, 45.0f, 39.0f);
+                }
+                if (Sexy::Image* brush = GetImg(res, "IMAGE_EFFECT_BRUSH")) {
+                    float sw = std::sin(p.hammerPhase * 0.85f) * 14.0f;
+                    float sh = std::cos(p.hammerPhase * 1.7f) * 5.0f;
+                    g->DrawImageRotatedF(brush, cx + 2.0f + sw, cy - 12.0f + sh, std::sin(p.hammerPhase * 0.85f) * 0.25);
+                }
+            } else {
+                if (Sexy::Image* hummer = GetImg(res, "IMAGE_EFFECT_HUMMER")) {
+                    double ang = std::sin(p.hammerPhase) * 0.55;
+                    g->DrawImageRotatedF(hummer, cx - 36.0f, cy - 24.0f, ang, 45.0f, 39.0f);
+                }
+                if (p.jobType == PlotJobType::BUILD || p.jobType == PlotJobType::REPAIR) {
+                    if (Sexy::Image* saw = GetImg(res, "IMAGE_EFFECT_SAW")) {
+                        float dx = std::sin(p.hammerPhase * 0.9f) * 10.0f;
+                        float dy = -std::sin(p.hammerPhase * 0.9f) * 6.0f;
+                        g->DrawImageF(saw, cx + 6.0f + dx, cy - 10.0f + dy);
+                    }
+                }
             }
         }
     }
@@ -328,16 +415,16 @@ static void DrawBoardLeftInfo(Sexy::Graphics* g, Sexy::ResourceManager* res, con
     Sexy::ImageFont* fntLbl = GetFnt(res, "FONT_LABEL");
     if (!fntLbl) fntLbl = fntTxt;
 
-    int y = 668;
+    int y = 666;
     if (fntTxt && !info.title.empty()) {
         g->SetFont(fntTxt);
-        DrawShadowString(g, info.title, 22, y, Sexy::Color(255, 240, 175, 255));
+        DrawFittedShadowString(g, info.title, 18, 184, y, Sexy::Color(255, 240, 175, 255), -1, 2, 0.65f);
         y += 22;
     }
     if (fntLbl) {
         g->SetFont(fntLbl);
         for (const auto& line : info.descLines) {
-            DrawShadowString(g, line, 22, y, Sexy::Color::White);
+            DrawFittedShadowString(g, line, 18, 184, y, Sexy::Color::White, -1, 2, 0.65f);
             y += 20;
         }
         for (const auto& row : info.costRows) {
@@ -348,7 +435,7 @@ static void DrawBoardLeftInfo(Sexy::Graphics* g, Sexy::ResourceManager* res, con
                 g->DrawImage(mark, 20, y - 19);
             }
             Sexy::Color col = row.met ? Sexy::Color::White : Sexy::Color(255, 82, 52, 255);
-            DrawShadowString(g, row.text, 54, y, col);
+            DrawFittedShadowString(g, row.text, 52, 150, y, col, -1, 2, 0.65f);
             y += 24;
         }
     }
@@ -752,18 +839,19 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
     if (!fnt) fnt = GetFnt(mRes, "FONT_TEXT");
 
     const int boxW = 480;
-    const int padX = 20;
-    const int padY = 16;
-    const int lineH = 22;
+    const int padX = 32;
+    const int padY = 22;
+    const int lineH = 24;
     int textW = boxW - padX * 2;
-    int wrappedH = 44;
+    int wrappedH = 48;
     if (fnt) {
         g->SetFont(fnt);
-        wrappedH = std::max(44, g->WriteWordWrapped(Sexy::Rect(0, 0, textW, 200), tut.text, lineH, -1));
+        wrappedH = std::max(48, g->WriteWordWrapped(Sexy::Rect(0, 0, textW, 240), tut.text, lineH, -1, false));
     }
-    int extraClickH = tut.waitingClick ? 20 : 0;
-    int boxH = std::max(78, wrappedH + padY * 2 + extraClickH);
-    Sexy::Rect boxR(192, 434, boxW, boxH);
+    int extraClickH = tut.waitingClick ? 22 : 0;
+    int boxH = std::max(96, wrappedH + padY * 2 + extraClickH);
+    int boxY = std::min(434, 524 - boxH);
+    Sexy::Rect boxR(192, boxY, boxW, boxH);
 
     // Pulsing glow around bubble when waiting for click (FUN_0045cd60)
     if (tut.waitingClick) {
@@ -805,29 +893,11 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
         }
     }
 
-    // Bouncing pointer arrow aimed at true plot / tab / button positions
+    // Bouncing pointer arrow computed dynamically from live button/plot rects
     if (Sexy::Image* arrow = GetImg(mRes, "IMAGE_EFFECT_ARROW")) {
-        int tx = -1, ty = -1;
-        switch (tut.step) {
-            case 2:  tx = 62;  ty = 538; break; // Goals tab
-            case 3:
-            case 16: tx = 575; ty = 305; break; // Empty Plot 3 center=(575,366)
-            case 4:
-            case 5:  tx = 384; ty = 646; break; // Sell root button
-            case 10: tx = 144; ty = 538; break; // Spells tab
-            case 11: tx = 237; ty = 646; break; // Hire 1 worker button
-            case 13: tx = 228; ty = 538; break; // Materials tab
-            case 14: tx = 287; ty = 646; break; // Buy wood pack 0
-            case 17: tx = 490; ty = 646; break; // Houses category button
-            case 18: tx = 321; ty = 646; break; // Build Cottage button
-            case 21: tx = 335; ty = 125; break; // Broken Plot 1 center=(335,176)
-            case 22: tx = 449; ty = 646; break; // Repair button
-            case 24: tx = 449; ty = 646; break; // Upgrade button
-            case 27: tx = 40;  ty = 65;  break; // Radial timer
-            case 28: tx = 220; ty = 38;  break; // Money / Resources bar
-            default: break;
-        }
-        if (tx >= 0) {
+        int tx = gl.mTutorialArrowTarget.x;
+        int ty = gl.mTutorialArrowTarget.y;
+        if (tx >= 0 && ty >= 0) {
             float bob = std::sin(bounceTime * 6.0f) * 8.0f;
             g->DrawImage(arrow, tx - arrow->mWidth / 2, (int)(ty - arrow->mHeight + bob));
         }

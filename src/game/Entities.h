@@ -25,12 +25,17 @@ struct PlotState {
     bool isOwned = false;
     bool isBroken = false;
     bool isForSale = false;
+    bool hasOffer = false;
+    int offerPrice = 0;
+    float saleTimer = 0.0f;
+    float saleDuration = 7.0f;
     bool isReinforced = false;
     bool isCursed = false;
     bool isProtected = false;
+    bool hasPermit = false;
     int curseKind = 0;    // 0=none, 1..6 = episode 2..7 curses
     float curseAnim = 0.0f;
-    int upgradeLevel = 0; // 0..3
+    int upgradeLevel = 0; // 0..3 (or 4 with Permit)
 
     PlotJobType jobType = PlotJobType::NONE;
     int targetBuildingType = 0;
@@ -45,6 +50,8 @@ struct PlotState {
     float onSaleAnim = 0.0f;
     float hammerPhase = 0.0f;
     float dustTimer = 0.0f;
+    float graceTimer = 0.0f;
+    float starPopTimer = 0.0f;
     int repairCount = 0;
 };
 

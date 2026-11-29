@@ -289,7 +289,7 @@ int Graphics::WriteString(const std::u16string& s, int x, int y, int width, int 
     return strW;
 }
 
-int Graphics::WriteWordWrapped(const Rect& rect, const std::u16string& s, int lineSpacing, int justification) {
+int Graphics::WriteWordWrapped(const Rect& rect, const std::u16string& s, int lineSpacing, int justification, bool drawString) {
     if (!mFont) return 0;
     if (lineSpacing < 0) lineSpacing = mFont->GetLineSpacing();
     int y = rect.mY + mFont->GetAscent();
@@ -315,6 +315,18 @@ int Graphics::WriteWordWrapped(const Rect& rect, const std::u16string& s, int li
                     if (j > i && w + cw > rect.mWidth) {
                         if (lastSpace != std::u16string::npos && lastSpace > i) {
                             j = lastSpace;
+                        } else if (j + 1 <= para.size() && j > i + 1) {
+                            // Keep trailing punctuation with the preceding line if possible, or pull 1 char down
+                            char16_t ch = para[j];
+                            if (ch == u'.' || ch == u',' || ch == u'!' || ch == u'?' ||
+                                ch == u'。' || ch == u'，' || ch == u'！' || ch == u'？' || ch == u'、') {
+                                if (w + cw <= rect.mWidth + 8) {
+                                    w += cw;
+                                    ++j;
+                                } else {
+                                    --j;
+                                }
+                            }
                         }
                         break;
                     }
@@ -322,7 +334,9 @@ int Graphics::WriteWordWrapped(const Rect& rect, const std::u16string& s, int li
                     ++j;
                 }
                 std::u16string line = para.substr(i, j - i);
-                WriteString(line, rect.mX, y, rect.mWidth, justification, true);
+                if (drawString) {
+                    WriteString(line, rect.mX, y, rect.mWidth, justification, true);
+                }
                 y += lineSpacing;
                 i = j;
                 while (i < para.size() && para[i] == u' ') ++i;
@@ -332,6 +346,33 @@ int Graphics::WriteWordWrapped(const Rect& rect, const std::u16string& s, int li
         pos = nl + 1;
     }
     return y - rect.mY;
+}
+
+void Graphics::DrawFittedString(const std::u16string& s, int boxX, int boxW, int baselineY,
+                                int justification, int padX, float minScale) {
+    if (!mFont || s.empty() || boxW <= 0) return;
+    int maxW = std::max(8, boxW - padX * 2);
+    int tw = mFont->StringWidth(s);
+    if (tw <= maxW) {
+        WriteString(s, boxX + padX, baselineY, maxW, justification, true);
+        return;
+    }
+    float scale = std::clamp(static_cast<float>(maxW) / static_cast<float>(tw), minScale, 1.0f);
+    float ox = static_cast<float>(boxX + padX);
+    if (justification == 0) ox = static_cast<float>(boxX) + static_cast<float>(boxW) * 0.5f;
+    else if (justification == 1) ox = static_cast<float>(boxX + boxW - padX);
+    float oy = static_cast<float>(baselineY) - static_cast<float>(mFont->GetAscent()) * 0.5f;
+
+    PushState();
+    SetScale(scale, scale, ox, oy);
+    if (justification == 0) {
+        mFont->DrawString(this, s, static_cast<int>(ox) - tw / 2, baselineY, mColor);
+    } else if (justification == 1) {
+        mFont->DrawString(this, s, static_cast<int>(ox) - tw, baselineY, mColor);
+    } else {
+        mFont->DrawString(this, s, static_cast<int>(ox), baselineY, mColor);
+    }
+    PopState();
 }
 
 } // namespace Sexy

@@ -38,6 +38,7 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
 }
 
 bool SexyAppBase::Init() {
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     Uint32 sdlFlags = SDL_INIT_VIDEO | (mHeadless ? 0u : SDL_INIT_AUDIO);
@@ -63,7 +64,7 @@ bool SexyAppBase::Init() {
     Uint32 winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
     if (mHeadless) winFlags |= SDL_WINDOW_HIDDEN;
 #ifdef __ANDROID__
-    winFlags = SDL_WINDOW_FULLSCREEN | SDL_WINDOW_RESIZABLE;
+    winFlags = SDL_WINDOW_FULLSCREEN;
 #endif
     mWindow = SDL_CreateWindow("Wonderburg", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                LOGICAL_W, LOGICAL_H, winFlags);

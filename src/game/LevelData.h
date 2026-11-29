@@ -36,17 +36,19 @@ struct MapPropInit {
 
 struct EconomyConfig {
     std::vector<std::u16string> buildingNames; // 19 entries: [0]=empty, [1..18]=buildings
-    std::vector<Sexy::Rect> rentByStars;       // 18 entries: x,y,w,h = stars 0..3
-    std::vector<int> buildCost;                // 18 entries (slice 0xeb / 0xef)
+    std::vector<int> rentBase;                 // 18 entries (slice 0xeb)
+    std::vector<int> rentUpgradeStep;          // 18 entries (slice 0xec)
+    std::vector<int> rentBonus;                // 18 entries (slice 0xed)
     std::vector<int> buyBuildingPrice;         // 18 entries (slice 0xee)
-    std::vector<int> sellBuildingPrice;        // 18 entries (slice 0xf5 / 0xef)
-    std::vector<int> repairCost;               // 18 entries (slice 0xf5)
-    std::vector<int> upgradeCost;              // 18 entries (slice 0xef / 0xf5)
+    std::vector<int> upgradeValueStep;         // 18 entries (slice 0xef)
+    std::vector<int> bonusValue;               // 19 entries (slice 0xe5)
     std::vector<int> buildWood;                // 20 entries (slice 0xf0)
     std::vector<int> reinforceWood;            // 6 entries (slice 0xf1)
-    std::vector<int> upgradeWood;              // 18 entries (slice 0xf2)
-    std::vector<int> repairWood;               // 18 entries (slice 0xf3)
-    std::vector<int> demolishWoodRefund;       // 18 entries (slice 0xf3/2)
+    std::vector<int> repairWood;               // 18 entries (slice 0xf2)
+    std::vector<int> upgradeWood;              // 18 entries (slice 0xf3)
+    std::vector<int> protectCost;              // 6 entries (slice 0xf4)
+    std::vector<int> uncurseCost;              // 18 entries (slice 0xf5)
+    std::vector<int> permitCost;               // 18 entries (slice 0xfa)
     std::vector<int> blueprintCost;            // 18 entries (slice 0xf8)
     std::vector<int> materialPackQty;          // 6 entries (slice 0xf6)
     std::vector<int> materialPackCost;         // 6 entries (slice 0xf9)
@@ -58,6 +60,7 @@ struct EconomyConfig {
     std::vector<Sexy::Rect> workersReqUpgrade; // 18 entries (slice 0x104)
     std::vector<int> unlockLevelByBldg;        // 18 entries (slice 0xfc)
     std::vector<Sexy::Point> doorOffsets;      // 19 entries (slice 200)
+    std::vector<float> plotGraceSec;           // 6 entries (slice 0xca)
 
     void LoadFromMetaDB();
     Sexy::Point GetDoorOffset(int bldgType) const;
@@ -66,12 +69,13 @@ struct EconomyConfig {
     int GetUpgradeWood(int bldgType, int currentStars) const;
     int GetBuildWood(int bldgType) const;
     int GetRepairWood(int bldgType) const;
-    int GetRepairCost(int bldgType) const;
     int GetReinforceWood(int bldgType) const;
     int GetProtectCost(int bldgType) const;
     int GetUncurseCost(int bldgType) const;
-    int GetBuyPrice(int bldgType, bool isOwnedLot) const;
-    int GetSellPrice(int bldgType, int stars) const;
+    int GetPermitCost(int bldgType) const;
+    int GetBuildingValue(int bldgType, int stars, bool hasBonus = false) const;
+    int GetBuyPrice(int bldgType, int stars = 0) const;
+    int GetSellPrice(int bldgType, int stars = 0) const;
 };
 
 struct LevelConfig {
@@ -81,6 +85,8 @@ struct LevelConfig {
     int startWorkers = 0;
     int levelTimeSec = 750;
     int expertTimeSec = 550;
+    float breakMinSec = 90.0f;
+    float breakMaxSec = 100.0f;
     std::vector<RoadNodeInit> roadNodes;
     std::vector<PlotInit> plots;
     std::vector<GoalInit> goals;

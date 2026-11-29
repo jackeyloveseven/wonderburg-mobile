@@ -29,7 +29,7 @@ void ButtonWidget::Draw(Graphics* g) {
         g->SetFont(mFont);
         g->SetColor(mIsOver ? mColors[COLOR_LABEL_HILITE] : mColors[COLOR_LABEL]);
         int ty = (mHeight - mFont->GetAscent()) / 2 + mFont->GetAscent() + mTextOffsetY;
-        g->WriteString(mLabel, mTextOffsetX, ty, mWidth, mLabelJustify, true);
+        g->DrawFittedString(mLabel, mTextOffsetX, mWidth, ty, mLabelJustify, 6, 0.55f);
     }
 }
 

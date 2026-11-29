@@ -23,6 +23,15 @@ static void ReadRectSlice(int sliceIdx, std::vector<Sexy::Rect>& out) {
     out.assign(ptr, ptr + len);
 }
 
+static void ReadFloatSlice(int sliceIdx, std::vector<float>& out) {
+    out.clear();
+    const MetaDB& db = MetaDB::Inst();
+    int len = db.GetArrayLen(sliceIdx);
+    const float* ptr = db.GetFloatArray(sliceIdx);
+    if (!ptr || len <= 0) return;
+    out.assign(ptr, ptr + len);
+}
+
 void EconomyConfig::LoadFromMetaDB() {
     const MetaDB& db = MetaDB::Inst();
 
@@ -33,16 +42,19 @@ void EconomyConfig::LoadFromMetaDB() {
         buildingNames.assign(names, names + nNames);
     }
 
-    ReadRectSlice(0xe6, rentByStars);
-    ReadIntSlice(0xeb, buildCost);
+    ReadIntSlice(0xeb, rentBase);
+    ReadIntSlice(0xec, rentUpgradeStep);
+    ReadIntSlice(0xed, rentBonus);
     ReadIntSlice(0xee, buyBuildingPrice);
-    ReadIntSlice(0xef, sellBuildingPrice);
-    ReadIntSlice(0xf5, repairCost);
-    ReadIntSlice(0xec, upgradeCost);
+    ReadIntSlice(0xef, upgradeValueStep);
+    ReadIntSlice(0xe5, bonusValue);
     ReadIntSlice(0xf0, buildWood);
     ReadIntSlice(0xf1, reinforceWood);
-    ReadIntSlice(0xf2, upgradeWood);
-    ReadIntSlice(0xf3, repairWood);
+    ReadIntSlice(0xf2, repairWood);
+    ReadIntSlice(0xf3, upgradeWood);
+    ReadIntSlice(0xf4, protectCost);
+    ReadIntSlice(0xf5, uncurseCost);
+    ReadIntSlice(0xfa, permitCost);
     ReadIntSlice(0xf8, blueprintCost);
     ReadIntSlice(0xf6, materialPackQty);
     ReadIntSlice(0xf9, materialPackCost);
@@ -53,6 +65,7 @@ void EconomyConfig::LoadFromMetaDB() {
     ReadIntSlice(0x103, workersReqRepair);
     ReadRectSlice(0x104, workersReqUpgrade);
     ReadIntSlice(0xfc, unlockLevelByBldg);
+    ReadFloatSlice(0xca, plotGraceSec);
 
     doorOffsets.clear();
     int nDoors = db.GetArrayLen(200);
@@ -69,15 +82,20 @@ Sexy::Point EconomyConfig::GetDoorOffset(int bldgType) const {
 }
 
 int EconomyConfig::GetRent(int bldgType, int stars) const {
-    if (bldgType <= 0 || bldgType > (int)rentByStars.size()) return 0;
-    const Sexy::Rect& r = rentByStars[bldgType - 1];
-    switch (std::clamp(stars, 0, 3)) {
-        case 0: return r.mX;
-        case 1: return r.mY;
-        case 2: return r.mWidth;
-        case 3: return r.mHeight;
+    // Matches FUN_004417f0: only residential buildings 1..6 generate rent
+    if (bldgType < 1 || bldgType > 6) return 0;
+    int idx = bldgType - 1;
+    int base = (idx < (int)rentBase.size()) ? rentBase[idx] : 1000;
+    int step = (idx < (int)rentUpgradeStep.size()) ? rentUpgradeStep[idx] : 200;
+    int st = std::clamp(stars, 0, 4);
+    if (st == 4) {
+        int mult4 = MetaDB::Inst().GetInt(0x49);
+        if (mult4 <= 0) mult4 = 20;
+        return base + mult4 * step;
     }
-    return r.mX;
+    int r = base;
+    for (int i = 1; i <= st; ++i) r += step * i;
+    return r;
 }
 
 int EconomyConfig::GetUpgradeWorkers(int bldgType, int currentStars) const {
@@ -93,7 +111,7 @@ int EconomyConfig::GetUpgradeWorkers(int bldgType, int currentStars) const {
 }
 
 int EconomyConfig::GetUpgradeWood(int bldgType, int currentStars) const {
-    if (bldgType <= 0 || bldgType > (int)upgradeWood.size()) return 25;
+    if (bldgType <= 0 || bldgType > (int)upgradeWood.size()) return 15;
     return upgradeWood[bldgType - 1] * (currentStars + 1);
 }
 
@@ -103,43 +121,53 @@ int EconomyConfig::GetBuildWood(int bldgType) const {
 }
 
 int EconomyConfig::GetRepairWood(int bldgType) const {
-    if (bldgType <= 0 || bldgType > (int)repairWood.size()) return 15;
+    if (bldgType <= 0 || bldgType > (int)repairWood.size()) return 25;
     return repairWood[bldgType - 1];
-}
-
-int EconomyConfig::GetRepairCost(int bldgType) const {
-    if (bldgType <= 0 || bldgType > (int)repairCost.size()) return 1300;
-    return repairCost[bldgType - 1];
 }
 
 int EconomyConfig::GetReinforceWood(int bldgType) const {
     if (bldgType > 0 && bldgType <= (int)reinforceWood.size()) return reinforceWood[bldgType - 1];
-    return 40 + std::clamp(bldgType, 1, 6) * 20;
+    return 75;
 }
 
 int EconomyConfig::GetProtectCost(int bldgType) const {
-    return 25000 + std::clamp(bldgType, 1, 18) * 5000;
+    if (bldgType > 0 && bldgType <= (int)protectCost.size()) return protectCost[bldgType - 1];
+    return 2600;
 }
 
 int EconomyConfig::GetUncurseCost(int bldgType) const {
-    return 15000 + std::clamp(bldgType, 1, 18) * 3000;
+    if (bldgType > 0 && bldgType <= (int)uncurseCost.size()) return uncurseCost[bldgType - 1];
+    return 1300;
 }
 
-int EconomyConfig::GetBuyPrice(int bldgType, bool /*isOwnedLot*/) const {
+int EconomyConfig::GetPermitCost(int bldgType) const {
+    if (bldgType > 0 && bldgType <= (int)permitCost.size()) return permitCost[bldgType - 1];
+    return 13000;
+}
+
+int EconomyConfig::GetBuildingValue(int bldgType, int stars, bool hasBonus) const {
+    // Matches FUN_004418c0
     if (bldgType <= 0) {
         int v = MetaDB::Inst().GetInt(0x4a);
         return v > 0 ? v : 26000;
     }
-    if (bldgType <= (int)buyBuildingPrice.size()) return buyBuildingPrice[bldgType - 1];
-    return 65000;
+    int idx = bldgType - 1;
+    int val = (idx < (int)buyBuildingPrice.size()) ? buyBuildingPrice[idx] : 65000;
+    int step = (idx < (int)upgradeValueStep.size()) ? upgradeValueStep[idx] : 0;
+    int st = std::clamp(stars, 0, 4);
+    for (int i = 1; i <= st; ++i) val += step * i;
+    if (hasBonus && bldgType < (int)bonusValue.size()) {
+        val += bonusValue[bldgType];
+    }
+    return val;
+}
+
+int EconomyConfig::GetBuyPrice(int bldgType, int stars) const {
+    return GetBuildingValue(bldgType, stars, false);
 }
 
 int EconomyConfig::GetSellPrice(int bldgType, int stars) const {
-    if (bldgType <= 0) {
-        return !buyBuildingPrice.empty() ? buyBuildingPrice[0] / 4 : 16000;
-    }
-    int base = (bldgType <= (int)buyBuildingPrice.size()) ? (buyBuildingPrice[bldgType - 1] / 2) : 32500;
-    return base + stars * 10000;
+    return GetBuildingValue(bldgType, stars, false);
 }
 
 LevelConfig LevelConfig::Load(int levelIdx) {
@@ -161,6 +189,13 @@ LevelConfig LevelConfig::Load(int levelIdx) {
     }
     // Radial clock has 16 segments; Meta_GetInt(0x70)=2 red segments; green is first ~11 segments (~68.75%)
     cfg.expertTimeSec = (cfg.levelTimeSec * 11) / 16;
+
+    if (const int32_t* arr = db.GetIntArray(0xd6)) {
+        if (cfg.levelIdx < db.GetArrayLen(0xd6)) cfg.breakMinSec = std::max(10.0f, (float)arr[cfg.levelIdx] / 100.0f);
+    }
+    if (const int32_t* arr = db.GetIntArray(0xd5)) {
+        if (cfg.levelIdx < db.GetArrayLen(0xd5)) cfg.breakMaxSec = std::max(cfg.breakMinSec, (float)arr[cfg.levelIdx] / 100.0f);
+    }
 
     // Road graph: positions at (0x27 + levelIdx), adjacency at (0x4f + levelIdx)
     int roadPtSlice = 0x27 + cfg.levelIdx;

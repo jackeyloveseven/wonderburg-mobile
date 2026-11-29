@@ -87,12 +87,24 @@ public:
 
     // Pending deliveries
     int mPendingWorkers = 0;
+    int mPendingWorkerCost = 0;
     float mWorkerHireTimer = 0.0f;
     float mWorkerHireDuration = 2.0f;
 
     int mPendingWood = 0;
+    int mPendingWoodCost = 0;
     float mWoodDeliveryTimer = 0.0f;
     float mWoodDeliveryDuration = 2.0f;
+
+    int mPendingBlueprint = 0;
+    int mPendingBlueprintCost = 0;
+    float mBlueprintTimer = 0.0f;
+    float mBlueprintDuration = 1.6f;
+
+    // House breakage timers
+    float mBreakTimer = 0.0f;
+    float mNextBreakInterval = 60.0f;
+    float mBrokenReminderTimer = 0.0f;
 
     // UI / Selection state
     int mSelectedPlot = -1;
@@ -120,8 +132,11 @@ public:
     bool HireWorkers(int count);        // 1..3
     bool BuyMaterials(int packIdx);     // 0..5
     bool BuyBlueprint(int bldgType);    // 1..18
+    void CancelActiveOrder(BottomTab tab);
     bool BuyPlot(int plotIdx);
-    bool SellPlot(int plotIdx);
+    bool ToggleForSale(int plotIdx);
+    bool AcceptOffer(int plotIdx);
+    bool DeclineOffer(int plotIdx);
     bool StartBuild(int plotIdx, int bldgType);
     bool StartUpgrade(int plotIdx);
     bool StartRepair(int plotIdx);
@@ -129,16 +144,20 @@ public:
     bool StartReinforce(int plotIdx);
     bool StartProtect(int plotIdx);
     bool StartUncurse(int plotIdx);
+    bool StartPermit(int plotIdx);
     bool CastSpell(int spellIdx); // 0=Speed, 1=Euphoria, 2=Charm
     void TriggerCurseOnPlot(int plotIdx);
 
     // Tutorial
     void SkipTutorial();
     void AdvanceTutorialClick();
+    void SetTutorialArrowTarget(int x, int y) { mTutorialArrowTarget = {x, y}; }
+    Sexy::Point mTutorialArrowTarget{-1, -1};
 
     // Helpers
     int GetTotalRentPerCycle() const;
     int GetOwnedHouseCount() const;
+    int GetMaxUpgradeLevel(const PlotState& p) const;
     bool HasSpecialBuilding(int bldgType) const;
     bool IsSpellUnlocked(int spellIdx) const;
     int GetEffectiveWorkerCost(int count) const;
@@ -153,6 +172,7 @@ private:
     void UpdateVillagerSpawner(float dt);
     void UpdateAgents(float dt);
     void UpdatePlots(float dt);
+    void UpdateBreakage(float dt);
     void UpdateRentCycle(float dt);
     void UpdateDeliveries(float dt);
     void EvaluateGoals();

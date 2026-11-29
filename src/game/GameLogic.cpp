@@ -91,13 +91,31 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
     mRentProgress = 0.0f;
     mRentCycleSec = 10.0f;
     mPendingWorkers = 0;
+    mPendingWorkerCost = 0;
     mWorkerHireTimer = 0.0f;
     mPendingWood = 0;
+    mPendingWoodCost = 0;
     mWoodDeliveryTimer = 0.0f;
+    mPendingBlueprint = 0;
+    mPendingBlueprintCost = 0;
+    mBlueprintTimer = 0.0f;
+    mBreakTimer = 0.0f;
+    mBrokenReminderTimer = 0.0f;
+    bool hasRepairGoal = false;
+    for (const auto& gi : mConfig.goals) {
+        if (gi.type == 5) { hasRepairGoal = true; break; }
+    }
+    if (hasRepairGoal) {
+        mNextBreakInterval = 18.0f + (float)(std::rand() % 5);
+    } else {
+        float span = std::max(1.0f, mConfig.breakMaxSec - mConfig.breakMinSec);
+        mNextBreakInterval = mConfig.breakMinSec + (float)(std::rand() % (int)span);
+    }
     mSpeedSpellTimer = 0.0f;
     mEuphoriaSpellTimer = 0.0f;
     mCharmSpellTimer = 0.0f;
     mCurseEventTimer = 22.0f;
+    mTutorialArrowTarget = {-1, -1};
 
     mSelectedPlot = -1;
     mHoveredPlot = -1;
@@ -129,6 +147,7 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
         ps.isBroken = pi.isBroken;
         ps.upgradeLevel = pi.upgradeLevel;
         ps.isForSale = !pi.isOwned;
+        ps.graceTimer = hasRepairGoal ? 2.0f : 10.0f;
         mPlots.push_back(ps);
     }
 
@@ -276,6 +295,7 @@ void GameLogic::Update(float dt) {
 
     UpdateDeliveries(dt);
     UpdatePlots(dt);
+    UpdateBreakage(dt);
     UpdateAgents(dt);
     UpdateVillagerSpawner(dt);
     UpdateRentCycle(dt);
@@ -335,6 +355,7 @@ void GameLogic::UpdateDeliveries(float dt) {
         if (mWorkerHireTimer >= mWorkerHireDuration) {
             int cnt = mPendingWorkers;
             mPendingWorkers = 0;
+            mPendingWorkerCost = 0;
             mWorkerHireTimer = 0.0f;
             mTotalWorkers += cnt;
             mFreeWorkers += cnt;
@@ -356,6 +377,7 @@ void GameLogic::UpdateDeliveries(float dt) {
         if (mWoodDeliveryTimer >= mWoodDeliveryDuration) {
             mWood += mPendingWood;
             mPendingWood = 0;
+            mPendingWoodCost = 0;
             mWoodDeliveryTimer = 0.0f;
             PlaySfx("SOUND_GAME_ORDER_READY");
             if (mTutorial.active && mTutorial.step == 15) {
@@ -364,12 +386,91 @@ void GameLogic::UpdateDeliveries(float dt) {
             }
         }
     }
+
+    if (mPendingBlueprint > 0) {
+        mBlueprintTimer += dt;
+        if (mBlueprintTimer >= mBlueprintDuration) {
+            int b = mPendingBlueprint;
+            mPendingBlueprint = 0;
+            mPendingBlueprintCost = 0;
+            mBlueprintTimer = 0.0f;
+            if (b >= 1 && b <= 18) mUnlockedBlueprints[b] = true;
+            PlaySfx("SOUND_GAME_ORDER_READY");
+        }
+    }
+}
+
+void GameLogic::UpdateBreakage(float dt) {
+    bool anyBrokenIdle = false;
+    std::vector<int> candidates;
+    for (auto& p : mPlots) {
+        if (p.graceTimer > 0.0f) p.graceTimer = std::max(0.0f, p.graceTimer - dt);
+        if (p.isOwned && p.isBroken && p.jobType != PlotJobType::REPAIR) {
+            anyBrokenIdle = true;
+        }
+        if (p.isOwned && p.buildingType >= 1 && p.buildingType <= 6 &&
+            !p.isBroken && !p.isCursed && !p.isReinforced && !p.isForSale &&
+            p.jobType == PlotJobType::NONE && p.graceTimer <= 0.0f) {
+            candidates.push_back(p.index);
+        }
+    }
+
+    if (anyBrokenIdle) {
+        mBrokenReminderTimer += dt;
+        if (mBrokenReminderTimer >= 15.0f) {
+            mBrokenReminderTimer = 0.0f;
+            PlaySfx("SOUND_GAME_HOUSE_NEED_REPAIRING");
+        }
+    } else {
+        mBrokenReminderTimer = 0.0f;
+    }
+
+    if (mTutorial.active || candidates.empty()) return;
+
+    mBreakTimer += dt;
+    if (mBreakTimer >= mNextBreakInterval) {
+        mBreakTimer = 0.0f;
+        int pick = candidates[std::rand() % candidates.size()];
+        mPlots[pick].isBroken = true;
+        mPlots[pick].hasOffer = false;
+        PlaySfx("SOUND_GAME_HOUSE_NEED_REPAIRING");
+
+        bool needRepairGoal = false;
+        for (const auto& g : mGoals) {
+            if (g.type == 5 && !g.completed) { needRepairGoal = true; break; }
+        }
+        if (needRepairGoal) {
+            mNextBreakInterval = 24.0f + (float)(std::rand() % 10);
+        } else {
+            float span = std::max(1.0f, mConfig.breakMaxSec - mConfig.breakMinSec);
+            mNextBreakInterval = mConfig.breakMinSec + (float)(std::rand() % (int)span);
+        }
+    }
 }
 
 void GameLogic::UpdatePlots(float dt) {
     for (auto& p : mPlots) {
+        if (p.starPopTimer > 0.0f) {
+            p.starPopTimer = std::max(0.0f, p.starPopTimer - dt);
+        }
         if (p.isForSale) {
             p.onSaleAnim += dt * 2.5f;
+        }
+        if (p.isOwned && p.isForSale && p.jobType == PlotJobType::NONE && !p.isBroken) {
+            p.saleTimer += dt;
+            if (!p.hasOffer && p.saleTimer >= p.saleDuration) {
+                p.hasOffer = true;
+                p.saleTimer = 0.0f;
+                p.saleDuration = 12.0f;
+                int baseVal = mEcon.GetBuildingValue(p.buildingType, p.upgradeLevel, false);
+                float mult = 0.92f + (float)(std::rand() % 23) * 0.01f; // 92%..114% (FUN_00441950)
+                p.offerPrice = std::max(1000, ((int)(baseVal * mult) / 100) * 100);
+                PlaySfx("SOUND_GAME_OFFER_AVAILABLE");
+            } else if (p.hasOffer && p.saleTimer >= p.saleDuration) {
+                p.hasOffer = false;
+                p.saleTimer = 0.0f;
+                p.saleDuration = 5.0f + (float)(std::rand() % 5);
+            }
         }
         if (p.isCursed) {
             p.curseAnim += dt * 4.5f;
@@ -415,13 +516,27 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         p.curseKind = 0;
         p.isOwned = true;
         p.isForSale = false;
+        p.hasOffer = false;
+        p.hasPermit = false;
+        if (p.buildingType >= 1 && p.buildingType <= (int)mEcon.plotGraceSec.size()) {
+            p.graceTimer = mEcon.plotGraceSec[p.buildingType - 1];
+        } else {
+            p.graceTimer = 15.0f;
+        }
         mTotalBuiltCount++;
     } else if (doneJob == PlotJobType::UPGRADE) {
-        p.upgradeLevel = std::min(3, p.upgradeLevel + 1);
+        p.upgradeLevel = std::min(GetMaxUpgradeLevel(p), p.upgradeLevel + 1);
+        if (p.upgradeLevel >= 4) p.hasPermit = false;
+        p.starPopTimer = 0.75f;
         mTotalUpgrades++;
     } else if (doneJob == PlotJobType::REPAIR) {
         p.isBroken = false;
         p.repairCount++;
+        if (p.buildingType >= 1 && p.buildingType <= (int)mEcon.plotGraceSec.size()) {
+            p.graceTimer = mEcon.plotGraceSec[p.buildingType - 1];
+        } else {
+            p.graceTimer = 15.0f;
+        }
         mTotalRepairs++;
     } else if (doneJob == PlotJobType::DEMOLISH) {
         p.buildingType = 0;
@@ -430,6 +545,9 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         p.isCursed = false;
         p.isReinforced = false;
         p.isProtected = false;
+        p.hasPermit = false;
+        p.isForSale = false;
+        p.hasOffer = false;
     } else if (doneJob == PlotJobType::REINFORCE) {
         p.isReinforced = true;
         mTotalReinforces++;
@@ -568,7 +686,7 @@ void GameLogic::UpdateRentCycle(float dt) {
         if (mEuphoriaSpellTimer > 0.0f) mult *= 2.0f;
 
         for (const auto& p : mPlots) {
-            if (p.isOwned && p.buildingType > 0 && !p.isBroken && !p.isCursed && p.jobType == PlotJobType::NONE) {
+            if (p.isOwned && p.buildingType > 0 && !p.isBroken && !p.isCursed && !p.isForSale && p.jobType == PlotJobType::NONE) {
                 int r = (int)(mEcon.GetRent(p.buildingType, p.upgradeLevel) * mult);
                 if (r > 0) {
                     collected += r;
@@ -594,7 +712,7 @@ int GameLogic::GetTotalRentPerCycle() const {
     if (HasSpecialBuilding(11)) mult += 0.20f;
     if (mEuphoriaSpellTimer > 0.0f) mult *= 2.0f;
     for (const auto& p : mPlots) {
-        if (p.isOwned && p.buildingType > 0 && !p.isBroken && !p.isCursed && p.jobType == PlotJobType::NONE) {
+        if (p.isOwned && p.buildingType > 0 && !p.isBroken && !p.isCursed && !p.isForSale && p.jobType == PlotJobType::NONE) {
             sum += (int)(mEcon.GetRent(p.buildingType, p.upgradeLevel) * mult);
         }
     }
@@ -620,21 +738,28 @@ bool GameLogic::IsSpellUnlocked(int spellIdx) const {
 
 int GameLogic::GetEffectiveWorkerCost(int count) const {
     int base = (count - 1 < (int)mEcon.workerSpellCost.size()) ? mEcon.workerSpellCost[count - 1] : 65000 * count;
-    if (HasSpecialBuilding(7)) base = (base * 3) / 4;
+    if (HasSpecialBuilding(7)) base /= 2;
     return base;
 }
 
 int GameLogic::GetEffectiveMaterialCost(int packIdx) const {
     if (packIdx < 0 || packIdx >= (int)mEcon.materialPackCost.size()) return 13000;
     int base = mEcon.materialPackCost[packIdx];
-    if (HasSpecialBuilding(8)) base = (base * 3) / 4;
+    if (HasSpecialBuilding(8)) base /= 2;
     return base;
 }
 
 int GameLogic::GetEffectiveUncurseCost(int bldgType) const {
     int base = mEcon.GetUncurseCost(bldgType);
-    if (HasSpecialBuilding(9)) base = (base * 7) / 10;
+    if (HasSpecialBuilding(9)) base /= 2;
     return base;
+}
+
+int GameLogic::GetMaxUpgradeLevel(const PlotState& p) const {
+    if (p.buildingType < 1 || p.buildingType > 6) return 0;
+    int baseMax = MetaDB::Inst().GetInt(0x38);
+    if (baseMax <= 0) baseMax = 3;
+    return p.hasPermit ? (baseMax + 1) : baseMax;
 }
 
 int GameLogic::GetOwnedHouseCount() const {
@@ -834,8 +959,9 @@ bool GameLogic::HireWorkers(int count) {
     }
     mMoney -= cost;
     mPendingWorkers = count;
+    mPendingWorkerCost = cost;
     mWorkerHireTimer = 0.0f;
-    mWorkerHireDuration = 1.4f;
+    mWorkerHireDuration = 1.6f;
     PlaySfx("SOUND_GAME_ORDER_WORKERS");
     TriggerTutorialEvent(TEVT_HIRE_WORKER);
     return true;
@@ -854,15 +980,16 @@ bool GameLogic::BuyMaterials(int packIdx) {
     }
     mMoney -= cost;
     mPendingWood = qty;
+    mPendingWoodCost = cost;
     mWoodDeliveryTimer = 0.0f;
-    mWoodDeliveryDuration = 1.4f;
+    mWoodDeliveryDuration = 1.6f;
     PlaySfx("SOUND_GAME_ORDER_MATERIALS");
     TriggerTutorialEvent(TEVT_BUY_WOOD);
     return true;
 }
 
 bool GameLogic::BuyBlueprint(int bldgType) {
-    if (bldgType < 1 || bldgType > 18 || mUnlockedBlueprints[bldgType]) {
+    if (bldgType < 1 || bldgType > 18 || mUnlockedBlueprints[bldgType] || mPendingBlueprint > 0) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
     }
@@ -872,43 +999,112 @@ bool GameLogic::BuyBlueprint(int bldgType) {
         return false;
     }
     mMoney -= cost;
-    mUnlockedBlueprints[bldgType] = true;
+    mPendingBlueprint = bldgType;
+    mPendingBlueprintCost = cost;
+    mBlueprintTimer = 0.0f;
+    mBlueprintDuration = 1.6f;
     PlaySfx("SOUND_GAME_ORDER_BLUEPRINT");
     return true;
+}
+
+void GameLogic::CancelActiveOrder(BottomTab tab) {
+    if (tab == BottomTab::SPELLS && mPendingWorkers > 0) {
+        mMoney += mPendingWorkerCost;
+        mPendingWorkers = 0;
+        mPendingWorkerCost = 0;
+        mWorkerHireTimer = 0.0f;
+        PlaySfx("SOUND_UI_CLICK");
+    } else if (tab == BottomTab::MATERIALS && mPendingWood > 0) {
+        mMoney += mPendingWoodCost;
+        mPendingWood = 0;
+        mPendingWoodCost = 0;
+        mWoodDeliveryTimer = 0.0f;
+        PlaySfx("SOUND_UI_CLICK");
+    } else if (tab == BottomTab::BLUEPRINTS && mPendingBlueprint > 0) {
+        mMoney += mPendingBlueprintCost;
+        mPendingBlueprint = 0;
+        mPendingBlueprintCost = 0;
+        mBlueprintTimer = 0.0f;
+        PlaySfx("SOUND_UI_CLICK");
+    }
 }
 
 bool GameLogic::BuyPlot(int plotIdx) {
     if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
     auto& p = mPlots[plotIdx];
     if (p.isOwned) return false;
-    int price = mEcon.GetBuyPrice(p.buildingType, false);
-    if (mMoney < price) {
+    int price = mEcon.GetBuyPrice(p.buildingType, p.upgradeLevel);
+    int uncurseBonus = (p.isCursed && p.buildingType > 0) ? GetEffectiveUncurseCost(p.buildingType) : 0;
+    int netCost = std::max(0, price - uncurseBonus);
+    if (mMoney < netCost) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
     }
-    mMoney -= price;
+    mMoney -= netCost;
     p.isOwned = true;
     p.isForSale = false;
+    p.hasOffer = false;
+    p.graceTimer = 15.0f;
     PlaySfx("SOUND_GAME_HOUSE_BOUGHT");
     EvaluateGoals();
     return true;
 }
 
-bool GameLogic::SellPlot(int plotIdx) {
+bool GameLogic::ToggleForSale(int plotIdx) {
     if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
     auto& p = mPlots[plotIdx];
     if (!p.isOwned || p.jobType != PlotJobType::NONE || p.isBroken) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
     }
-    int price = mEcon.GetSellPrice(p.buildingType, p.upgradeLevel);
+    if (!p.isForSale) {
+        p.isForSale = true;
+        p.hasOffer = false;
+        p.saleTimer = 0.0f;
+        p.saleDuration = 5.0f + (float)(std::rand() % 4);
+        PlaySfx("SOUND_GAME_HOUSE_FOR_SALE_PLAYER");
+    } else {
+        p.isForSale = false;
+        p.hasOffer = false;
+        p.saleTimer = 0.0f;
+        PlaySfx("SOUND_GAME_HOUSE_NOT_FOR_SALE");
+    }
+    EvaluateGoals();
+    return true;
+}
+
+bool GameLogic::AcceptOffer(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
+    auto& p = mPlots[plotIdx];
+    if (!p.isOwned || !p.isForSale || !p.hasOffer) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    int price = p.offerPrice;
     mMoney += price;
     p.isOwned = false;
     p.isForSale = true;
+    p.hasOffer = false;
+    p.offerPrice = 0;
+    FloatingRentEffect fx;
+    fx.pos = {p.pos.x + 128.0f, p.pos.y + 88.0f};
+    fx.amount = price;
+    mRentEffects.push_back(fx);
     mSelectedPlot = -1;
     mActiveTab = BottomTab::GOALS;
     PlaySfx("SOUND_GAME_HOUSE_SOLD");
     EvaluateGoals();
+    return true;
+}
+
+bool GameLogic::DeclineOffer(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
+    auto& p = mPlots[plotIdx];
+    if (!p.isOwned || !p.hasOffer) return false;
+    p.hasOffer = false;
+    p.saleTimer = 0.0f;
+    p.saleDuration = 5.0f + (float)(std::rand() % 4);
+    PlaySfx("SOUND_UI_CLICK");
     return true;
 }
 
@@ -991,7 +1187,11 @@ bool GameLogic::StartRepair(int plotIdx) {
 bool GameLogic::StartUpgrade(int plotIdx) {
     if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
     auto& p = mPlots[plotIdx];
-    if (!p.isOwned || p.buildingType == 0 || p.isBroken || p.upgradeLevel >= 3 || p.jobType != PlotJobType::NONE) return false;
+    if (!p.isOwned || p.buildingType < 1 || p.buildingType > 6 || p.isBroken || p.isCursed ||
+        p.upgradeLevel >= GetMaxUpgradeLevel(p) || p.jobType != PlotJobType::NONE) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
     int woodNeed = mEcon.GetUpgradeWood(p.buildingType, p.upgradeLevel);
     int reqWorkers = mEcon.GetUpgradeWorkers(p.buildingType, p.upgradeLevel);
     if (mWood < woodNeed || mFreeWorkers < reqWorkers) {
@@ -1000,6 +1200,8 @@ bool GameLogic::StartUpgrade(int plotIdx) {
     }
 
     mWood -= woodNeed;
+    p.isForSale = false;
+    p.hasOffer = false;
     p.jobType = PlotJobType::UPGRADE;
     p.jobProgress = 0.0f;
     p.jobDuration = 4.0f;
@@ -1022,6 +1224,8 @@ bool GameLogic::StartDemolish(int plotIdx) {
         return false;
     }
 
+    p.isForSale = false;
+    p.hasOffer = false;
     p.jobType = PlotJobType::DEMOLISH;
     p.jobProgress = 0.0f;
     p.jobDuration = 3.0f;
@@ -1036,12 +1240,13 @@ bool GameLogic::StartDemolish(int plotIdx) {
 bool GameLogic::StartReinforce(int plotIdx) {
     if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
     auto& p = mPlots[plotIdx];
-    if (!p.isOwned || p.buildingType <= 0 || p.isReinforced || p.jobType != PlotJobType::NONE) {
+    if (!p.isOwned || p.buildingType < 1 || p.buildingType > 6 || p.isReinforced || p.jobType != PlotJobType::NONE) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
     }
     int woodNeed = mEcon.GetReinforceWood(p.buildingType);
-    if (mWood < woodNeed || mFreeWorkers < 1) {
+    int reqW = (p.buildingType - 1 < (int)mEcon.workersReqReinforce.size()) ? mEcon.workersReqReinforce[p.buildingType - 1] : 1;
+    if (mWood < woodNeed || mFreeWorkers < reqW) {
         PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
         return false;
     }
@@ -1049,11 +1254,30 @@ bool GameLogic::StartReinforce(int plotIdx) {
     p.jobType = PlotJobType::REINFORCE;
     p.jobProgress = 0.0f;
     p.jobDuration = 3.2f;
-    p.workersRequired = 1;
+    p.workersRequired = reqW;
     p.arrivedWorkers = 0;
     p.jobStarted = true;
-    DispatchWorkersToPlot(p, 1);
+    DispatchWorkersToPlot(p, reqW);
     PlaySfx("SOUND_GAME_HOUSE_INSPECT");
+    return true;
+}
+
+bool GameLogic::StartPermit(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= (int)mPlots.size()) return false;
+    auto& p = mPlots[plotIdx];
+    if (!p.isOwned || p.buildingType < 1 || p.buildingType > 6 || !HasSpecialBuilding(10) ||
+        p.upgradeLevel != 3 || p.hasPermit || p.jobType != PlotJobType::NONE) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    int cost = mEcon.GetPermitCost(p.buildingType);
+    if (mMoney < cost) {
+        PlaySfx("SOUND_UI_CLICK_BUTTON_BLOCKED");
+        return false;
+    }
+    mMoney -= cost;
+    p.hasPermit = true;
+    PlaySfx("SOUND_GAME_HOUSE_PERMIT");
     return true;
 }
 
@@ -1233,14 +1457,14 @@ void GameLogic::AdvanceTutorialClick() {
     if (s == 0) mTutorial.step = 1;
     else if (s == 1) mTutorial.step = 2;
     else if (s == 2) mTutorial.step = 3;
-    else if (s == 4) mTutorial.step = 5;
     else if (s == 5) mTutorial.step = 10;
     else if (s == 20) {
-        // Make plot 1 broken so player repairs it (matching original tutorial!)
-        if (mPlots.size() > 1) mPlots[1].isBroken = true;
+        if (mPlots.size() > 1) {
+            mPlots[1].isBroken = true;
+            PlaySfx("SOUND_GAME_HOUSE_NEED_REPAIRING");
+        }
         mTutorial.step = 21;
     }
-    else if (s == 23) mTutorial.step = 24;
     else if (s == 26) mTutorial.step = 27;
     else if (s == 27) mTutorial.step = 28;
     else if (s == 28) mTutorial.step = 29;
@@ -1255,6 +1479,7 @@ void GameLogic::TriggerTutorialEvent(int evt) {
     if (!mTutorial.active) return;
     int s = mTutorial.step;
     if (s == 3 && evt == TEVT_SELECT_EMPTY) mTutorial.step = 4;
+    else if (s == 4 && evt == TEVT_TAB_HOUSES) mTutorial.step = 5;
     else if (s == 10 && evt == TEVT_TAB_SPELLS) mTutorial.step = 11;
     else if (s == 11 && evt == TEVT_HIRE_WORKER) mTutorial.step = 12;
     else if (s == 13 && evt == TEVT_TAB_MATERIALS) mTutorial.step = 14;
@@ -1265,6 +1490,7 @@ void GameLogic::TriggerTutorialEvent(int evt) {
     else if (s == 19 && evt == TEVT_FINISH_BUILD) mTutorial.step = 20;
     else if (s == 21 && evt == TEVT_SELECT_BROKEN) mTutorial.step = 22;
     else if (s == 22 && evt == TEVT_START_REPAIR) mTutorial.step = 23;
+    else if (s == 23 && evt == TEVT_FINISH_REPAIR) mTutorial.step = 24;
     else if (s == 24 && evt == TEVT_START_UPGRADE) mTutorial.step = 25;
     else if (s == 25 && evt == TEVT_FINISH_UPGRADE) mTutorial.step = 26;
     UpdateTutorialText();
@@ -1283,8 +1509,8 @@ void GameLogic::UpdateTutorialText() {
         mTutorial.text = msg;
     }
     int s = mTutorial.step;
-    mTutorial.waitingClick = (s == 0 || s == 1 || s == 2 || s == 4 || s == 5 ||
-                              s == 20 || s == 23 || s == 26 || s == 27 || s == 28 || s == 29);
+    mTutorial.waitingClick = (s == 0 || s == 1 || s == 2 || s == 5 ||
+                              s == 20 || s == 26 || s == 27 || s == 28 || s == 29);
 }
 
 } // namespace Game

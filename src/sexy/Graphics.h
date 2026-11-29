@@ -88,7 +88,9 @@ public:
     int WriteString(const std::u16string& s, int x, int y, int width = -1, int justification = -1,
                     bool drawString = true, int offset = 0, int length = -1);
     int WriteWordWrapped(const Rect& rect, const std::u16string& s, int lineSpacing = -1,
-                         int justification = -1);
+                         int justification = -1, bool drawString = true);
+    void DrawFittedString(const std::u16string& s, int boxX, int boxW, int baselineY,
+                          int justification = 0, int padX = 4, float minScale = 0.58f);
 
 private:
     void ApplyTexState(SDL_Texture* tex);
