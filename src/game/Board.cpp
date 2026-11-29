@@ -1034,7 +1034,7 @@ void Board::SetZoomMode(int mode, bool instant) {
     if (IsWideLayout()) {
         if (meow) {
             if (mZoomMode == 0) {
-                mTargetZoom = std::clamp((float)HudTopY() / 596.0f, 1.00f, 1.10f);
+                mTargetZoom = std::clamp((float)HudTopY() / 628.0f, 0.96f, 1.02f);
             } else if (mZoomMode == 1) {
                 mTargetZoom = std::clamp(fitW * 0.98f, 1.24f, 1.44f);
             } else {
@@ -1055,7 +1055,7 @@ void Board::SetZoomMode(int mode, bool instant) {
         float oldCy = mCamY + (HudTopY() / std::max(0.1f, mCamZoom)) * 0.5f;
         mCamZoom = mTargetZoom;
         mTargetCamX = oldCx - (WorldViewW() / mCamZoom) * 0.5f;
-        mTargetCamY = oldCy - (HudTopY() / mCamZoom) * 0.5f;
+        mTargetCamY = (meow && mZoomMode == 0) ? -28.0f : (oldCy - (HudTopY() / mCamZoom) * 0.5f);
         mCamX = mTargetCamX;
         mCamY = mTargetCamY;
     }
@@ -1101,6 +1101,9 @@ void Board::OnViewportChanged(int newW) {
 }
 
 void Board::ClampCamera() {
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    const float minY = meow ? -34.0f : 0.0f;
+    const float spanY = 630.0f - minY;
     auto clampOne = [&](float& cx, float& cy, float z) {
         float visW = (float)WorldViewW() / std::max(0.1f, z);
         float visH = (float)HudTopY() / std::max(0.1f, z);
@@ -1109,10 +1112,10 @@ void Board::ClampCamera() {
         } else {
             cx = std::clamp(cx, 0.0f, 1024.0f - visW);
         }
-        if (visH >= 630.0f) {
-            cy = 0.0f;
+        if (visH >= spanY) {
+            cy = minY;
         } else {
-            cy = std::clamp(cy, 0.0f, 630.0f - visH);
+            cy = std::clamp(cy, minY, 630.0f - visH);
         }
     };
     clampOne(mTargetCamX, mTargetCamY, mTargetZoom);
@@ -1425,7 +1428,7 @@ void Board::UpdateF(float dtFrac) {
                 int pi = findEmptyPlot();
                 if (pi >= 0) {
                     wxTarget = (int)gl.mPlots[pi].pos.x + 128;
-                    wyTarget = (int)gl.mPlots[pi].pos.y + 128;
+                    wyTarget = (int)gl.mPlots[pi].pos.y + (MeowburgTheme::Inst().mEnabled ? 158 : 128);
                 }
                 break;
             }
@@ -1435,7 +1438,10 @@ void Board::UpdateF(float dtFrac) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
                 } else {
                     int pi = findEmptyPlot();
-                    if (pi >= 0) { wxTarget = (int)gl.mPlots[pi].pos.x + 128; wyTarget = (int)gl.mPlots[pi].pos.y + 128; }
+                    if (pi >= 0) {
+                        wxTarget = (int)gl.mPlots[pi].pos.x + 128;
+                        wyTarget = (int)gl.mPlots[pi].pos.y + (MeowburgTheme::Inst().mEnabled ? 158 : 128);
+                    }
                 }
                 break;
             case 5:
@@ -1476,7 +1482,10 @@ void Board::UpdateF(float dtFrac) {
                 break;
             case 21: {
                 int bi = findBrokenPlot();
-                if (bi >= 0) { wxTarget = (int)gl.mPlots[bi].pos.x + 128; wyTarget = (int)gl.mPlots[bi].pos.y + 62; }
+                if (bi >= 0) {
+                    wxTarget = (int)gl.mPlots[bi].pos.x + 128;
+                    wyTarget = (int)gl.mPlots[bi].pos.y + (MeowburgTheme::Inst().mEnabled ? 104 : 62);
+                }
                 break;
             }
             case 22:
@@ -1484,7 +1493,10 @@ void Board::UpdateF(float dtFrac) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
                 } else {
                     int bi = findBrokenPlot();
-                    if (bi >= 0) { wxTarget = (int)gl.mPlots[bi].pos.x + 128; wyTarget = (int)gl.mPlots[bi].pos.y + 62; }
+                    if (bi >= 0) {
+                        wxTarget = (int)gl.mPlots[bi].pos.x + 128;
+                        wyTarget = (int)gl.mPlots[bi].pos.y + (MeowburgTheme::Inst().mEnabled ? 104 : 62);
+                    }
                 }
                 break;
             case 24:
@@ -1882,7 +1894,6 @@ int Board::HitTestPlot(int x, int y) const {
         if (MeowburgTheme::Inst().mEnabled) {
             Sexy::Image* mImg = MeowburgTheme::Inst().GetPlotImage(res, p);
             if (mImg && mImg->IsPixelOpaque(lx, ly, 0)) return idx;
-            if (lx >= 36 && lx <= 220 && ly >= 40 && ly <= 224) return idx;
             continue;
         }
 
@@ -1900,13 +1911,21 @@ int Board::HitTestPlot(int x, int y) const {
             if (!bImg && lx >= 36 && lx <= 220 && ly >= 40 && ly <= 216) return idx;
         }
     }
-    // 14px touch-friendly radial fallback for mobile finger taps
+    // Touch-friendly fallback for mobile finger taps (compact for Meowburg 110px grid spacing)
     for (int idx : order) {
         const auto& p = gl.mPlots[idx];
-        int rx = (int)p.pos.x + 42;
-        int ry = (int)p.pos.y + 46;
-        if (x >= rx && x < rx + 172 && y >= ry && y < ry + 168) {
-            return idx;
+        if (MeowburgTheme::Inst().mEnabled) {
+            int rx = (int)p.pos.x + 72;
+            int ry = (int)p.pos.y + 92;
+            if (x >= rx && x < rx + 112 && y >= ry && y < ry + 112) {
+                return idx;
+            }
+        } else {
+            int rx = (int)p.pos.x + 42;
+            int ry = (int)p.pos.y + 46;
+            if (x >= rx && x < rx + 172 && y >= ry && y < ry + 168) {
+                return idx;
+            }
         }
     }
     return -1;

@@ -15,6 +15,13 @@ struct CatBubble {
     std::u16string text;
 };
 
+struct CatPawTrail {
+    float x = 0.0f;
+    float y = 0.0f;
+    double rot = 0.0;
+    float age = 0.0f;
+};
+
 class MeowburgTheme {
 public:
     bool mEnabled = true;
@@ -26,8 +33,10 @@ public:
     float mAIButlerToastTimer = 0.0f;
     float mButlerStepTimer = 0.0f;
     float mBubbleSpawnTimer = 2.0f;
+    float mPawSpawnTimer = 0.0f;
     int mAISeedCounter = 1;
     std::vector<CatBubble> mBubbles;
+    std::vector<CatPawTrail> mPawTrails;
 
     static MeowburgTheme& Inst();
 
@@ -48,6 +57,10 @@ public:
     std::u16string BuildCatDiaryLine(const GameLogic& gl) const;
 
 private:
+    void DrawChapterBackdrop(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& gl) const;
+    void DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& gl) const;
+    void DrawBuildingUpgrades(Sexy::Graphics* g, Sexy::ResourceManager* res, const PlotState& p, float animTime) const;
+    void DrawCatVillager(Sexy::Graphics* g, Sexy::ResourceManager* res, const CharacterAgent& a) const;
     void DrawCatWorker(Sexy::Graphics* g, Sexy::ResourceManager* res, float cx, float cy,
                        bool working, float phase, bool flipLeft, float hopY = 0.0f) const;
 };

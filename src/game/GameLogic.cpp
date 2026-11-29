@@ -173,7 +173,7 @@ void GameLogic::InitWithConfig(const LevelConfig& cfg, bool skipTutorial) {
         gr.paramBldg = gi.paramBldg;
         gr.targetVal = gi.targetVal;
         gr.targetCount = gi.targetCount;
-        gr.hidden = (gi.type == 3); // Blueprint hidden goal in HUD per FUN_00451950
+        gr.hidden = (gi.type == 3 || gi.type == 7); // Blueprint / setup-only goals hidden in HUD
         mGoals.push_back(gr);
     }
     mRentIncomePerCycle = GetTotalRentPerCycle();
@@ -262,7 +262,11 @@ void GameLogic::SpawnWorkerAgent(int spawnNode, int targetPlot) {
     w.targetPlotIdx = targetPlot;
     if (targetPlot >= 0 && targetPlot < (int)mPlots.size()) {
         w.state = WorkerState::WALKING_TO_JOB;
-        w.path = mRoad.FindRoadPath(w.pos, mPlots[targetPlot].doorPos);
+        const auto& tp = mPlots[targetPlot];
+        Vec2f doorTarget = MeowburgTheme::Inst().mEnabled
+            ? Vec2f{tp.pos.x + 128.0f, tp.pos.y + 188.0f}
+            : tp.doorPos;
+        w.path = mRoad.FindRoadPath(w.pos, doorTarget);
     } else {
         w.state = WorkerState::WALKING_IN;
         int midNode = mRoad.mNodes.size() > 1 ? 1 : 0;
@@ -600,7 +604,9 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         if (a.kind == AgentKind::WORKER && a.targetPlotIdx == p.index) {
             a.targetPlotIdx = -1;
             a.state = WorkerState::WALKING_OUT;
-            a.pos = p.doorPos;
+            a.pos = MeowburgTheme::Inst().mEnabled
+                ? Vec2f{p.pos.x + 128.0f, p.pos.y + 188.0f}
+                : p.doorPos;
             int edgeNode = mRoad.PickRandomSpawnNode();
             a.path = mRoad.FindRoadPath(a.pos, mRoad.mNodes.empty() ? a.pos : mRoad.mNodes[edgeNode]);
             a.pathIdx = 0;
@@ -965,10 +971,12 @@ void GameLogic::EvaluateGoals() {
                 g.completed = (mTotalUncurses >= req);
                 break;
             }
+            case 15:
             case 19:
             case 20:
             case 21:
-            case 22: { // Cast spells / total built
+            case 22:
+            case 23: { // Cast spells / total built / dragon scare
                 int req = std::max(1, g.targetVal);
                 g.currentVal = std::max(mTotalSpellsCast, mTotalBuiltCount);
                 g.completed = (g.currentVal >= req);
@@ -1507,7 +1515,7 @@ std::u16string GameLogic::FormatGoalText(const GoalRuntime& g) const {
         int req = (g.targetCount > 0) ? g.targetCount : std::max(1, g.targetVal);
         return ReplaceFirst(db.GetStr(0x25), u"%d", IntToU16(req));
     }
-    if (g.type >= 19 && g.type <= 22) {
+    if (g.type == 15 || (g.type >= 19 && g.type <= 23)) {
         return u"施放法术或建造 (" + IntToU16(g.currentVal) + u"/" + IntToU16(std::max(1, g.targetVal)) + u")";
     }
     return u"";
