@@ -80,7 +80,7 @@ static void ClearActiveScreens(WonderburgApp* app) {
 void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
     auto fn = [this, fadeIn, playIntro]() {
         ClearActiveScreens(this);
-        SetLogicalWidth(LOGICAL_W);
+        SetLogicalWidth(MeowburgTheme::Inst().mEnabled ? GetDesiredBoardWidth() : LOGICAL_W);
         mMainScreen = new MainScreen(this);
         mMainScreen->InitIntro(fadeIn, playIntro);
         mWidgetMgr.AddWidget(mMainScreen);
@@ -93,7 +93,7 @@ void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
 void WonderburgApp::ShowMapScreen() {
     auto fn = [this]() {
         ClearActiveScreens(this);
-        SetLogicalWidth(LOGICAL_W);
+        SetLogicalWidth(MeowburgTheme::Inst().mEnabled ? GetDesiredBoardWidth() : LOGICAL_W);
         mMapScreen = new MapScreen(this);
         mWidgetMgr.AddWidget(mMapScreen);
         mSoundMgr.PlayMusic("Music/Menu.ogg", true);
@@ -140,16 +140,31 @@ void WonderburgApp::StartCustomAILevel(int seed) {
 }
 
 void WonderburgApp::OnWindowResized() {
-    if (!mBoard) return;
-    int w = GetDesiredBoardWidth();
-    if (w != mLogicalW) {
-        SetLogicalWidth(w);
-        mBoard->OnViewportChanged(mLogicalW);
+    if (mBoard) {
+        int w = GetDesiredBoardWidth();
+        if (w != mLogicalW) {
+            SetLogicalWidth(w);
+            mBoard->OnViewportChanged(mLogicalW);
+        }
+    } else if (MeowburgTheme::Inst().mEnabled && (mMainScreen || mMapScreen)) {
+        int w = GetDesiredBoardWidth();
+        if (w != mLogicalW) {
+            SetLogicalWidth(w);
+            if (mMainScreen) mMainScreen->OnViewportChanged(mLogicalW);
+            if (mMapScreen) mMapScreen->OnViewportChanged(mLogicalW);
+        }
     }
 }
 
 void WonderburgApp::OnZoomInput(float delta) {
     if (mBoard) mBoard->ApplyPinchZoom(delta);
+}
+
+void WonderburgApp::OnMultiTouchCancelDrag() {
+    if (mBoard) {
+        mBoard->mMapPointerDown = false;
+        mBoard->mIsDraggingMap = false;
+    }
 }
 
 void WonderburgApp::OnDrawSideWings(int outW, int outH, float offX, float dstW, float scale) {
@@ -424,16 +439,21 @@ int WonderburgApp::RunSelfTest() {
     std::printf("Meowburg assets=%d ai_level_plots=%zu expert=%ds\n",
                 meowLoaded, aiCfg.plots.size(), aiCfg.expertTimeSec);
 
-    const char* fonts[] = {"FONT_HEADER", "FONT_BUTTON", "FONT_TEXT", "FONT_TEXT_2", "FONT_LABEL", "FONT_GEORGIA"};
+    const char* fonts[] = {"FONT_HEADER", "FONT_BUTTON", "FONT_TEXT", "FONT_TEXT_2", "FONT_LABEL", "FONT_GEORGIA",
+                           "FONT_MEOW_HDR", "FONT_MEOW_BTN", "FONT_MEOW_TXT"};
+    bool meowFontsOk = true;
     for (const char* fid : fonts) {
         auto* f = mResourceMgr.GetFont(fid);
-        int w = f ? f->StringWidth(u"进入游戏") : -1;
-        std::printf("Font %s: glyphs=%zu width(进入游戏)=%d\n",
+        int w = f ? f->StringWidth(u"喵喵筑梦镇猫抓板木屋") : -1;
+        std::printf("Font %s: glyphs=%zu width(喵喵筑梦镇猫抓板木屋)=%d\n",
                     fid, f ? f->mGlyphs.size() : 0, w);
+        if (std::string(fid).rfind("FONT_MEOW_", 0) == 0 && (!f || f->mGlyphs.size() < 3500 || w < 100)) {
+            meowFontsOk = false;
+        }
     }
     std::fflush(stdout);
 
-    return (db.mLoaded && requiredMissing.empty() && meowLoaded >= 20 && aiCfg.plots.size() >= 5) ? 0 : 1;
+    return (db.mLoaded && requiredMissing.empty() && meowLoaded >= 25 && meowFontsOk && aiCfg.plots.size() >= 5) ? 0 : 1;
 }
 
 } // namespace Game

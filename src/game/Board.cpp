@@ -71,7 +71,7 @@ static std::u16string ReplaceFirstU16(std::u16string s, const std::u16string& pa
 
 static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy::ImageFont* fnt,
                                          const std::u16string& label, Sexy::Image* norm,
-                                         Sexy::Image* over, Sexy::Image* down) {
+                                         Sexy::Image* over, Sexy::Image* down, bool darkInk = false) {
     auto* b = new Sexy::ButtonWidget(id, lst);
     b->SetFont(fnt);
     b->mLabel = label;
@@ -79,8 +79,13 @@ static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy
     b->mOverImage = over ? over : norm;
     b->mDownImage = down ? down : norm;
     b->mFrameNoDraw = false;
-    b->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color::White);
-    b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 190));
+    if (darkInk) {
+        b->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color(66, 38, 16, 255));
+        b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(118, 56, 14, 255));
+    } else {
+        b->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color::White);
+        b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 190));
+    }
     if (norm) b->Resize(0, 0, norm->GetCelWidth(), norm->GetCelHeight());
     return b;
 }
@@ -104,74 +109,123 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelCon
 
     auto* res = (&mApp->mResourceMgr);
     const auto& db = MetaDB::Inst();
-    auto* fntLbl = res->GetFont("FONT_LABEL");
-    auto* fntBtn = res->GetFont("FONT_BUTTON");
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    auto* fntLbl = meow ? res->GetFont("FONT_MEOW_TXT") : res->GetFont("FONT_LABEL");
+    auto* fntBtn = meow ? res->GetFont("FONT_MEOW_BTN") : res->GetFont("FONT_BUTTON");
+    if (!fntLbl) fntLbl = res->GetFont("FONT_LABEL");
+    if (!fntBtn) fntBtn = res->GetFont("FONT_BUTTON");
 
-    // Menu button seated inside bottom-right AVATAR_HOLDER lower silver cutout (0-px match at 871, 695)
-    mMenuBtn = MakeStyledBtn(BTN_MENU, this, fntLbl, db.GetStr(0xd3),
-                             res->GetImage("IMAGE_MENU_BUTTON"),
-                             res->GetImage("IMAGE_MENU_BUTTON_OVER"),
-                             res->GetImage("IMAGE_MENU_BUTTON_DOWN"));
-    mMenuBtn->Resize(871, 695, mMenuBtn->mWidth, mMenuBtn->mHeight);
-    mMenuBtn->mTextOffsetY = -4;
+    int initSpd = mApp ? std::clamp(mApp->mGameSpeedMul, 1, 3) : 1;
+    std::u16string initSpdLbl = (initSpd == 1) ? u"1x 速度" : (initSpd == 2 ? u"2x 加速" : u"3x 极速");
 
-    // Skip tutorial button cleanly below bottom-right of tutorial box
-    mSkipTutBtn = MakeStyledBtn(BTN_SKIP_TUTORIAL, this, fntBtn, db.GetStr(0xd4),
-                                res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
-                                res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
-                                res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
-    mSkipTutBtn->Resize(534, 540, mSkipTutBtn->mWidth, mSkipTutBtn->mHeight);
-    mSkipTutBtn->mVisible = GameLogic::Inst().mTutorial.active;
+    if (meow) {
+        Sexy::Image* cN = res->GetImage("IMAGE_MEOW_BTN_CREAM");
+        Sexy::Image* cO = res->GetImage("IMAGE_MEOW_BTN_CREAM_OVER");
+        Sexy::Image* cD = res->GetImage("IMAGE_MEOW_BTN_CREAM_DOWN");
+        Sexy::Image* gN = res->GetImage("IMAGE_MEOW_BTN_GREEN");
+        Sexy::Image* gO = res->GetImage("IMAGE_MEOW_BTN_GREEN_OVER");
+        Sexy::Image* gD = res->GetImage("IMAGE_MEOW_BTN_GREEN_DOWN");
+        Sexy::Image* aN = res->GetImage("IMAGE_MEOW_BTN_AMBER");
+        Sexy::Image* aO = res->GetImage("IMAGE_MEOW_BTN_AMBER_OVER");
+        Sexy::Image* aD = res->GetImage("IMAGE_MEOW_BTN_AMBER_DOWN");
+        Sexy::Image* cardImg = res->GetImage("IMAGE_MEOW_CARD_SLOT");
 
-    // Zoom & Speed & Quick-Action buttons for mobile usability
-    mZoomBtn = MakeStyledBtn(BTN_ZOOM_TOGGLE, this, fntBtn, u"视野: 大",
-                             res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
-                             res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
-                             res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
-    mZoomBtn->mTextOffsetY = -3;
+        mMenuBtn = MakeStyledBtn(BTN_MENU, this, fntBtn, u"暂停菜单", cN, cO, cD, true);
+        mSkipTutBtn = MakeStyledBtn(BTN_SKIP_TUTORIAL, this, fntBtn, u"跳过教学", aN, aO, aD, true);
+        mSkipTutBtn->mVisible = GameLogic::Inst().mTutorial.active;
 
-    mSpeedBtn = MakeStyledBtn(BTN_SPEED_TOGGLE, this, fntBtn, u"1x 速度",
-                              res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
-                              res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
-                              res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
-    mSpeedBtn->mTextOffsetY = -3;
+        mZoomBtn = MakeStyledBtn(BTN_ZOOM_TOGGLE, this, fntBtn, u"视野: 大", cN, cO, cD, true);
+        mSpeedBtn = MakeStyledBtn(BTN_SPEED_TOGGLE, this, fntBtn, initSpdLbl, cN, cO, cD, true);
 
-    mQuickActBtn = MakeStyledBtn(BTN_QUICK_ACT, this, fntBtn, u"",
-                                 res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
-                                 res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
-                                 res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
-    mQuickActBtn->mTextOffsetY = -3;
-    mQuickActBtn->mVisible = false;
+        mQuickActBtn = MakeStyledBtn(BTN_QUICK_ACT, this, fntBtn, u"", gN, gO, gD, true);
+        mQuickActBtn->mVisible = false;
 
-    mAiButlerBtn = MakeStyledBtn(BTN_AI_BUTLER, this, fntBtn,
-                                 MeowburgTheme::Inst().mAIButlerEnabled ? u"AI 代管中" : u"AI 管家",
-                                 res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
-                                 res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
-                                 res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
-    mAiButlerBtn->mTextOffsetY = -3;
-    mAiButlerBtn->mVisible = MeowburgTheme::Inst().mEnabled;
+        mAiButlerBtn = MakeStyledBtn(BTN_AI_BUTLER, this, fntBtn,
+                                     MeowburgTheme::Inst().mAIButlerEnabled ? u"AI 代管中" : u"AI 喵管家",
+                                     MeowburgTheme::Inst().mAIButlerEnabled ? gN : aN,
+                                     MeowburgTheme::Inst().mAIButlerEnabled ? gO : aO,
+                                     MeowburgTheme::Inst().mAIButlerEnabled ? gD : aD, true);
+        mAiButlerBtn->mVisible = true;
 
-    // 4 Tab flags on bottom-left (exact X from MetaDB slice 0x18: 20, 102, 186, 268)
-    const char* tabIds[4] = {
-        "IMAGE_BTNTAB_MG", "IMAGE_BTNTAB_SPELLS", "IMAGE_BTNTAB_MATERIALS", "IMAGE_BTNTAB_BLUEPRINTS"
-    };
-    const int tabX[4] = {20, 102, 186, 268};
-    for (int i = 0; i < 4; ++i) {
-        Sexy::Image* img = res->GetImage(tabIds[i]);
-        mTabBtns[i] = MakeStyledBtn(BTN_TAB_GOALS + i, this, fntLbl, u"", img, img, img);
-        mTabBtns[i]->Resize(tabX[i], 550, img ? img->mWidth : 84, img ? img->mHeight : 100);
-        if (i == 3 && GameLogic::Inst().mConfig.levelIdx == 0) {
-            mTabBtns[i]->mVisible = false;
+        for (int i = 0; i < 4; ++i) {
+            mTabBtns[i] = MakeStyledBtn(BTN_TAB_GOALS + i, this, fntLbl, u"", cardImg, cardImg, cardImg, true);
+            mTabBtns[i]->Resize(12, 16 + i * 136, 124, 122);
+            if (i == 3 && GameLogic::Inst().mConfig.levelIdx == 0) {
+                mTabBtns[i]->mVisible = false;
+            }
         }
-    }
 
-    // Modal buttons
-    for (int i = 0; i < 3; ++i) {
-        mModalBtns[i] = MakeStyledBtn(BTN_MODAL_1 + i, this, fntBtn, u"",
-                                      res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
-                                      res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
-                                      res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
-        mModalBtns[i]->mVisible = false;
+        for (int i = 0; i < 3; ++i) {
+            mModalBtns[i] = MakeStyledBtn(BTN_MODAL_1 + i, this, fntBtn, u"",
+                                          (i == 0) ? gN : cN, (i == 0) ? gO : cO, (i == 0) ? gD : cD, true);
+            mModalBtns[i]->mVisible = false;
+        }
+    } else {
+        // Menu button seated inside bottom-right AVATAR_HOLDER lower silver cutout (0-px match at 871, 695)
+        mMenuBtn = MakeStyledBtn(BTN_MENU, this, fntLbl, db.GetStr(0xd3),
+                                 res->GetImage("IMAGE_MENU_BUTTON"),
+                                 res->GetImage("IMAGE_MENU_BUTTON_OVER"),
+                                 res->GetImage("IMAGE_MENU_BUTTON_DOWN"));
+        mMenuBtn->Resize(871, 695, mMenuBtn->mWidth, mMenuBtn->mHeight);
+        mMenuBtn->mTextOffsetY = -4;
+
+        // Skip tutorial button cleanly below bottom-right of tutorial box
+        mSkipTutBtn = MakeStyledBtn(BTN_SKIP_TUTORIAL, this, fntBtn, db.GetStr(0xd4),
+                                    res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                    res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                    res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+        mSkipTutBtn->Resize(534, 540, mSkipTutBtn->mWidth, mSkipTutBtn->mHeight);
+        mSkipTutBtn->mVisible = GameLogic::Inst().mTutorial.active;
+
+        // Zoom & Speed & Quick-Action buttons for mobile usability
+        mZoomBtn = MakeStyledBtn(BTN_ZOOM_TOGGLE, this, fntBtn, u"视野: 大",
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+        mZoomBtn->mTextOffsetY = -3;
+
+        mSpeedBtn = MakeStyledBtn(BTN_SPEED_TOGGLE, this, fntBtn, initSpdLbl,
+                                  res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                  res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                  res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+        mSpeedBtn->mTextOffsetY = -3;
+
+        mQuickActBtn = MakeStyledBtn(BTN_QUICK_ACT, this, fntBtn, u"",
+                                     res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                     res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                     res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+        mQuickActBtn->mTextOffsetY = -3;
+        mQuickActBtn->mVisible = false;
+
+        mAiButlerBtn = MakeStyledBtn(BTN_AI_BUTLER, this, fntBtn, u"AI 管家",
+                                     res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                     res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                     res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+        mAiButlerBtn->mTextOffsetY = -3;
+        mAiButlerBtn->mVisible = false;
+
+        // 4 Tab flags on bottom-left (exact X from MetaDB slice 0x18: 20, 102, 186, 268)
+        const char* tabIds[4] = {
+            "IMAGE_BTNTAB_MG", "IMAGE_BTNTAB_SPELLS", "IMAGE_BTNTAB_MATERIALS", "IMAGE_BTNTAB_BLUEPRINTS"
+        };
+        const int tabX[4] = {20, 102, 186, 268};
+        for (int i = 0; i < 4; ++i) {
+            Sexy::Image* img = res->GetImage(tabIds[i]);
+            mTabBtns[i] = MakeStyledBtn(BTN_TAB_GOALS + i, this, fntLbl, u"", img, img, img);
+            mTabBtns[i]->Resize(tabX[i], 550, img ? img->mWidth : 84, img ? img->mHeight : 100);
+            if (i == 3 && GameLogic::Inst().mConfig.levelIdx == 0) {
+                mTabBtns[i]->mVisible = false;
+            }
+        }
+
+        // Modal buttons
+        for (int i = 0; i < 3; ++i) {
+            mModalBtns[i] = MakeStyledBtn(BTN_MODAL_1 + i, this, fntBtn, u"",
+                                          res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                          res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                          res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+            mModalBtns[i]->mVisible = false;
+        }
     }
 
     SetZoomMode(0, true);
@@ -245,9 +299,14 @@ ActionSlotBtn& Board::AddActionBtn(int id, const std::u16string& label, const st
                                    const std::u16string& hint, Sexy::Image* bgNorm, Sexy::Image* bgOver,
                                    Sexy::Image* bgDown, Sexy::Image* icon, int iconCel, int x, int y,
                                    bool locked) {
-    auto* fntLbl = mApp->mResourceMgr.GetFont("FONT_LABEL");
-    auto* btn = MakeStyledBtn(id, this, fntLbl, u"", bgNorm, bgOver, bgDown);
-    btn->Resize(x, y, btn->mWidth, btn->mHeight);
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    auto* fntLbl = meow ? mApp->mResourceMgr.GetFont("FONT_MEOW_TXT") : mApp->mResourceMgr.GetFont("FONT_LABEL");
+    auto* btn = MakeStyledBtn(id, this, fntLbl, u"", bgNorm, bgOver, bgDown, meow);
+    if (meow) {
+        btn->Resize(x, y, 92, 86);
+    } else {
+        btn->Resize(x, y, btn->mWidth, btn->mHeight);
+    }
     if (mWidgetManager) mWidgetManager->AddWidget(btn);
     ActionSlotBtn item;
     item.btn = btn;
@@ -267,11 +326,187 @@ void Board::RebuildActionButtons() {
     auto& gl = GameLogic::Inst();
     auto* res = (&mApp->mResourceMgr);
     const auto& db = MetaDB::Inst();
+    const bool meow = MeowburgTheme::Inst().mEnabled;
 
     const int slotY = 651;
     const int gap = 5;
 
-    if (gl.mActiveTab == BottomTab::SPELLS) {
+    if (meow) {
+        Sexy::Image* card = res->GetImage("IMAGE_MEOW_CARD_SLOT");
+        Sexy::Image* icCoin = res->GetImage("IMAGE_MEOW_ICON_COIN");
+        Sexy::Image* icWood = res->GetImage("IMAGE_MEOW_ICON_WOOD");
+        Sexy::Image* icHat = res->GetImage("IMAGE_MEOW_ICON_HARDHAT");
+        Sexy::Image* icCatnip = res->GetImage("IMAGE_MEOW_ICON_CATNIP");
+        Sexy::Image* icFish = res->GetImage("IMAGE_MEOW_ICON_FISH");
+        Sexy::Image* icYarn = res->GetImage("IMAGE_MEOW_SPIRIT_YARN");
+        Sexy::Image* icInsp = res->GetImage("IMAGE_MEOW_ICON_INSPECT");
+        Sexy::Image* icSale = res->GetImage("IMAGE_MEOW_SIGN_SALE");
+        Sexy::Image* icMallet = res->GetImage("IMAGE_MEOW_CAT_MALLET");
+
+        int x = 220;
+        if (gl.mActiveTab == BottomTab::SPELLS) {
+            if (gl.mPendingWorkers > 0) {
+                AddActionBtn(BTN_CANCEL_ORDER, u"取消招募", u"", u"取消正在赶来的橘猫木匠", card, card, card, icHat, -1, 690, 654);
+            } else {
+                const std::u16string catHireNames[3] = {u"1只橘猫", u"2只橘猫", u"3只橘猫"};
+                for (int i = 0; i < 3; ++i) {
+                    int cost = gl.GetEffectiveWorkerCost(i + 1);
+                    AddActionBtn(BTN_HIRE_1 + i, catHireNames[i], u"$" + gl.FormatMoney(cost),
+                                 u"招募" + catHireNames[i] + u"木匠帮忙施工", card, card, card, icHat, -1, x, slotY, false);
+                    x += 96;
+                }
+                const std::u16string spellNames[3] = {u"薄荷冲刺", u"鱼干狂欢", u"毛线护符"};
+                const std::u16string spellHints[3] = {u"全镇猫工移动与建造2倍速", u"所有猫屋租金翻倍", u"一键安抚毛线精怪并免疫"};
+                Sexy::Image* spellIcons[3] = {icCatnip, icFish, icYarn};
+                for (int i = 0; i < 3; ++i) {
+                    bool unl = gl.IsSpellUnlocked(i);
+                    int cost = (3 + i < (int)gl.mEcon.workerSpellCost.size()) ? gl.mEcon.workerSpellCost[3 + i] : 40000;
+                    AddActionBtn(BTN_SPELL_1 + i, spellNames[i], unl ? (u"$" + gl.FormatMoney(cost)) : u"",
+                                 unl ? spellHints[i] : (spellNames[i] + u" (后续章节解锁)"),
+                                 card, card, card, spellIcons[i], -1, x, slotY, !unl);
+                    x += 96;
+                }
+            }
+        } else if (gl.mActiveTab == BottomTab::BLUEPRINTS) {
+            if (gl.mPendingBlueprint > 0) {
+                AddActionBtn(BTN_CANCEL_ORDER, u"取消绘测", u"", u"取消正在解锁的蓝图", card, card, card, icInsp, -1, 690, 654);
+            } else {
+                std::vector<int> cands;
+                for (int b = 2; b <= 18; ++b) if (!gl.mUnlockedBlueprints[b]) cands.push_back(b);
+                if (cands.empty()) { for (int b = 2; b <= 7; ++b) cands.push_back(b); }
+                int cnt = std::min(6, (int)cands.size());
+                for (int i = 0; i < cnt; ++i) {
+                    int b = cands[i];
+                    bool owned = gl.mUnlockedBlueprints[b];
+                    int cost = (b - 1 < (int)gl.mEcon.blueprintCost.size()) ? gl.mEcon.blueprintCost[b - 1] : 13000;
+                    std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"蓝图";
+                    AddActionBtn(BTN_BP_BASE + b, name, owned ? u"已解锁" : (u"$" + gl.FormatMoney(cost)),
+                                 u"解锁蓝图：" + name, card, card, card,
+                                 MeowburgTheme::Inst().GetHouseImage(res, b), -1, x, slotY, false);
+                    x += 96;
+                }
+            }
+        } else if (gl.mActiveTab == BottomTab::MATERIALS) {
+            if (gl.mPendingWood > 0) {
+                AddActionBtn(BTN_CANCEL_ORDER, u"取消送木", u"", u"取消当前原木订单", card, card, card, icWood, -1, 690, 654);
+            } else {
+                int cnt = std::min((int)gl.mEcon.materialPackQty.size(), 6);
+                for (int i = 0; i < cnt; ++i) {
+                    int qty = gl.mEcon.materialPackQty[i];
+                    int cost = gl.GetEffectiveMaterialCost(i);
+                    std::u16string lbl = AsciiU16(std::to_string(qty)) + u"原木";
+                    AddActionBtn(BTN_MAT_BASE + i, lbl, u"$" + gl.FormatMoney(cost),
+                                 u"订购 " + lbl + u" ($" + gl.FormatMoney(cost) + u")", card, card, card, icWood, -1, x, slotY);
+                    x += 96;
+                }
+            }
+        } else if (gl.mActiveTab == BottomTab::PLOT_ROOT) {
+            bool anySpecial = false;
+            for (int b = 7; b <= 18; ++b) if (gl.mUnlockedBlueprints[b]) anySpecial = true;
+            AddActionBtn(BTN_PLOT_SELL_ROOT, u"挂牌出售", u"", u"出售这块空草地", card, card, card, icSale, -1, x, slotY);
+            x += 104;
+            AddActionBtn(BTN_PLOT_HOUSES, u"猫屋住宅", u"", u"挑选可爱的猫咪木屋建造",
+                         card, card, card, MeowburgTheme::Inst().GetHouseImage(res, 1), -1, x, slotY);
+            x += 104;
+            AddActionBtn(BTN_PLOT_SPECIAL, u"功能工坊", u"",
+                         anySpecial ? u"建造功能工坊" : u"功能工坊 (后续章节解锁)",
+                         card, card, card, res->GetImage("IMAGE_MEOW_SHOP_SPECIAL"), -1, x, slotY, !anySpecial);
+        } else if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
+            AddActionBtn(BTN_PLOT_BACK, u"< 返回", u"", u"返回上一级", card, card, card, icInsp, -1, x, slotY);
+            x += 96;
+            for (int b = 1; b <= 6; ++b) {
+                bool unl = gl.mUnlockedBlueprints[b];
+                std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"猫屋";
+                int wood = gl.mEcon.GetBuildWood(b);
+                std::u16string sub = unl ? (AsciiU16(std::to_string(wood)) + u"原木") : u"";
+                std::u16string hint = unl ? (name + u" (需 " + AsciiU16(std::to_string(wood)) + u" 原木)") : (name + u" (需先解锁蓝图)");
+                AddActionBtn(BTN_BUILD_BASE + b, name, sub, hint, card, card, card,
+                             MeowburgTheme::Inst().GetHouseImage(res, b), -1, x, slotY, !unl);
+                x += 96;
+            }
+        } else if (gl.mActiveTab == BottomTab::PLOT_SPECIAL) {
+            AddActionBtn(BTN_PLOT_BACK, u"< 返回", u"", u"返回上一级", card, card, card, icInsp, -1, x, slotY);
+            x += 96;
+            std::vector<int> specials;
+            for (int b = 7; b <= 18; ++b) if (gl.mUnlockedBlueprints[b]) specials.push_back(b);
+            for (int b = 7; b <= 18 && (int)specials.size() < 6; ++b) if (!gl.mUnlockedBlueprints[b]) specials.push_back(b);
+            int cnt = std::min(6, (int)specials.size());
+            for (int i = 0; i < cnt; ++i) {
+                int b = specials[i];
+                bool unl = gl.mUnlockedBlueprints[b];
+                std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"工坊";
+                int wood = gl.mEcon.GetBuildWood(b);
+                AddActionBtn(BTN_BUILD_BASE + b, name, unl ? (AsciiU16(std::to_string(wood)) + u"原木") : u"",
+                             unl ? (name + u" (需 " + AsciiU16(std::to_string(wood)) + u" 原木)") : (name + u" (尚未解锁)"),
+                             card, card, card, res->GetImage("IMAGE_MEOW_SHOP_SPECIAL"), -1, x, slotY, !unl);
+                x += 96;
+            }
+        } else if (gl.mActiveTab == BottomTab::PLOT_BUILDING && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+            const auto& p = gl.mPlots[gl.mSelectedPlot];
+            if (!p.isOwned) {
+                int price = gl.mEcon.GetBuyPrice(p.buildingType, false);
+                AddActionBtn(BTN_BUY_PLOT, u"买下地产", u"$" + gl.FormatMoney(price),
+                             u"买下这块草地/猫屋 ($" + gl.FormatMoney(price) + u")", card, card, card, icSale, -1, 450, slotY);
+            } else if (p.buildingType > 0 && p.jobType == PlotJobType::NONE) {
+                if (p.hasOffer) {
+                    AddActionBtn(BTN_ACT_ACCEPT_OFFER, u"接受出价", u"+$" + gl.FormatMoney(p.offerPrice),
+                                 u"接受猫咪买家出价 +$" + gl.FormatMoney(p.offerPrice), card, card, card, icCoin, -1, x, slotY);
+                    x += 96;
+                    AddActionBtn(BTN_ACT_DECLINE_OFFER, u"婉拒出价", u"", u"婉拒当前买家", card, card, card, icSale, -1, x, slotY);
+                    x += 96;
+                } else if (p.isForSale) {
+                    AddActionBtn(BTN_ACT_SELL, u"取消出售", u"", u"摘下出售木牌", card, card, card, icSale, -1, x, slotY);
+                    x += 96;
+                } else {
+                    int sellP = gl.mEcon.GetSellPrice(p.buildingType, p.upgradeLevel);
+                    AddActionBtn(BTN_ACT_SELL, u"挂牌出售", u"$" + gl.FormatMoney(sellP), u"挂牌出售这座猫屋",
+                                 card, card, card, icCoin, -1, x, slotY);
+                    x += 96;
+                }
+                if (!p.isBroken && !p.isCursed && p.buildingType >= 1 && p.buildingType <= 6) {
+                    int maxLv = gl.GetMaxUpgradeLevel(p);
+                    bool atCap = (p.upgradeLevel >= maxLv);
+                    int uWood = gl.mEcon.GetUpgradeWood(p.buildingType, p.upgradeLevel);
+                    std::u16string uSub = atCap ? u"已满星" : (AsciiU16(std::to_string(uWood)) + u"原木");
+                    std::u16string uHint = atCap ? u"已达当前最高星级" : u"升级猫屋提升每轮租金";
+                    AddActionBtn(BTN_ACT_UPGRADE, u"升级猫屋", uSub, uHint, card, card, card,
+                                 MeowburgTheme::Inst().GetHouseImage(res, std::min(6, p.buildingType + 1)), -1, x, slotY, atCap);
+                    x += 96;
+                }
+                if (p.isBroken) {
+                    int rWood = gl.mEcon.GetRepairWood(p.buildingType);
+                    AddActionBtn(BTN_ACT_REPAIR, u"修补屋顶", AsciiU16(std::to_string(rWood)) + u"原木",
+                                 u"派橘猫木匠修补漏雨屋顶", card, card, card, icWood, -1, x, slotY);
+                    x += 96;
+                }
+                if (p.isCursed) {
+                    int uCost = gl.GetEffectiveUncurseCost(p.buildingType);
+                    AddActionBtn(BTN_ACT_UNCURSE, u"安抚精怪", u"$" + gl.FormatMoney(uCost),
+                                 u"安抚毛线团精怪恢复收租", card, card, card, icYarn, -1, x, slotY);
+                    x += 96;
+                }
+                if (gl.HasSpecialBuilding(7) && !p.isReinforced && p.buildingType <= 6) {
+                    int rw = gl.mEcon.GetReinforceWood(p.buildingType);
+                    AddActionBtn(BTN_ACT_REINFORCE, u"木屋加固", AsciiU16(std::to_string(rw)) + u"原木",
+                                 u"加固屋顶防止漏雨损坏", card, card, card, icInsp, -1, x, slotY);
+                    x += 96;
+                }
+                if (gl.HasSpecialBuilding(9) && !p.isProtected && p.buildingType <= 6) {
+                    int pc = gl.mEcon.GetProtectCost(p.buildingType);
+                    AddActionBtn(BTN_ACT_PROTECT, u"薄荷结界", u"$" + gl.FormatMoney(pc),
+                                 u"张贴猫薄荷护符防止捣蛋", card, card, card, icCatnip, -1, x, slotY);
+                    x += 96;
+                }
+                if (gl.HasSpecialBuilding(10) && p.buildingType <= 6 && p.upgradeLevel == 3 && !p.hasPermit) {
+                    int pmCost = gl.mEcon.GetPermitCost(p.buildingType);
+                    AddActionBtn(BTN_ACT_PERMIT, u"四星许可", u"$" + gl.FormatMoney(pmCost),
+                                 u"签发4星猫屋扩建许可", card, card, card, icCoin, -1, x, slotY);
+                    x += 96;
+                }
+                AddActionBtn(BTN_ACT_DEMOLISH, u"拆除猫屋", u"", u"拆除并还原为空草地", card, card, card, icMallet, -1, x, slotY);
+            }
+        }
+    } else if (gl.mActiveTab == BottomTab::SPELLS) {
         if (gl.mPendingWorkers > 0) {
             AddActionBtn(BTN_CANCEL_ORDER, db.GetStr(0x38), u"", u"取消当前招募",
                          res->GetImage("IMAGE_BTN_BUILDING1U"), res->GetImage("IMAGE_BTN_BUILDING1U_OVER"),
@@ -566,28 +801,41 @@ void Board::RebuildActionButtons() {
         }
     }
     if (IsWideLayout() && !mActionBtns.empty()) {
-        int areaL = 516;
-        int areaR = mWidth - 166;
+        int areaL = 524;
+        int areaR = mWidth - 160;
         int availW = std::max(200, areaR - areaL);
-        int gapW = 10;
-        float rawW = 0.0f;
-        for (size_t i = 0; i < mActionBtns.size(); ++i) {
-            rawW += (float)mActionBtns[i].btn->mWidth;
-        }
-        float maxScale = (availW - (float)gapW * (float)(mActionBtns.size() - 1)) / std::max(1.0f, rawW);
-        float btnScale = std::min(1.34f, maxScale);
-        int totalW = 0;
-        for (size_t i = 0; i < mActionBtns.size(); ++i) {
-            auto* b = mActionBtns[i].btn;
-            int nw = std::max(44, (int)std::round((float)b->mWidth * btnScale));
-            int nh = std::max(44, (int)std::round((float)b->mHeight * btnScale));
-            b->Resize(0, 636, nw, nh);
-            totalW += nw + (i + 1 < mActionBtns.size() ? gapW : 0);
-        }
-        int cx = areaL + (availW - totalW) / 2;
-        for (auto& a : mActionBtns) {
-            a.btn->mX = cx;
-            cx += a.btn->mWidth + gapW;
+        int gapW = meow ? 12 : 10;
+        if (meow) {
+            int n = (int)mActionBtns.size();
+            int maxCardW = std::max(72, (availW - gapW * (n - 1)) / std::max(1, n));
+            int nw = std::clamp(maxCardW, 82, 130);
+            int nh = 128;
+            int totalW = n * nw + (n - 1) * gapW;
+            int cx = areaL + (availW - totalW) / 2;
+            for (auto& a : mActionBtns) {
+                a.btn->Resize(cx, 628, nw, nh);
+                cx += nw + gapW;
+            }
+        } else {
+            float rawW = 0.0f;
+            for (size_t i = 0; i < mActionBtns.size(); ++i) {
+                rawW += (float)mActionBtns[i].btn->mWidth;
+            }
+            float maxScale = (availW - (float)gapW * (float)(mActionBtns.size() - 1)) / std::max(1.0f, rawW);
+            float btnScale = std::min(1.34f, maxScale);
+            int totalW = 0;
+            for (size_t i = 0; i < mActionBtns.size(); ++i) {
+                auto* b = mActionBtns[i].btn;
+                int nw = std::max(44, (int)std::round((float)b->mWidth * btnScale));
+                int nh = std::max(44, (int)std::round((float)b->mHeight * btnScale));
+                b->Resize(0, 636, nw, nh);
+                totalW += nw + (i + 1 < mActionBtns.size() ? gapW : 0);
+            }
+            int cx = areaL + (availW - totalW) / 2;
+            for (auto& a : mActionBtns) {
+                a.btn->mX = cx;
+                cx += a.btn->mWidth + gapW;
+            }
         }
     }
     UpdateLeftPanelInfo();
@@ -595,6 +843,12 @@ void Board::RebuildActionButtons() {
 
 void Board::UpdateLeftPanelInfo() {
     auto& gl = GameLogic::Inst();
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    const char* icWood = meow ? "IMAGE_MEOW_ICON_WOOD" : "IMAGE_ICON_MATERIALS";
+    const char* icWork = meow ? "IMAGE_MEOW_ICON_HARDHAT" : "IMAGE_ICON_WORKER";
+    const char* icCoin = meow ? "IMAGE_MEOW_ICON_COIN" : "IMAGE_ICON_MONEY";
+    const std::u16string uWood = meow ? u" 份原木" : u" 建筑材料";
+    const std::u16string uWork = meow ? u" 只橘猫" : u" 个矮人";
     LeftPanelInfo info;
 
     int hid = mHoveredBtnId;
@@ -607,8 +861,8 @@ void Board::UpdateLeftPanelInfo() {
             int reqW = (b - 1 < (int)gl.mEcon.workersReqBuild.size()) ? gl.mEcon.workersReqBuild[b - 1] : 1;
             int rent = gl.mEcon.GetRent(b, 0);
             info.descLines.push_back(u"租金: $" + gl.FormatMoney(rent));
-            info.costRows.push_back({"IMAGE_ICON_MATERIALS", AsciiU16(std::to_string(wood)) + u" 建筑材料", gl.mWood >= wood});
-            info.costRows.push_back({"IMAGE_ICON_WORKER", AsciiU16(std::to_string(reqW)) + u" 个矮人", gl.mFreeWorkers >= reqW});
+            info.costRows.push_back({icWood, AsciiU16(std::to_string(wood)) + uWood, gl.mWood >= wood});
+            info.costRows.push_back({icWork, AsciiU16(std::to_string(reqW)) + uWork, gl.mFreeWorkers >= reqW});
         } else {
             info.descLines.push_back(u"尚未解锁");
         }
@@ -616,7 +870,7 @@ void Board::UpdateLeftPanelInfo() {
     } else if (hid == BTN_ACT_UPGRADE && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int maxLv = gl.GetMaxUpgradeLevel(p);
-        info.title = u"升级住宅";
+        info.title = meow ? u"升级猫屋" : u"升级住宅";
         if (p.upgradeLevel >= maxLv) {
             info.descLines.push_back(p.upgradeLevel == 3 ? u"已达最高3级(需许可证)" : u"已达最高等级");
         } else {
@@ -624,55 +878,55 @@ void Board::UpdateLeftPanelInfo() {
             int reqW = gl.mEcon.GetUpgradeWorkers(p.buildingType, p.upgradeLevel);
             int nextRent = gl.mEcon.GetRent(p.buildingType, p.upgradeLevel + 1);
             info.descLines.push_back(u"新租金: $" + gl.FormatMoney(nextRent));
-            info.costRows.push_back({"IMAGE_ICON_MATERIALS", AsciiU16(std::to_string(wood)) + u" 建筑材料", gl.mWood >= wood});
-            info.costRows.push_back({"IMAGE_ICON_WORKER", AsciiU16(std::to_string(reqW)) + u" 个矮人", gl.mFreeWorkers >= reqW});
+            info.costRows.push_back({icWood, AsciiU16(std::to_string(wood)) + uWood, gl.mWood >= wood});
+            info.costRows.push_back({icWork, AsciiU16(std::to_string(reqW)) + uWork, gl.mFreeWorkers >= reqW});
         }
     } else if (hid == BTN_ACT_PERMIT && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int cost = gl.mEcon.GetPermitCost(p.buildingType);
         info.title = u"施工许可证";
         info.descLines.push_back(u"解锁4级升级");
-        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
     } else if (hid == BTN_ACT_REPAIR && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int wood = gl.mEcon.GetRepairWood(p.buildingType);
         int reqW = (p.buildingType - 1 < (int)gl.mEcon.workersReqRepair.size()) ? gl.mEcon.workersReqRepair[p.buildingType - 1] : 1;
-        info.title = u"修理住宅";
+        info.title = meow ? u"修补屋顶" : u"修理住宅";
         info.descLines.push_back(u"恢复正常收租");
-        info.costRows.push_back({"IMAGE_ICON_MATERIALS", AsciiU16(std::to_string(wood)) + u" 建筑材料", gl.mWood >= wood});
-        info.costRows.push_back({"IMAGE_ICON_WORKER", AsciiU16(std::to_string(reqW)) + u" 个矮人", gl.mFreeWorkers >= reqW});
+        info.costRows.push_back({icWood, AsciiU16(std::to_string(wood)) + uWood, gl.mWood >= wood});
+        info.costRows.push_back({icWork, AsciiU16(std::to_string(reqW)) + uWork, gl.mFreeWorkers >= reqW});
     } else if (hid == BTN_ACT_DEMOLISH && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int reqW = (p.buildingType - 1 < (int)gl.mEcon.workersReqDemolish.size()) ? gl.mEcon.workersReqDemolish[p.buildingType - 1] : 1;
-        info.title = u"拆除建筑";
-        info.descLines.push_back(u"清理为空地皮");
-        info.costRows.push_back({"IMAGE_ICON_WORKER", AsciiU16(std::to_string(reqW)) + u" 个矮人", gl.mFreeWorkers >= reqW});
+        info.title = meow ? u"拆除猫屋" : u"拆除建筑";
+        info.descLines.push_back(meow ? u"还原为空草地" : u"清理为空地皮");
+        info.costRows.push_back({icWork, AsciiU16(std::to_string(reqW)) + uWork, gl.mFreeWorkers >= reqW});
     } else if (hid == BTN_BUY_PLOT && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int price = gl.mEcon.GetBuyPrice(p.buildingType, false);
-        info.title = u"购买地产";
-        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(price), gl.mMoney >= price});
+        info.title = meow ? u"买下草地" : u"购买地产";
+        info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(price), gl.mMoney >= price});
     } else if (hid == BTN_ACT_UNCURSE && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int cost = gl.GetEffectiveUncurseCost(p.buildingType);
-        info.title = u"驱邪仪式";
-        info.descLines.push_back(u"解除诅咒恢复收租");
-        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
-        info.costRows.push_back({"IMAGE_ICON_WORKER", u"1 个矮人", gl.mFreeWorkers >= 1});
+        info.title = meow ? u"安抚毛线精怪" : u"驱邪仪式";
+        info.descLines.push_back(u"恢复安心收租");
+        info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        info.costRows.push_back({icWork, u"1" + uWork, gl.mFreeWorkers >= 1});
     } else if (hid == BTN_ACT_REINFORCE && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int wood = gl.mEcon.GetReinforceWood(p.buildingType);
-        info.title = u"加固住宅";
+        info.title = meow ? u"加固木屋" : u"加固住宅";
         info.descLines.push_back(u"免疫后续损坏");
-        info.costRows.push_back({"IMAGE_ICON_MATERIALS", AsciiU16(std::to_string(wood)) + u" 建筑材料", gl.mWood >= wood});
-        info.costRows.push_back({"IMAGE_ICON_WORKER", u"1 个矮人", gl.mFreeWorkers >= 1});
+        info.costRows.push_back({icWood, AsciiU16(std::to_string(wood)) + uWood, gl.mWood >= wood});
+        info.costRows.push_back({icWork, u"1" + uWork, gl.mFreeWorkers >= 1});
     } else if (hid == BTN_ACT_PROTECT && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
         const auto& p = gl.mPlots[gl.mSelectedPlot];
         int cost = gl.mEcon.GetProtectCost(p.buildingType);
-        info.title = u"施加结界";
-        info.descLines.push_back(u"免疫章节诅咒");
-        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
-        info.costRows.push_back({"IMAGE_ICON_WORKER", u"1 个矮人", gl.mFreeWorkers >= 1});
+        info.title = meow ? u"薄荷结界" : u"施加结界";
+        info.descLines.push_back(u"免疫精怪捣蛋");
+        info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        info.costRows.push_back({icWork, u"1" + uWork, gl.mFreeWorkers >= 1});
     } else if (hid >= BTN_BP_BASE + 1 && hid <= BTN_BP_BASE + 18) {
         int b = hid - BTN_BP_BASE;
         std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"蓝图";
@@ -680,34 +934,37 @@ void Board::UpdateLeftPanelInfo() {
         info.title = u"蓝图: " + name;
         info.descLines.push_back(gl.mUnlockedBlueprints[b] ? u"已解锁" : u"购买后可建造");
         if (!gl.mUnlockedBlueprints[b]) {
-            info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+            info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
         }
     } else if (hid >= BTN_SPELL_1 && hid <= BTN_SPELL_3) {
         int si = hid - BTN_SPELL_1;
-        const std::u16string names[3] = {u"加速咒", u"狂欢咒", u"幸运咒"};
-        const std::u16string descs[3] = {u"施工与移动2倍速", u"租金收益翻倍", u"一键驱邪并免疫"};
+        const std::u16string names[3] = {
+            meow ? u"薄荷冲刺" : u"加速咒",
+            meow ? u"鱼干狂欢" : u"狂欢咒",
+            meow ? u"毛线护符" : u"幸运咒"
+        };
+        const std::u16string descs[3] = {u"施工与移动2倍速", u"租金收益翻倍", u"全镇免疫精怪"};
         int cost = (3 + si < (int)gl.mEcon.workerSpellCost.size()) ? gl.mEcon.workerSpellCost[3 + si] : 40000;
         info.title = names[si];
         info.descLines.push_back(descs[si]);
         if (gl.IsSpellUnlocked(si)) {
-            info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+            info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
         } else {
             info.descLines.push_back(u"后续关卡解锁");
         }
     } else if (hid >= BTN_HIRE_1 && hid <= BTN_HIRE_3) {
         int cnt = hid - BTN_HIRE_1 + 1;
         int cost = gl.GetEffectiveWorkerCost(cnt);
-        info.title = AsciiU16(std::to_string(cnt)) + u" 个矮人";
-        info.descLines.push_back(u"增加施工劳力");
-        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        info.title = AsciiU16(std::to_string(cnt)) + uWork;
+        info.descLines.push_back(meow ? u"加快猫屋建造与修补" : u"增加施工劳力");
+        info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
     } else if (hid >= BTN_MAT_BASE && hid < BTN_MAT_BASE + 6) {
         int idx = hid - BTN_MAT_BASE;
         int qty = gl.mEcon.materialPackQty[idx];
         int cost = gl.GetEffectiveMaterialCost(idx);
-        info.title = AsciiU16(std::to_string(qty)) + u" 建筑材料";
-        info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
+        info.title = AsciiU16(std::to_string(qty)) + uWood;
+        info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
     } else {
-        // Default info per active tab when not hovering a specific action button
         if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
             int b = 1;
             for (int k = 1; k <= 6; ++k) { if (gl.mUnlockedBlueprints[k]) { b = k; break; } }
@@ -717,32 +974,34 @@ void Board::UpdateLeftPanelInfo() {
             int rent = gl.mEcon.GetRent(b, 0);
             info.title = name;
             info.descLines.push_back(u"租金: $" + gl.FormatMoney(rent));
-            info.costRows.push_back({"IMAGE_ICON_MATERIALS", AsciiU16(std::to_string(wood)) + u" 建筑材料", gl.mWood >= wood});
-            info.costRows.push_back({"IMAGE_ICON_WORKER", AsciiU16(std::to_string(reqW)) + u" 个矮人", gl.mFreeWorkers >= reqW});
+            info.costRows.push_back({icWood, AsciiU16(std::to_string(wood)) + uWood, gl.mWood >= wood});
+            info.costRows.push_back({icWork, AsciiU16(std::to_string(reqW)) + uWork, gl.mFreeWorkers >= reqW});
         } else if (gl.mActiveTab == BottomTab::SPELLS) {
-            info.title = u"矮人与法术";
-            info.descLines.push_back(u"矮人: " + AsciiU16(std::to_string(gl.mFreeWorkers)) + u"/" + AsciiU16(std::to_string(gl.mTotalWorkers)) + u" 可用");
+            info.title = meow ? u"橘猫木匠与魔法" : u"矮人与法术";
+            info.descLines.push_back((meow ? u"空闲橘猫: " : u"矮人: ") +
+                                     AsciiU16(std::to_string(gl.mFreeWorkers)) + u"/" +
+                                     AsciiU16(std::to_string(gl.mTotalWorkers)));
         } else if (gl.mActiveTab == BottomTab::MATERIALS) {
-            info.title = u"建筑材料";
-            info.descLines.push_back(u"当前: " + AsciiU16(std::to_string(gl.mWood)) + u" 木材");
+            info.title = meow ? u"原木建材铺" : u"建筑材料";
+            info.descLines.push_back((meow ? u"库存原木: " : u"当前: ") + AsciiU16(std::to_string(gl.mWood)));
         } else if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
             const auto& p = gl.mPlots[gl.mSelectedPlot];
             int bIdx = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
-            info.title = (bIdx >= 0 && bIdx < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[bIdx] : u"空地皮";
+            info.title = (bIdx >= 0 && bIdx < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[bIdx] : u"空草地";
             if (!p.isOwned) {
                 int price = gl.mEcon.GetBuyPrice(p.buildingType, false);
-                info.descLines.push_back(u"待售中");
-                info.costRows.push_back({"IMAGE_ICON_MONEY", u"$" + gl.FormatMoney(price), gl.mMoney >= price});
+                info.descLines.push_back(u"待售地产");
+                info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(price), gl.mMoney >= price});
             } else if (p.jobType == PlotJobType::BUILD) {
-                info.descLines.push_back(u"正在建造...");
+                info.descLines.push_back(u"正在开心建造中...");
             } else if (p.jobType != PlotJobType::NONE) {
                 info.descLines.push_back(u"施工进行中...");
             } else if (p.isBroken) {
-                info.descLines.push_back(u"需要修理");
+                info.descLines.push_back(meow ? u"屋顶漏雨，需修补" : u"需要修理");
             } else if (p.buildingType > 0) {
-                info.descLines.push_back(u"租金: $" + gl.FormatMoney(gl.mEcon.GetRent(p.buildingType, p.upgradeLevel)));
+                info.descLines.push_back(u"每轮租金: $" + gl.FormatMoney(gl.mEcon.GetRent(p.buildingType, p.upgradeLevel)));
             } else {
-                info.descLines.push_back(u"已拥有空地");
+                info.descLines.push_back(meow ? u"已拥有绿茵草地" : u"已拥有空地");
             }
         }
     }
@@ -855,33 +1114,34 @@ void Board::LayoutHudWidgets() {
     else if (gl.mActiveTab == BottomTab::BLUEPRINTS) activeIdx = 3;
 
     if (IsWideLayout()) {
+        const bool meow = MeowburgTheme::Inst().mEnabled;
         for (int i = 0; i < 4; ++i) {
             if (!mTabBtns[i]) continue;
             mTabBtns[i]->Resize(12 + (i == activeIdx ? 4 : 0), 16 + i * 136, 124, 122);
         }
         if (mSpeedBtn) {
             mSpeedBtn->Resize(12, 694, 124, 58);
-            mSpeedBtn->mFontScale = 1.15f;
+            mSpeedBtn->mFontScale = meow ? 1.0f : 1.15f;
         }
         if (mMenuBtn) {
             mMenuBtn->Resize(mWidth - 136, 16, 124, 56);
-            mMenuBtn->mFontScale = 1.25f;
+            mMenuBtn->mFontScale = meow ? 1.0f : 1.25f;
         }
         if (mZoomBtn) {
             mZoomBtn->Resize(mWidth - 136, 82, 124, 56);
-            mZoomBtn->mFontScale = 1.12f;
+            mZoomBtn->mFontScale = meow ? 1.0f : 1.12f;
         }
         if (mSkipTutBtn) {
-            mSkipTutBtn->Resize(mWidth - 136, 372, 124, 56);
-            mSkipTutBtn->mFontScale = 1.12f;
+            mSkipTutBtn->Resize(mWidth - 136, 368, 124, 56);
+            mSkipTutBtn->mFontScale = meow ? 1.0f : 1.12f;
         }
         if (mQuickActBtn) {
             mQuickActBtn->Resize(mWidth - 136, 682, 124, 68);
-            mQuickActBtn->mFontScale = 1.16f;
+            mQuickActBtn->mFontScale = meow ? 1.0f : 1.16f;
         }
         if (mAiButlerBtn) {
-            mAiButlerBtn->Resize(mWidth - 136, 442, 124, 56);
-            mAiButlerBtn->mFontScale = 1.08f;
+            mAiButlerBtn->Resize(mWidth - 136, 436, 124, 56);
+            mAiButlerBtn->mFontScale = meow ? 0.96f : 1.08f;
         }
     } else {
         const int tabX[4] = {20, 102, 186, 268};
@@ -946,6 +1206,36 @@ void Board::UpdateModalButtons() {
     for (int i = 0; i < 3; ++i) mModalBtns[i]->mVisible = false;
     if (!show) return;
 
+    if (MeowburgTheme::Inst().mEnabled) {
+        int boxW = 440;
+        int boxH = 456;
+        int bx = (mWidth - boxW) / 2;
+        int by = (768 - boxH) / 2;
+        int bw = 240;
+        int bh = 54;
+        int cx = bx + (boxW - bw) / 2;
+        for (int i = 0; i < 3; ++i) mModalBtns[i]->mFontScale = 1.0f;
+        if (mShowPauseModal) {
+            mModalBtns[0]->mLabel = u"继续筑梦";
+            mModalBtns[0]->Resize(cx, by + 188, bw, bh);
+            mModalBtns[0]->mVisible = true;
+            mModalBtns[1]->mLabel = u"重玩本关";
+            mModalBtns[1]->Resize(cx, by + 256, bw, bh);
+            mModalBtns[1]->mVisible = true;
+            mModalBtns[2]->mLabel = u"喵镇地图";
+            mModalBtns[2]->Resize(cx, by + 324, bw, bh);
+            mModalBtns[2]->mVisible = true;
+        } else {
+            mModalBtns[0]->mLabel = (gl.mOutcome == LevelOutcome::LOST_TIMEOUT) ? u"再试一次" : u"喵镇地图";
+            mModalBtns[0]->Resize(cx, by + 298, bw, bh);
+            mModalBtns[0]->mVisible = true;
+            mModalBtns[1]->mLabel = u"重玩本关";
+            mModalBtns[1]->Resize(cx, by + 364, bw, bh);
+            mModalBtns[1]->mVisible = true;
+        }
+        return;
+    }
+
     float mSc = IsWideLayout() ? 1.16f : 1.0f;
     int boxW = (int)std::round(374.0f * mSc);
     int boxH = (int)std::round(430.0f * mSc);
@@ -998,8 +1288,12 @@ void Board::UpdateF(float dtFrac) {
 
     gl.Update(dt);
     MeowburgTheme::Inst().Update(gl, dt);
-    if (mAiButlerBtn) {
-        mAiButlerBtn->mLabel = MeowburgTheme::Inst().mAIButlerEnabled ? u"AI 代管中" : u"AI 管家";
+    if (mAiButlerBtn && MeowburgTheme::Inst().mEnabled) {
+        bool act = MeowburgTheme::Inst().mAIButlerEnabled;
+        mAiButlerBtn->mLabel = act ? u"AI 代管中" : u"AI 喵管家";
+        mAiButlerBtn->mButtonImage = mApp->mResourceMgr.GetImage(act ? "IMAGE_MEOW_BTN_GREEN" : "IMAGE_MEOW_BTN_AMBER");
+        mAiButlerBtn->mOverImage = mApp->mResourceMgr.GetImage(act ? "IMAGE_MEOW_BTN_GREEN_OVER" : "IMAGE_MEOW_BTN_AMBER_OVER");
+        mAiButlerBtn->mDownImage = mApp->mResourceMgr.GetImage(act ? "IMAGE_MEOW_BTN_GREEN_DOWN" : "IMAGE_MEOW_BTN_AMBER_DOWN");
     }
 
     // Smooth camera lerp
@@ -1211,16 +1505,28 @@ void Board::Draw(Sexy::Graphics* g) {
     }
 
     if (mShowPauseModal) {
-        r.DrawBoardModal(g, u"游戏暂停", u"你可以继续游戏、重新开始本关，或返回世界地图。", 0);
+        if (MeowburgTheme::Inst().mEnabled) {
+            r.DrawBoardModal(g, u"游戏暂停", u"喝口热牛奶歇一歇吧~ 可随时继续筑梦、重玩本关或返回喵镇地图。", 0);
+        } else {
+            r.DrawBoardModal(g, u"游戏暂停", u"你可以继续游戏、重新开始本关，或返回世界地图。", 0);
+        }
     } else if (gl.mOutcome == LevelOutcome::WON_GOLD || gl.mOutcome == LevelOutcome::WON_SILVER) {
-        const std::u16string* titles = db.GetStrArray(0x2cb);
-        int idx = (gl.mOutcome == LevelOutcome::WON_GOLD) ? 0 : 1;
         int tier = (gl.mOutcome == LevelOutcome::WON_GOLD) ? 1 : 2;
-        r.DrawBoardModal(g, titles ? titles[idx] : u"妙极了!", u"", tier);
+        if (MeowburgTheme::Inst().mEnabled) {
+            r.DrawBoardModal(g, tier == 1 ? u"喵呜大丰收！" : u"圆满筑梦成功！", u"", tier);
+        } else {
+            const std::u16string* titles = db.GetStrArray(0x2cb);
+            int idx = (gl.mOutcome == LevelOutcome::WON_GOLD) ? 0 : 1;
+            r.DrawBoardModal(g, titles ? titles[idx] : u"妙极了!", u"", tier);
+        }
     } else if (gl.mOutcome == LevelOutcome::LOST_TIMEOUT) {
-        const std::u16string* titles = db.GetStrArray(0x2cb);
-        const std::u16string* bodies = db.GetStrArray(0x2d1);
-        r.DrawBoardModal(g, titles ? titles[2] : u"失败是成功之母", bodies ? bodies[2] : u"时间到了，再来一次吧!", 0);
+        if (MeowburgTheme::Inst().mEnabled) {
+            r.DrawBoardModal(g, u"时间到啦喵~", u"别灰心，多请几位橘猫木匠或开启 AI 喵管家再试一次吧！", 0);
+        } else {
+            const std::u16string* titles = db.GetStrArray(0x2cb);
+            const std::u16string* bodies = db.GetStrArray(0x2d1);
+            r.DrawBoardModal(g, titles ? titles[2] : u"失败是成功之母", bodies ? bodies[2] : u"时间到了，再来一次吧!", 0);
+        }
     }
 }
 
@@ -1228,9 +1534,134 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
     auto& gl = GameLogic::Inst();
     if (mShowPauseModal || gl.mOutcome != LevelOutcome::PLAYING) return;
 
-    auto* fntLbl = mApp->mResourceMgr.GetFont("FONT_LABEL");
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    auto* fntLbl = meow ? mApp->mResourceMgr.GetFont("FONT_MEOW_TXT") : mApp->mResourceMgr.GetFont("FONT_LABEL");
+    auto* fntMeowBtn = mApp->mResourceMgr.GetFont("FONT_MEOW_BTN");
     Sexy::Image* lockImg = mApp->mResourceMgr.GetImage("IMAGE_BTN_LOCKED");
     bool wide = IsWideLayout();
+
+    if (meow) {
+        // Cozy hand-drawn Left-Wing Tab Cards (NO medieval PopCap wizard hat!)
+        const std::u16string tabNames[4] = {u"目标手账", u"猫工·魔法", u"原木铺", u"猫屋蓝图"};
+        const char* tabIcons[4] = {
+            "IMAGE_MEOW_ICON_COIN", "IMAGE_MEOW_ICON_HARDHAT", "IMAGE_MEOW_ICON_WOOD", "IMAGE_MEOW_HOUSE_2"
+        };
+        for (int i = 0; i < 4; ++i) {
+            if (!mTabBtns[i] || !mTabBtns[i]->mVisible) continue;
+            bool isAct = ((i == 0 && gl.mActiveTab == BottomTab::GOALS) ||
+                          (i == 1 && gl.mActiveTab == BottomTab::SPELLS) ||
+                          (i == 2 && gl.mActiveTab == BottomTab::MATERIALS) ||
+                          (i == 3 && gl.mActiveTab == BottomTab::BLUEPRINTS));
+            int bx = mTabBtns[i]->mX;
+            int by = mTabBtns[i]->mY;
+            int bw = mTabBtns[i]->mWidth;
+            int bh = mTabBtns[i]->mHeight;
+            if (isAct) {
+                g->SetColor(Sexy::Color(246, 178, 62, 235));
+                g->DrawRect(Sexy::Rect(bx - 2, by - 2, bw + 4, bh + 4));
+                g->DrawRect(Sexy::Rect(bx - 1, by - 1, bw + 2, bh + 2));
+            }
+            if (Sexy::Image* ic = mApp->mResourceMgr.GetImage(tabIcons[i])) {
+                int iw = (i == 3) ? 62 : 50;
+                int ih = (i == 3) ? 62 : 50;
+                g->DrawImageStretched(ic, Sexy::Rect(bx + (bw - iw) / 2, by + 16, iw, ih),
+                                      Sexy::Rect(0, 0, ic->mWidth, ic->mHeight));
+            }
+            if (fntLbl) {
+                g->SetFont(fntLbl);
+                g->SetColor(isAct ? Sexy::Color(148, 64, 12, 255) : Sexy::Color(66, 38, 16, 255));
+                std::u16string tName = (i == 1) ? u"猫工与魔法" : tabNames[i];
+                g->DrawFittedString(tName, bx + 10, bw - 20, by + bh - 20, 0, 2, 0.72f);
+            }
+        }
+
+        // Cozy Stitched Action Cards along the bottom dock
+        for (const auto& a : mActionBtns) {
+            if (!a.btn || !a.btn->mVisible) continue;
+            const int bx = a.btn->mX;
+            const int by = a.btn->mY;
+            const int bw = a.btn->mWidth;
+            const int bh = a.btn->mHeight;
+
+            if (a.icon) {
+                Sexy::Rect src = (a.iconCel >= 0)
+                    ? a.icon->GetCelRect(a.iconCel)
+                    : Sexy::Rect(0, 0, a.icon->mWidth, a.icon->mHeight);
+                int maxBoxW = bw - 28;
+                int maxBoxH = bh - 66;
+                float sc = std::min((float)maxBoxW / std::max(1, src.mWidth),
+                                    (float)maxBoxH / std::max(1, src.mHeight));
+                int dw = std::max(16, (int)std::round((float)src.mWidth * sc));
+                int dh = std::max(16, (int)std::round((float)src.mHeight * sc));
+                int ix = bx + (bw - dw) / 2;
+                int iy = by + 33 + (maxBoxH - dh) / 2;
+                if (a.locked) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(Sexy::Color(180, 170, 155, 165));
+                }
+                g->DrawImageStretched(a.icon, Sexy::Rect(ix, iy, dw, dh), src);
+                g->SetColorizeImages(false);
+            }
+
+            if (fntLbl && !a.titleLabel.empty()) {
+                g->SetFont(fntLbl);
+                g->SetColor(a.locked ? Sexy::Color(142, 122, 102, 255) : Sexy::Color(64, 36, 16, 255));
+                g->DrawFittedString(a.titleLabel, bx + 10, bw - 20, by + 30, 0, 2, 0.68f);
+            }
+            if (fntLbl) {
+                std::u16string sub = a.locked ? u"未解锁" : a.subLabel;
+                if (!sub.empty()) {
+                    g->SetFont(fntLbl);
+                    g->SetColor(a.locked ? Sexy::Color(150, 128, 106, 255) : Sexy::Color(162, 78, 14, 255));
+                    g->DrawFittedString(sub, bx + 10, bw - 20, by + bh - 20, 0, 2, 0.68f);
+                }
+            }
+
+            float cdFrac = -1.0f;
+            if (a.id == BTN_SPELL_1 && gl.mSpeedSpellTimer > 0.0f) cdFrac = std::clamp(gl.mSpeedSpellTimer / 25.0f, 0.0f, 1.0f);
+            else if (a.id == BTN_SPELL_2 && gl.mEuphoriaSpellTimer > 0.0f) cdFrac = std::clamp(gl.mEuphoriaSpellTimer / 25.0f, 0.0f, 1.0f);
+            else if (a.id == BTN_SPELL_3 && gl.mCharmSpellTimer > 0.0f) cdFrac = std::clamp(gl.mCharmSpellTimer / 35.0f, 0.0f, 1.0f);
+            if (cdFrac >= 0.0f) {
+                int barW = bw - 18;
+                g->SetColor(Sexy::Color(92, 58, 28, 180));
+                g->FillRect(Sexy::Rect(bx + 9, by + bh - 26, barW, 6));
+                g->SetColor(Sexy::Color(96, 198, 78, 255));
+                g->FillRect(Sexy::Rect(bx + 9, by + bh - 26, (int)(barW * cdFrac), 6));
+            }
+        }
+
+        // Delivery progress bar in warm Meowburg journal style
+        float delivFrac = -1.0f;
+        std::u16string delivText;
+        if (gl.mActiveTab == BottomTab::SPELLS && gl.mPendingWorkers > 0) {
+            delivFrac = std::clamp(gl.mWorkerHireTimer / std::max(0.01f, gl.mWorkerHireDuration), 0.0f, 1.0f);
+            delivText = u"正在召唤 " + AsciiU16(std::to_string(gl.mPendingWorkers)) + u" 只橘猫木匠赶来小镇...";
+        } else if (gl.mActiveTab == BottomTab::MATERIALS && gl.mPendingWood > 0) {
+            delivFrac = std::clamp(gl.mWoodDeliveryTimer / std::max(0.01f, gl.mWoodDeliveryDuration), 0.0f, 1.0f);
+            delivText = u"原木小推车运送中 (" + AsciiU16(std::to_string(gl.mPendingWood)) + u" 份原木)...";
+        } else if (gl.mActiveTab == BottomTab::BLUEPRINTS && gl.mPendingBlueprint > 0) {
+            delivFrac = std::clamp(gl.mBlueprintTimer / std::max(0.01f, gl.mBlueprintDuration), 0.0f, 1.0f);
+            delivText = u"正在绘制新猫屋蓝图...";
+        }
+        if (delivFrac >= 0.0f) {
+            int centerX = wide ? (524 + (mWidth - 290 - 524) / 2) : 480;
+            int barW = wide ? 360 : 280;
+            int bx = centerX - barW / 2;
+            int by = 664;
+            g->SetColor(Sexy::Color(112, 74, 42, 230));
+            g->FillRect(Sexy::Rect(bx - 3, by - 3, barW + 6, 28));
+            g->SetColor(Sexy::Color(252, 244, 226, 255));
+            g->FillRect(Sexy::Rect(bx, by, barW, 22));
+            g->SetColor(Sexy::Color(96, 198, 78, 255));
+            g->FillRect(Sexy::Rect(bx, by, (int)(barW * delivFrac), 22));
+            if (fntMeowBtn && !delivText.empty()) {
+                g->SetFont(fntMeowBtn);
+                g->SetColor(Sexy::Color(66, 38, 16, 255));
+                g->DrawFittedString(delivText, bx - 40, barW + 80, 722, 0, 4, 0.75f);
+            }
+        }
+        return;
+    }
 
     // Left Wing tab Chinese badges + active highlight
     if (wide) {

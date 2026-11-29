@@ -78,9 +78,10 @@ ComicsScreen::ComicsScreen(WonderburgApp* app, int comicIdx, int nextLevelIdx)
     mSkipBtn->mTextOffsetY = -4;
     mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color::White);
     mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 190));
-    int bw = mSkipBtn->mButtonImage ? mSkipBtn->mButtonImage->mWidth : 138;
-    int bh = mSkipBtn->mButtonImage ? mSkipBtn->mButtonImage->mHeight : 36;
-    mSkipBtn->Resize(1024 - bw - 34, 768 - bh - 26, bw, bh);
+    int bw = 184;
+    int bh = 52;
+    mSkipBtn->mFontScale = 1.16f;
+    mSkipBtn->Resize(1024 - bw - 28, 768 - bh - 22, bw, bh);
 
     mApp->mSoundMgr.PlayMusic("Music/Storyline.ogg", true);
 }
@@ -180,8 +181,9 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         g->DrawImage(corner, boxR.mX - 26, boxR.mY + 42);
     }
 
-    Sexy::ImageFont* fnt = res->GetFont("FONT_TEXT");
-    if (!fnt) fnt = res->GetFont("FONT_GEORGIA");
+    Sexy::ImageFont* fnt = res->GetFont("FONT_GEORGIA");
+    if (!fnt) fnt = res->GetFont("FONT_BUTTON");
+    if (!fnt) fnt = res->GetFont("FONT_TEXT");
     if (fnt && mStep < (int)mLines.size()) {
         g->SetFont(fnt);
         g->SetColor(Sexy::Color(55, 32, 14, 255));

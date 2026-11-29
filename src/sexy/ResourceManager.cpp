@@ -117,6 +117,18 @@ Image* ResourceManager::LoadImageDirect(const std::string& id, const std::string
     return nullptr;
 }
 
+ImageFont* ResourceManager::LoadFontDirect(const std::string& id, const std::string& path) {
+    auto it = mFonts.find(id);
+    if (it != mFonts.end()) return it->second;
+    auto* fnt = new ImageFont();
+    if (fnt->LoadFromAsset(mRenderer, path)) {
+        mFonts[id] = fnt;
+        return fnt;
+    }
+    delete fnt;
+    return nullptr;
+}
+
 Image* ResourceManager::GetImage(const std::string& id) const {
     auto it = mImages.find(id);
     return it != mImages.end() ? it->second : nullptr;

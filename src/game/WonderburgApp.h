@@ -22,6 +22,7 @@ public:
     void RunScriptCommand(const std::string& cmd) override;
     void OnWindowResized() override;
     void OnZoomInput(float delta) override;
+    void OnMultiTouchCancelDrag() override;
     void OnDrawSideWings(int outW, int outH, float offX, float dstW, float scale) override;
     bool OnSideWingClick(bool isRightWing, int wx, int wy, int outW, int outH, float offX, float dstW, float scale) override;
 

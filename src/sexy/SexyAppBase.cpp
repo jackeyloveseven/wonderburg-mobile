@@ -292,6 +292,21 @@ int SexyAppBase::Run() {
                         mWidgetMgr.UpdateF(1.0f);
                         ++mUpdateCnt;
                     }
+                } else if (tok.rfind("click:", 0) == 0) {
+                    std::string rest = tok.substr(6);
+                    size_t col = rest.find(':');
+                    if (col != std::string::npos) {
+                        int cx = std::atoi(rest.substr(0, col).c_str());
+                        int cy = std::atoi(rest.substr(col + 1).c_str());
+                        mWidgetMgr.MouseMove(cx, cy);
+                        mWidgetMgr.MouseDown(cx, cy, 0);
+                        mWidgetMgr.MouseUp(cx, cy, 0);
+                    }
+                    if (mPendingTransition) {
+                        auto fn = std::move(mPendingTransition);
+                        mPendingTransition = nullptr;
+                        fn();
+                    }
                 } else if (!tok.empty()) {
                     RunScriptCommand(tok);
                     if (mPendingTransition) {
@@ -346,13 +361,26 @@ int SexyAppBase::Run() {
                 }
             } else if (ev.type == SDL_MOUSEWHEEL) {
                 if (ev.wheel.y != 0) OnZoomInput(static_cast<float>(ev.wheel.y) * 0.15f);
+            } else if (ev.type == SDL_FINGERDOWN) {
+                if (SDL_GetNumTouchFingers(ev.tfinger.touchId) >= 2) {
+                    mMultiTouchActive = true;
+                    OnMultiTouchCancelDrag();
+                }
+            } else if (ev.type == SDL_FINGERUP) {
+                if (SDL_GetNumTouchFingers(ev.tfinger.touchId) == 0) {
+                    mMultiTouchActive = false;
+                }
             } else if (ev.type == SDL_MULTIGESTURE) {
+                mMultiTouchActive = true;
+                OnMultiTouchCancelDrag();
                 if (std::fabs(ev.mgesture.dDist) > 0.002f) OnZoomInput(ev.mgesture.dDist * 3.5f);
             } else if (ev.type == SDL_MOUSEMOTION) {
+                if (mMultiTouchActive) continue;
                 int lx = 0, ly = 0;
                 WindowToLogical(ev.motion.x, ev.motion.y, lx, ly);
                 mWidgetMgr.MouseMove(lx, ly);
             } else if (ev.type == SDL_MOUSEBUTTONDOWN) {
+                if (mMultiTouchActive) continue;
                 if (mLogicalW == LOGICAL_W) {
                     int winW = LOGICAL_W, winH = LOGICAL_H;
                     SDL_GetWindowSize(mWindow, &winW, &winH);

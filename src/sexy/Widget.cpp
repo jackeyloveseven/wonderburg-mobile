@@ -35,20 +35,24 @@ void ButtonWidget::Draw(Graphics* g) {
     if (mFont && !mLabel.empty()) {
         g->SetFont(mFont);
         Color lblCol = mIsOver ? mColors[COLOR_LABEL_HILITE] : mColors[COLOR_LABEL];
+        const bool isLightText = (lblCol.mRed + lblCol.mGreen + lblCol.mBlue) > 380;
+        const Color shCol = isLightText ? Color(0, 0, 0, 145) : Color(255, 250, 238, 145);
         if (mFontScale != 1.0f) {
             g->PushState();
             g->SetScale(mFontScale, mFontScale, mWidth * 0.5f, mHeight * 0.5f);
             int boxW = std::max(1, (int)std::round((float)mWidth / mFontScale));
             int boxX = (mWidth - boxW) / 2 + mTextOffsetX;
             int ty = (mHeight - mFont->GetAscent()) / 2 + mFont->GetAscent() + (int)std::round((float)mTextOffsetY / mFontScale);
-            g->SetColor(Color(0, 0, 0, 145));
+            g->SetColor(shCol);
             g->DrawFittedString(mLabel, boxX + 1, boxW, ty + 1, mLabelJustify, 5, 0.58f);
             g->SetColor(lblCol);
             g->DrawFittedString(mLabel, boxX, boxW, ty, mLabelJustify, 5, 0.58f);
             g->PopState();
         } else {
-            g->SetColor(lblCol);
             int ty = (mHeight - mFont->GetAscent()) / 2 + mFont->GetAscent() + mTextOffsetY;
+            g->SetColor(shCol);
+            g->DrawFittedString(mLabel, mTextOffsetX + 1, mWidth, ty + 1, mLabelJustify, 6, 0.55f);
+            g->SetColor(lblCol);
             g->DrawFittedString(mLabel, mTextOffsetX, mWidth, ty, mLabelJustify, 6, 0.55f);
         }
     }
@@ -65,7 +69,10 @@ void ButtonWidget::MouseDown(int, int, int btn) {
 void ButtonWidget::MouseUp(int x, int y, int btn) {
     bool wasDown = mIsDown;
     mIsDown = false;
-    if (!mDisabled && wasDown && btn == 0 && x >= 0 && x < mWidth && y >= 0 && y < mHeight) {
+    constexpr int kTouchSlop = 16;
+    if (!mDisabled && wasDown && btn == 0 &&
+        x >= -kTouchSlop && x < mWidth + kTouchSlop &&
+        y >= -kTouchSlop && y < mHeight + kTouchSlop) {
         if (mButtonListener) {
             mButtonListener->ButtonDepress(mId);
         }

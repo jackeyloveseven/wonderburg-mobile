@@ -33,6 +33,7 @@ public:
     bool ParseResourcesFile(const std::string& xmlPath);
     bool LoadGroup(const std::string& groupName, int* outLoaded = nullptr, std::vector<std::string>* outMissing = nullptr);
     Image* LoadImageDirect(const std::string& id, const std::string& path, int cols = 1, int rows = 1);
+    ImageFont* LoadFontDirect(const std::string& id, const std::string& path);
 
     Image* GetImage(const std::string& id) const;
     ImageFont* GetFont(const std::string& id) const;

@@ -45,6 +45,7 @@ public:
     int mClickX = 0, mClickY = 0;
     int mAspectW = 0, mAspectH = 0; // e.g., --aspect 20:9 for widescreen phone preview
     int mThemeArg = 0; // 1=--meowburg, -1=--classic
+    bool mMultiTouchActive = false;
 
     virtual ~SexyAppBase();
 
@@ -58,6 +59,7 @@ public:
     virtual void RunScriptCommand(const std::string&) {}
     virtual void OnWindowResized() {}
     virtual void OnZoomInput(float /*delta*/) {}
+    virtual void OnMultiTouchCancelDrag() {}
     virtual void OnDrawSideWings(int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) {}
     virtual bool OnSideWingClick(bool /*isRightWing*/, int /*wx*/, int /*wy*/, int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) { return false; }
 

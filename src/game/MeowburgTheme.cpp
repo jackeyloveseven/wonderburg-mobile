@@ -16,8 +16,8 @@ static std::u16string AsciiU16(const std::string& s) {
     return out;
 }
 
-static void DrawShadowStr(Sexy::Graphics* g, const std::u16string& s, int x, int y, const Sexy::Color& col) {
-    g->SetColor(Sexy::Color(0, 0, 0, 155));
+static void DrawLightOutlineStr(Sexy::Graphics* g, const std::u16string& s, int x, int y, const Sexy::Color& col) {
+    g->SetColor(Sexy::Color(52, 28, 10, 185));
     g->DrawString(s, x + 1, y + 1);
     g->SetColor(col);
     g->DrawString(s, x, y);
@@ -41,10 +41,31 @@ MeowburgTheme& MeowburgTheme::Inst() {
 
 int MeowburgTheme::LoadAssets(Sexy::ResourceManager* res) {
     if (!res) return 0;
+
+    int fontsLoaded = 0;
+    if (res->LoadFontDirect("FONT_MEOW_HDR", "meowburg/fonts/MeowHdr.txt")) ++fontsLoaded;
+    if (res->LoadFontDirect("FONT_MEOW_BTN", "meowburg/fonts/MeowBtn.txt")) ++fontsLoaded;
+    if (res->LoadFontDirect("FONT_MEOW_TXT", "meowburg/fonts/MeowTxt.txt")) ++fontsLoaded;
+
     struct AssetPair { const char* id; const char* path; };
     const AssetPair pairs[] = {
         {"IMAGE_MEOW_BG_MEADOW", "meowburg/bg_meadow.jpg"},
         {"IMAGE_MEOW_TITLE_BG", "meowburg/title_bg.jpg"},
+        {"IMAGE_MEOW_TITLE_WIDE_BG", "meowburg/title_wide_bg.jpg"},
+        {"IMAGE_MEOW_SIGNBOARD", "meowburg/ui_signboard.png"},
+        {"IMAGE_MEOW_PANEL_CREAM", "meowburg/ui_panel_cream.png"},
+        {"IMAGE_MEOW_PILL_HUD", "meowburg/ui_pill_hud.png"},
+        {"IMAGE_MEOW_CARD_SLOT", "meowburg/ui_card_slot.png"},
+        {"IMAGE_MEOW_BTN_CREAM", "meowburg/ui_btn_cream.png"},
+        {"IMAGE_MEOW_BTN_CREAM_OVER", "meowburg/ui_btn_cream_over.png"},
+        {"IMAGE_MEOW_BTN_CREAM_DOWN", "meowburg/ui_btn_cream_down.png"},
+        {"IMAGE_MEOW_BTN_GREEN", "meowburg/ui_btn_green.png"},
+        {"IMAGE_MEOW_BTN_GREEN_OVER", "meowburg/ui_btn_green_over.png"},
+        {"IMAGE_MEOW_BTN_GREEN_DOWN", "meowburg/ui_btn_green_down.png"},
+        {"IMAGE_MEOW_BTN_AMBER", "meowburg/ui_btn_amber.png"},
+        {"IMAGE_MEOW_BTN_AMBER_OVER", "meowburg/ui_btn_amber_over.png"},
+        {"IMAGE_MEOW_BTN_AMBER_DOWN", "meowburg/ui_btn_amber_down.png"},
+        {"IMAGE_MEOW_PLOT_GLOW", "meowburg/plot_select_glow.png"},
         {"IMAGE_MEOW_PLOT_EMPTY", "meowburg/plot_empty.png"},
         {"IMAGE_MEOW_PLOT_SCAFFOLD", "meowburg/plot_scaffold.png"},
         {"IMAGE_MEOW_HOUSE_1", "meowburg/house_1.png"},
@@ -54,6 +75,7 @@ int MeowburgTheme::LoadAssets(Sexy::ResourceManager* res) {
         {"IMAGE_MEOW_HOUSE_5", "meowburg/house_5.png"},
         {"IMAGE_MEOW_HOUSE_6", "meowburg/house_6.png"},
         {"IMAGE_MEOW_SHOP_SPECIAL", "meowburg/shop_special.png"},
+        {"IMAGE_MEOW_CAT_HERO", "meowburg/cat_hero_standing.png"},
         {"IMAGE_MEOW_CAT_WORKER", "meowburg/cat_worker.png"},
         {"IMAGE_MEOW_CAT_HEAD", "meowburg/cat_head.png"},
         {"IMAGE_MEOW_CAT_BODY", "meowburg/cat_body.png"},
@@ -65,6 +87,10 @@ int MeowburgTheme::LoadAssets(Sexy::ResourceManager* res) {
         {"IMAGE_MEOW_SPIRIT_YARN", "meowburg/spirit_yarn.png"},
         {"IMAGE_MEOW_ROAD_STONE", "meowburg/road_stone.png"},
         {"IMAGE_MEOW_PROP_TREE", "meowburg/prop_tree.png"},
+        {"IMAGE_MEOW_TREE_1", "meowburg/tree_1.png"},
+        {"IMAGE_MEOW_TREE_2", "meowburg/tree_2.png"},
+        {"IMAGE_MEOW_TREE_3", "meowburg/tree_3.png"},
+        {"IMAGE_MEOW_BUSH_1", "meowburg/bush_1.png"},
         {"IMAGE_MEOW_SIGN_SALE", "meowburg/sign_sale.png"},
         {"IMAGE_MEOW_LEAKY_CLOUD", "meowburg/icon_leaky_cloud.png"},
         {"IMAGE_MEOW_ICON_WOOD", "meowburg/icon_wood_log.png"},
@@ -72,50 +98,69 @@ int MeowburgTheme::LoadAssets(Sexy::ResourceManager* res) {
         {"IMAGE_MEOW_ICON_COIN", "meowburg/icon_paw_coin.png"},
         {"IMAGE_MEOW_ICON_INSPECT", "meowburg/icon_inspect.png"},
         {"IMAGE_MEOW_ICON_HARDHAT", "meowburg/icon_cat_hardhat.png"},
+        {"IMAGE_MEOW_ICON_FISH", "meowburg/icon_fishbone.png"},
     };
     int loaded = 0;
     for (const auto& p : pairs) {
         if (res->LoadImageDirect(p.id, p.path)) ++loaded;
     }
-    mAssetsLoaded = (loaded >= 20);
-    return loaded;
+    mAssetsLoaded = (loaded >= 36 && fontsLoaded == 3);
+    return loaded + fontsLoaded;
 }
 
 void MeowburgTheme::ApplyCatEconomyNames(EconomyConfig& econ) const {
     const std::u16string names[19] = {
         u"空草地",
-        u"抓板木屋",
-        u"毛线小屋",
-        u"奶酪木屋",
-        u"花园别墅",
-        u"花朵饼干屋",
-        u"阳光大庄园",
-        u"木工坊",
-        u"小花园",
-        u"星月小屋",
-        u"市政厅",
-        u"金币银行",
-        u"消防站",
-        u"面包店",
-        u"魔法工坊",
-        u"阳光木楼",
-        u"暖风小屋",
-        u"大金像",
-        u"大城堡"
+        u"猫抓板木屋",
+        u"毛线球小屋",
+        u"奶酪双层阁",
+        u"花园猫别墅",
+        u"猫爬架洋房",
+        u"猫薄荷庄园",
+        u"橘猫木工坊",
+        u"猫薄荷花园",
+        u"星月喵神殿",
+        u"喵镇市政厅",
+        u"金爪储蓄所",
+        u"猫咪消防站",
+        u"金枪鱼烘焙坊",
+        u"咕噜魔法屋",
+        u"暖阳猫公寓",
+        u"铃铛小筑",
+        u"招财金猫像",
+        u"喵喵梦幻城堡"
     };
     econ.buildingNames.assign(names, names + 19);
 }
 
 std::u16string MeowburgTheme::LocalizeTutorialText(int step, const std::u16string& orig) const {
     switch (step) {
-        case 0: return u"欢迎来到 MEOWBURG! 今天由你来打造最温暖的小动物小镇!";
-        case 3: return u"先点击这块插着小旗的空草地，准备盖第一座木屋吧!";
-        case 4: return u"点选下方【住宅】按钮，看看可爱的抓板木屋~";
-        case 5: return u"点击【抓板木屋】开始动工，大木匠马上就会跑来干活!";
-        case 10: return u"点左侧【招募·法术】标签，可以雇佣更多帮手!";
-        case 13: return u"点左侧【建材】标签，提前买点木材准备扩建和修理吧~";
-        case 21: return u"哎呀! 有木屋坏啦，点它派帮手去修理就能恢复收租金!";
-        case 24: return u"点【升级】把木屋装扮得更好看，租金会涨得更快哦!";
+        case 0:  return u"喵呜！欢迎来到《喵喵筑梦镇》！我是大橘镇长，今天起我们一起打造最治愈的猫咪小镇吧！";
+        case 1:  return u"如果镇长已经熟悉建造玩法，随时可以点右侧的【跳过教学】自由发挥喵~";
+        case 2:  return u"先看左下方手账卡片：这里写着本关的筑梦目标，全部打勾就能顺利过关啦！";
+        case 3:  return u"现在点击草地上这块插着小木牌的空草地，准备盖第一座猫屋吧！";
+        case 4:  return u"太棒啦！点选下方手账栏里的【猫屋住宅】卡片~";
+        case 5:  return u"点击【猫抓板木屋】蓝图，橘猫木匠马上就会拎着小木锤跑来动工喵！";
+        case 10: return u"一座猫屋不够住呀~ 点击左侧【猫工与魔法】卡片，多请几位橘猫木匠帮忙吧！";
+        case 11: return u"点击【1只橘猫】，招募一位新木匠加入施工队！";
+        case 12: return u"新伙伴正在赶来小镇的路上，稍等片刻就好喵~";
+        case 13: return u"盖猫屋和修屋顶都需要原木，点击左侧【原木铺】卡片看看吧！";
+        case 14: return u"点击购买一批原木建材，提前备好木料就不怕停工啦~";
+        case 15: return u"原木小推车正在送货中，马上入库喵！";
+        case 16: return u"木料和猫工都充足啦！再选一块空草地，多盖一座新猫屋吧！";
+        case 17: return u"同样点击下方的【猫屋住宅】卡片~";
+        case 18: return u"点击【猫抓板木屋】，让橘猫木匠热热闹闹开工吧！";
+        case 19: return u"看！猫咪居民们住进新木屋后，每隔一会儿就会交上金爪币租金哦~";
+        case 20: return u"新猫屋建好啦！不过风吹雨淋久了，屋顶偶尔也会漏雨需要照看喵……";
+        case 21: return u"哎呀！这座猫屋飘起漏雨乌云啦！快点击它派橘猫木匠去修补屋顶！";
+        case 22: return u"点击下方的【修补屋顶】卡片，修好后猫咪就能继续安心交租啦！";
+        case 23: return u"橘猫木匠正在认真修屋顶，马上焕然一新喵~";
+        case 24: return u"想让租金涨得更快？点击【升级猫屋】给木屋添上小星星装饰吧！";
+        case 25: return u"升级施工中！升级后的猫屋更舒适，每轮收租都会变多哦~";
+        case 26: return u"点回左侧【目标手账】卡片，随时查看距离过关还差多少进度！";
+        case 27: return u"左上角第一枚胶囊显示本关剩余时间，越快完成越容易拿到金牌猫爪章！";
+        case 28: return u"旁边三枚胶囊分别是金爪币、原木库存和空闲橘猫木匠数量~";
+        case 29: return u"教学全部完成啦！如果忙不过来，还能随时点右侧【AI 喵管家】帮你自动照看小镇喵！";
         default: return orig;
     }
 }
@@ -152,10 +197,10 @@ void MeowburgTheme::ResetLevelRuntime() {
 
 void MeowburgTheme::OnCatTapped(float x, float y, int variant) {
     static const std::u16string purrs[4] = {
-        u"太棒啦~ 送你金币小费!",
-        u"团子: 好舒服呀~",
-        u"饼干: 小镇基金 +1!",
-        u"布丁: 今天也要开心哦!"
+        u"喵呜~ 送镇长一枚金爪币小费！",
+        u"团子：摸摸头好舒服喵~",
+        u"布偶：喵镇建设基金 +1！",
+        u"三花：今天也是元气满满的一天喵！"
     };
     CatBubble b;
     b.x = x;
@@ -182,11 +227,10 @@ void MeowburgTheme::Update(GameLogic& gl, float dt) {
     mBubbleSpawnTimer -= dt;
     if (mBubbleSpawnTimer <= 0.0f) {
         mBubbleSpawnTimer = 4.6f;
-        // Prefer warning about broken/cursed house, otherwise cozy street cat chatter
         bool spawned = false;
         for (const auto& p : gl.mPlots) {
             if (p.isOwned && p.isBroken && p.jobType == PlotJobType::NONE) {
-                mBubbles.push_back({p.pos.x + 128.0f, p.pos.y + 42.0f, 0.0f, 3.2f, u"屋顶坏啦快修一修~"});
+                mBubbles.push_back({p.pos.x + 128.0f, p.pos.y + 42.0f, 0.0f, 3.2f, u"喵呜！屋顶漏雨啦快修修~"});
                 spawned = true;
                 break;
             }
@@ -199,11 +243,11 @@ void MeowburgTheme::Update(GameLogic& gl, float dt) {
             if (!cats.empty()) {
                 const auto* c = cats[std::rand() % cats.size()];
                 static const std::u16string lines[5] = {
-                    u"太阳好暖好舒服~",
-                    u"木屋好暖和，好想住进去!",
-                    u"点我可以领金币小费哦~",
-                    u"木匠干活真卖力!",
-                    u"空气里都是饼干的香味~"
+                    u"草地晒太阳好暖和喵~",
+                    u"新猫屋好漂亮，想住进去喵！",
+                    u"点我可以领金爪币小费哦~",
+                    u"橘猫木匠敲木锤真卖力！",
+                    u"空气里飘着小鱼干烘焙香~"
                 };
                 mBubbles.push_back({c->pos.x, c->pos.y - 54.0f, 0.0f, 3.0f, lines[std::rand() % 5]});
             }
@@ -250,7 +294,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
             }
         }
         if (bestPack >= 0 && gl.BuyMaterials(bestPack)) {
-            setToast(u"AI 管家: 正在买 " + AsciiU16(std::to_string(gl.mEcon.materialPackQty[bestPack])) + u" 份木材!");
+            setToast(u"AI 喵管家：已订购 " + AsciiU16(std::to_string(gl.mEcon.materialPackQty[bestPack])) + u" 份原木！");
             return true;
         }
         return false;
@@ -259,7 +303,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
     // 1. Ensure at least 1 orange carpenter cat
     if (gl.mTotalWorkers == 0 && gl.mPendingWorkers == 0) {
         if (gl.HireWorkers(1)) {
-            setToast(u"AI 管家: 正在招募第 1 位木匠帮手!");
+            setToast(u"AI 喵管家：正在招募第 1 位橘猫木匠！");
             return true;
         }
     }
@@ -272,7 +316,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
             if (gl.mWood < rw) {
                 if (orderWood(rw - gl.mWood)) return true;
             } else if (gl.mFreeWorkers > 0 && gl.StartRepair(i)) {
-                setToast(u"AI 管家: 已派帮手去修理木屋!");
+                setToast(u"AI 喵管家：已派橘猫木匠去修补屋顶！");
                 return true;
             }
         }
@@ -283,7 +327,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
         const auto& p = gl.mPlots[i];
         if (p.isOwned && p.isCursed && p.jobType == PlotJobType::NONE && gl.mFreeWorkers >= 1) {
             if (gl.StartUncurse(i)) {
-                setToast(u"AI 管家: 正在安抚调皮的毛线精怪!");
+                setToast(u"AI 喵管家：正在安抚调皮的毛线团精灵！");
                 return true;
             }
         }
@@ -314,7 +358,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
                 if (gl.mUnlockedBlueprints[targetBldgGoal]) {
                     b = targetBldgGoal;
                 } else if (gl.mPendingBlueprint == 0 && gl.BuyBlueprint(targetBldgGoal)) {
-                    setToast(u"AI 管家: 正在买目标住宅蓝图!");
+                    setToast(u"AI 喵管家：正在解锁目标猫屋蓝图！");
                     return true;
                 }
             } else {
@@ -327,8 +371,8 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
             if (gl.mWood < bw) {
                 if (orderWood(bw - gl.mWood)) return true;
             } else if (gl.mFreeWorkers >= reqW && gl.StartBuild(i, b)) {
-                std::u16string bname = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"木屋";
-                setToast(u"AI 管家: 开工建造【" + bname + u"】!");
+                std::u16string bname = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"猫屋";
+                setToast(u"AI 喵管家：开工建造【" + bname + u"】！");
                 return true;
             }
         }
@@ -345,7 +389,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
                 if (gl.mWood < uw) {
                     if (orderWood(uw - gl.mWood)) return true;
                 } else if (gl.mFreeWorkers >= reqW && gl.StartUpgrade(i)) {
-                    setToast(u"AI 管家: 正在升级木屋提高租金!");
+                    setToast(u"AI 喵管家：正在升级猫屋提高租金！");
                     return true;
                 }
             }
@@ -365,7 +409,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
         }
         if (bestIdx >= 0 && gl.mMoney >= bestPrice + 8000) {
             if (gl.BuyPlot(bestIdx)) {
-                setToast(u"AI 管家: 买下一块新草地扩建小镇!");
+                setToast(u"AI 喵管家：买下一块新草地扩建喵镇！");
                 return true;
             }
         }
@@ -374,7 +418,7 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
     // 8. Scale workers up to 3 when busy and rich
     if (gl.mTotalWorkers < 3 && gl.mFreeWorkers == 0 && gl.mPendingWorkers == 0 && gl.mMoney >= 18000) {
         if (gl.HireWorkers(1)) {
-            setToast(u"AI 管家: 招募更多帮手加快建造!");
+            setToast(u"AI 喵管家：增聘橘猫木匠加快施工！");
             return true;
         }
     }
@@ -385,10 +429,10 @@ LevelConfig MeowburgTheme::GenerateVerifiedAILevel(int seed, std::u16string& out
     if (seed < 0) seed = mAISeedCounter++;
     int arch = std::abs(seed) % 4;
     static const std::u16string titles[4] = {
-        u"AI 工坊: 花朵小镇挑战",
-        u"AI 工坊: 极速面包节",
-        u"AI 工坊: 大木匠试探",
-        u"AI 工坊: 毛线精灵之夜"
+        u"AI 喵镇：花影庭院挑战",
+        u"AI 喵镇：小鱼干丰收节",
+        u"AI 喵镇：橘猫木匠试炼",
+        u"AI 喵镇：毛线精灵奇遇"
     };
     outTitle = titles[arch];
 
@@ -470,17 +514,17 @@ void MeowburgTheme::DrawCatWorker(Sexy::Graphics* g, Sexy::ResourceManager* res,
     Sexy::Image* mallet = res->GetImage("IMAGE_MEOW_CAT_MALLET");
     if (!head || !body || !tail || !mallet) {
         if (Sexy::Image* wk = res->GetImage("IMAGE_MEOW_CAT_WORKER")) {
-            float scX = flipLeft ? -0.62f : 0.62f;
-            DrawFlippedOrNormal(g, wk, cx, cy - 36.0f - hopY, scX, 0.62f);
+            float scX = flipLeft ? -0.68f : 0.68f;
+            DrawFlippedOrNormal(g, wk, cx, cy - 38.0f - hopY, scX, 0.68f);
         }
         return;
     }
 
     // Soft tight ground shadow right under paws
-    g->SetColor(Sexy::Color(25, 42, 16, 52));
-    g->FillRect(Sexy::Rect((int)cx - 14, (int)cy - 3, 28, 5));
+    g->SetColor(Sexy::Color(25, 42, 16, 56));
+    g->FillRect(Sexy::Rect((int)cx - 15, (int)cy - 3, 30, 5));
 
-    float s = 0.62f;
+    float s = 0.66f;
     float dir = flipLeft ? -1.0f : 1.0f;
     float walkBounce = working ? std::fabs(std::sin(phase * 1.4f)) * 3.0f : std::fabs(std::sin(phase)) * 5.0f;
     float baseY = cy - hopY - walkBounce;
@@ -491,21 +535,31 @@ void MeowburgTheme::DrawCatWorker(Sexy::Graphics* g, Sexy::ResourceManager* res,
 
     DrawFlippedOrNormal(g, tail, cx - 16.0f * dir, baseY - 24.0f, s * dir, s, tailRot);
     DrawFlippedOrNormal(g, body, cx, baseY - 22.0f, s * dir, s, 0.0);
-    DrawFlippedOrNormal(g, head, cx + 1.0f * dir, baseY - 46.0f, s * dir, s, headRot);
-    DrawFlippedOrNormal(g, mallet, cx + 22.0f * dir, baseY - 28.0f, s * dir, s, malletRot);
+    DrawFlippedOrNormal(g, head, cx + 1.0f * dir, baseY - 48.0f, s * dir, s, headRot);
+    DrawFlippedOrNormal(g, mallet, cx + 23.0f * dir, baseY - 29.0f, s * dir, s, malletRot);
 }
 
 void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, float animTime) {
     if (!res) return;
     auto& gl = GameLogic::Inst();
 
+    // Draw widescreen hand-painted meadow spanning [-232..+1256] so Overview zoom never shows black margins
     if (Sexy::Image* bg = res->GetImage("IMAGE_MEOW_BG_MEADOW")) {
-        g->DrawImage(bg, 0, 0);
+        g->DrawImageStretched(bg, Sexy::Rect(-232, -16, 1488, 704),
+                              Sexy::Rect(0, 0, bg->mWidth, bg->mHeight));
     }
 
-    // Procedural cobblestone paths stamped cleanly along RoadGraph + door connectors
+    // Procedural sandy stepping-stone paths stamped along RoadGraph, kept strictly outside plot grass pads!
     if (Sexy::Image* stone = res->GetImage("IMAGE_MEOW_ROAD_STONE")) {
-        auto stampLine = [&](Vec2f a, Vec2f b, float stepPx, float sc) {
+        auto insideAnyPlotPad = [&](float x, float y, float minR) -> bool {
+            for (const auto& p : gl.mPlots) {
+                float dx = x - (p.pos.x + 128.0f);
+                float dy = y - (p.pos.y + 140.0f);
+                if (dx * dx + dy * dy < minR * minR) return true;
+            }
+            return false;
+        };
+        auto stampLine = [&](Vec2f a, Vec2f b, float stepPx, float sc, float clearance) {
             float dx = b.x - a.x;
             float dy = b.y - a.y;
             float len = std::sqrt(dx * dx + dy * dy);
@@ -514,39 +568,41 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 float t = (float)k / (float)steps;
                 float px = a.x + dx * t;
                 float py = a.y + dy * t;
+                if (insideAnyPlotPad(px, py, clearance)) continue;
                 DrawFlippedOrNormal(g, stone, px, py, sc, sc, 0.0);
             }
         };
         for (int u = 0; u < (int)gl.mRoad.mNodes.size(); ++u) {
             for (int v : gl.mRoad.mAdj[u]) {
-                if (u < v) stampLine(gl.mRoad.mNodes[u], gl.mRoad.mNodes[v], 32.0f, 0.86f);
+                if (u < v) stampLine(gl.mRoad.mNodes[u], gl.mRoad.mNodes[v], 36.0f, 0.78f, 92.0f);
             }
         }
         for (const auto& p : gl.mPlots) {
             RoadProjection rp = gl.mRoad.ProjectPointToRoad(p.doorPos);
             if (rp.distSq < 1e12f) {
-                stampLine(p.doorPos, rp.point, 26.0f, 0.62f);
+                stampLine(p.doorPos, rp.point, 28.0f, 0.56f, 84.0f);
             }
         }
     }
 
-    // Deterministic decorative trees placed strictly away from plots and roads
-    struct TreeProp { float x; float y; float sc; };
+    // Deterministic watercolor trees & bushes placed strictly away from plots and roads
+    struct TreeProp { float x; float y; float sc; int kind; };
     std::vector<TreeProp> trees;
     const TreeProp candidates[] = {
-        {48, 90, 0.84f}, {972, 92, 0.88f}, {948, 540, 0.90f}, {56, 530, 0.84f},
-        {512, 62, 0.78f}, {268, 558, 0.78f}, {778, 556, 0.80f}, {962, 338, 0.82f}
+        {-76, 150, 0.88f, 0}, {1096, 156, 0.90f, 1}, {-64, 470, 0.86f, 2}, {1088, 486, 0.88f, 0},
+        {48, 92, 0.80f, 1},   {974, 96, 0.82f, 2},   {950, 548, 0.84f, 0}, {56, 538, 0.80f, 1},
+        {512, 58, 0.74f, 3},  {268, 566, 0.72f, 3},  {778, 564, 0.74f, 2}, {968, 338, 0.76f, 3}
     };
     for (const auto& c : candidates) {
         bool ok = true;
         for (const auto& p : gl.mPlots) {
             float dx = c.x - (p.pos.x + 128.0f);
             float dy = c.y - (p.pos.y + 132.0f);
-            if (dx * dx + dy * dy < 156.0f * 156.0f) { ok = false; break; }
+            if (dx * dx + dy * dy < 164.0f * 164.0f) { ok = false; break; }
         }
         if (ok && !gl.mRoad.IsEmpty()) {
             RoadProjection rp = gl.mRoad.ProjectPointToRoad({c.x, c.y});
-            if (rp.distSq < 56.0f * 56.0f) ok = false;
+            if (rp.distSq < 60.0f * 60.0f) ok = false;
         }
         if (ok) trees.push_back(c);
     }
@@ -567,30 +623,41 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
         return a.sortY < b.sortY;
     });
 
-    Sexy::Image* treeImg = res->GetImage("IMAGE_MEOW_PROP_TREE");
+    Sexy::Image* treeImgs[4] = {
+        res->GetImage("IMAGE_MEOW_TREE_1"),
+        res->GetImage("IMAGE_MEOW_TREE_2"),
+        res->GetImage("IMAGE_MEOW_TREE_3"),
+        res->GetImage("IMAGE_MEOW_BUSH_1")
+    };
+    Sexy::Image* glowImg = res->GetImage("IMAGE_MEOW_PLOT_GLOW");
     Sexy::Image* signImg = res->GetImage("IMAGE_MEOW_SIGN_SALE");
     Sexy::Image* yarnImg = res->GetImage("IMAGE_MEOW_SPIRIT_YARN");
     Sexy::Image* cloudImg = res->GetImage("IMAGE_MEOW_LEAKY_CLOUD");
     Sexy::Image* coinImg = res->GetImage("IMAGE_MEOW_ICON_COIN");
+    Sexy::Image* pillImg = res->GetImage("IMAGE_MEOW_PILL_HUD");
 
     for (const auto& it : items) {
         if (it.kind == 2) {
-            if (treeImg) {
-                const auto& t = trees[it.idx];
-                DrawFlippedOrNormal(g, treeImg, t.x, t.y - 54.0f * t.sc, t.sc, t.sc);
+            const auto& t = trees[it.idx];
+            Sexy::Image* tImg = treeImgs[t.kind % 4];
+            if (!tImg) tImg = res->GetImage("IMAGE_MEOW_PROP_TREE");
+            if (tImg) {
+                float yOff = (t.kind == 3) ? 26.0f : 56.0f;
+                DrawFlippedOrNormal(g, tImg, t.x, t.y - yOff * t.sc, t.sc, t.sc);
             }
         } else if (it.kind == 0) {
             const auto& p = gl.mPlots[it.idx];
             int px = (int)p.pos.x;
             int py = (int)p.pos.y;
 
-            // Hover/Selection soft golden ground ring
-            if (p.hoverAlpha > 0.02f || p.selectAlpha > 0.02f) {
-                float a = std::max(p.hoverAlpha * 0.7f, p.selectAlpha);
-                g->SetColor(Sexy::Color(255, 224, 96, (int)(a * 115.0f)));
-                g->FillRect(Sexy::Rect(px + 26, py + 76, 204, 152));
-                g->SetColor(Sexy::Color(255, 232, 110, (int)(a * 235.0f)));
-                g->DrawRect(Sexy::Rect(px + 26, py + 76, 204, 152));
+            // Soft feathered isometric golden glow under hovered/selected plot (ZERO hard yellow rectangle!)
+            if ((p.hoverAlpha > 0.02f || p.selectAlpha > 0.02f) && glowImg) {
+                float a = std::clamp(std::max(p.hoverAlpha * 0.75f, p.selectAlpha), 0.0f, 1.0f);
+                float pulse = 0.92f + 0.08f * std::sin(animTime * 4.5f);
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 246, 200, (int)(a * pulse * 245.0f)));
+                g->DrawImage(glowImg, px, py + 72);
+                g->SetColorizeImages(false);
             }
 
             if (p.jobType == PlotJobType::BUILD) {
@@ -608,7 +675,7 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 if (Sexy::Image* pImg = GetPlotImage(res, p)) {
                     if (!p.isOwned && p.buildingType > 0) {
                         g->SetColorizeImages(true);
-                        g->SetColor(Sexy::Color(225, 220, 210, 235));
+                        g->SetColor(Sexy::Color(225, 220, 210, 238));
                         g->DrawImage(pImg, px, py);
                         g->SetColorizeImages(false);
                     } else {
@@ -618,15 +685,33 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             }
 
             if ((p.isForSale || !p.isOwned) && signImg) {
-                g->DrawImage(signImg, px + 88, py + 132);
+                g->DrawImage(signImg, px + 92, py + 138);
             }
 
-            // Upgrade stars
+            // Buyer offer bubble on plot
+            if (p.isOwned && p.hasOffer) {
+                Sexy::ImageFont* fntTxt = res->GetFont("FONT_MEOW_TXT");
+                if (fntTxt) {
+                    std::u16string offerStr = u"出价 $" + gl.FormatMoney(p.offerPrice);
+                    int tw = fntTxt->StringWidth(offerStr) + 22;
+                    int ox = px + 128 - tw / 2;
+                    int oy = py + 34 + (int)(std::sin(animTime * 4.2f) * 3.0f);
+                    if (pillImg) {
+                        g->DrawImageStretched(pillImg, Sexy::Rect(ox, oy, tw, 30),
+                                              Sexy::Rect(0, 0, pillImg->mWidth, pillImg->mHeight));
+                    }
+                    g->SetFont(fntTxt);
+                    g->SetColor(Sexy::Color(156, 72, 14, 255));
+                    g->DrawString(offerStr, ox + 11, oy + 20);
+                }
+            }
+
+            // Upgrade stars neatly tucked along front garden rim
             if (p.isOwned && p.buildingType > 0 && p.upgradeLevel > 0) {
                 if (Sexy::Image* star = res->GetImage("IMAGE_BUILDING_UPGRADE")) {
                     int n = std::min(4, p.upgradeLevel);
-                    int sx = px + 128 - (n * 18) / 2;
-                    for (int s = 0; s < n; ++s) g->DrawImage(star, sx + s * 18, py + 24);
+                    int sx = px + 128 - (n * 20) / 2;
+                    for (int s = 0; s < n; ++s) g->DrawImage(star, sx + s * 20, py + 196);
                 }
             }
 
@@ -642,15 +727,15 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 g->DrawImageF(yarnImg, (float)px + 84.0f, (float)py + 38.0f - bob);
             }
 
-            // Construction progress bar + Orange Carpenter Cat working ON THE GROUND at doorPos!
+            // Construction progress bar + Orange Carpenter Cat working ON THE GROUND at doorPos
             if (p.jobType != PlotJobType::NONE) {
                 int bx = px + 68, by = py + 216, bw = 120, bh = 12;
                 float frac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
-                g->SetColor(Sexy::Color(59, 35, 20, 210));
+                g->SetColor(Sexy::Color(68, 40, 18, 220));
                 g->FillRect(Sexy::Rect(bx - 2, by - 2, bw + 4, bh + 4));
-                g->SetColor(Sexy::Color(246, 234, 206, 240));
+                g->SetColor(Sexy::Color(250, 240, 218, 245));
                 g->FillRect(Sexy::Rect(bx, by, bw, bh));
-                g->SetColor(Sexy::Color(102, 204, 86, 255));
+                g->SetColor(Sexy::Color(96, 198, 78, 255));
                 g->FillRect(Sexy::Rect(bx, by, (int)(bw * frac), bh));
                 if (p.arrivedWorkers > 0) {
                     DrawCatWorker(g, res, p.doorPos.x - 18.0f, p.doorPos.y + 4.0f, true, p.hammerPhase * 1.3f, false);
@@ -670,11 +755,12 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 float hop = (a.jumpTimer > 0.0f)
                     ? (std::sin((a.jumpTimer / 0.45f) * 3.1415926f) * 16.0f)
                     : (std::fabs(std::sin(a.animFrame * 0.65f)) * 3.5f);
-                g->SetColor(Sexy::Color(25, 42, 16, 48));
-                g->FillRect(Sexy::Rect((int)a.pos.x - 11, (int)a.pos.y - 2, 22, 4));
-                float scX = (a.dir == CharDir::LEFT) ? -0.58f : 0.58f;
-                double rock = std::sin(a.animFrame * 0.65f) * 0.06;
-                DrawFlippedOrNormal(g, vImg, a.pos.x, a.pos.y - 28.0f - hop, scX, 0.58f, rock);
+                g->SetColor(Sexy::Color(25, 42, 16, 52));
+                g->FillRect(Sexy::Rect((int)a.pos.x - 13, (int)a.pos.y - 2, 26, 4));
+                float sc = 0.72f;
+                float scX = (a.dir == CharDir::LEFT) ? -sc : sc;
+                double rock = std::sin(a.animFrame * 0.65f) * 0.05;
+                DrawFlippedOrNormal(g, vImg, a.pos.x, a.pos.y - 34.0f - hop, scX, sc, rock);
             }
         }
     }
@@ -684,12 +770,13 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
         float t = std::clamp(dp.age / std::max(0.01f, dp.duration), 0.0f, 1.0f);
         int alpha = (int)((1.0f - t) * 150.0f);
         int r = (int)(7.0f + t * 9.0f);
-        g->SetColor(Sexy::Color(246, 236, 214, alpha));
+        g->SetColor(Sexy::Color(248, 238, 218, alpha));
         g->FillRect(Sexy::Rect((int)dp.x - r, (int)dp.y - r / 2, r * 2, r));
     }
 
     // Floating golden paw coins
-    Sexy::ImageFont* fntText = res->GetFont("FONT_TEXT");
+    Sexy::ImageFont* fntMeowBtn = res->GetFont("FONT_MEOW_BTN");
+    Sexy::ImageFont* fntMeowTxt = res->GetFont("FONT_MEOW_TXT");
     for (const auto& fx : gl.mRentEffects) {
         float t = fx.age / std::max(0.01f, fx.duration);
         int alpha = (int)(std::clamp(1.0f - std::max(0.0f, (t - 0.5f) * 2.0f), 0.0f, 1.0f) * 255.0f);
@@ -700,33 +787,37 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                                   Sexy::Rect(0, 0, coinImg->mWidth, coinImg->mHeight));
             g->SetColorizeImages(false);
         }
-        if (fntText) {
-            g->SetFont(fntText);
+        if (fntMeowBtn) {
+            g->SetFont(fntMeowBtn);
             std::u16string s = u"+$" + gl.FormatMoney(fx.amount);
-            int tw = fntText->StringWidth(s);
-            DrawShadowStr(g, s, (int)fx.pos.x - tw / 2, (int)fx.pos.y + 8, Sexy::Color(255, 240, 96, alpha));
+            int tw = fntMeowBtn->StringWidth(s);
+            DrawLightOutlineStr(g, s, (int)fx.pos.x - tw / 2, (int)fx.pos.y + 10, Sexy::Color(255, 240, 102, alpha));
         }
     }
 
-    // Living Cat Tenant speech bubbles
-    Sexy::ImageFont* fntBubble = res->GetFont("FONT_GEORGIA");
-    if (!fntBubble) fntBubble = fntText;
-    if (fntBubble) {
-        g->SetFont(fntBubble);
+    // Living Cat Tenant speech bubbles rendered with rounded pill + full Chinese font
+    if (fntMeowTxt) {
+        g->SetFont(fntMeowTxt);
         for (const auto& b : mBubbles) {
             float t = std::clamp(b.age / std::max(0.01f, b.duration), 0.0f, 1.0f);
-            int alpha = (t > 0.75f) ? (int)((1.0f - (t - 0.75f) / 0.25f) * 240.0f) : 240;
-            int tw = fntBubble->StringWidth(b.text);
-            int bw = tw + 18;
-            int bh = 28;
-            int bx = std::clamp((int)b.x - bw / 2, 8, 1024 - bw - 8);
+            int alpha = (t > 0.75f) ? (int)((1.0f - (t - 0.75f) / 0.25f) * 245.0f) : 245;
+            int tw = fntMeowTxt->StringWidth(b.text);
+            int bw = tw + 24;
+            int bh = 32;
+            int bx = std::clamp((int)b.x - bw / 2, -80, 1104 - bw);
             int by = std::max(8, (int)b.y - bh);
-            g->SetColor(Sexy::Color(250, 242, 224, alpha));
-            g->FillRect(Sexy::Rect(bx, by, bw, bh));
-            g->SetColor(Sexy::Color(92, 58, 34, alpha));
-            g->DrawRect(Sexy::Rect(bx, by, bw, bh));
-            g->SetColor(Sexy::Color(68, 40, 18, alpha));
-            g->DrawString(b.text, bx + 9, by + 20);
+            if (pillImg) {
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 255, 255, alpha));
+                g->DrawImageStretched(pillImg, Sexy::Rect(bx, by, bw, bh),
+                                      Sexy::Rect(0, 0, pillImg->mWidth, pillImg->mHeight));
+                g->SetColorizeImages(false);
+            } else {
+                g->SetColor(Sexy::Color(252, 244, 228, alpha));
+                g->FillRect(Sexy::Rect(bx, by, bw, bh));
+            }
+            g->SetColor(Sexy::Color(66, 38, 16, alpha));
+            g->DrawString(b.text, bx + 12, by + 21);
         }
     }
 
@@ -752,25 +843,27 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
 
 void MeowburgTheme::DrawAIButlerToast(Sexy::Graphics* g, Sexy::ResourceManager* res, int canvasW) {
     if (!mEnabled || mAIButlerToastTimer <= 0.0f || mAIButlerToast.empty() || !res) return;
-    Sexy::ImageFont* fnt = res->GetFont("FONT_BUTTON");
-    if (!fnt) fnt = res->GetFont("FONT_TEXT");
+    Sexy::ImageFont* fnt = res->GetFont("FONT_MEOW_BTN");
+    if (!fnt) fnt = res->GetFont("FONT_MEOW_TXT");
     if (!fnt) return;
-    int tw = std::min(560, fnt->StringWidth(mAIButlerToast) + 34);
+    int tw = std::min(580, fnt->StringWidth(mAIButlerToast) + 42);
     int bx = (canvasW - tw) / 2;
-    int by = 78;
-    g->SetColor(Sexy::Color(250, 240, 214, 242));
-    g->FillRect(Sexy::Rect(bx, by, tw, 36));
-    g->SetColor(Sexy::Color(110, 70, 38, 255));
-    g->DrawRect(Sexy::Rect(bx, by, tw, 36));
+    int by = 68;
+    if (Sexy::Image* pill = res->GetImage("IMAGE_MEOW_PILL_HUD")) {
+        g->DrawImageStretched(pill, Sexy::Rect(bx, by, tw, 40), Sexy::Rect(0, 0, pill->mWidth, pill->mHeight));
+    } else {
+        g->SetColor(Sexy::Color(250, 240, 214, 245));
+        g->FillRect(Sexy::Rect(bx, by, tw, 40));
+    }
     g->SetFont(fnt);
-    g->SetColor(Sexy::Color(70, 42, 18, 255));
-    g->DrawFittedString(mAIButlerToast, bx + 8, tw - 16, by + 25, 0, 4, 0.68f);
+    g->SetColor(Sexy::Color(66, 38, 16, 255));
+    g->DrawFittedString(mAIButlerToast, bx + 14, tw - 28, by + 27, 0, 4, 0.72f);
 }
 
 std::u16string MeowburgTheme::BuildCatDiaryLine(const GameLogic& gl) const {
-    return u"AI 日记: 收租 $" + gl.FormatMoney(gl.mTotalRentCollected) +
-           u", 修理 " + AsciiU16(std::to_string(gl.mTotalRepairs)) +
-           u" 次, 小镇大丰收!";
+    return u"今日喵喵手账：收租 $" + gl.FormatMoney(gl.mTotalRentCollected) +
+           u" · 修屋顶 " + AsciiU16(std::to_string(gl.mTotalRepairs)) +
+           u" 次 · 喵镇超暖心！";
 }
 
 } // namespace Game
