@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <application
-        android:label="奇迹小镇"
+        android:label="喵喵筑梦镇"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="true"
@@ -12,7 +12,7 @@
         android:hardwareAccelerated="true">
         <activity
             android:name=".WonderburgActivity"
-            android:label="奇迹小镇"
+            android:label="喵喵筑梦镇"
             android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="true">

@@ -32,6 +32,31 @@ static void DrawFlippedOrNormal(Sexy::Graphics* g, Sexy::Image* img, float cx, f
     g->DrawImageTransformF(img, tr, cx, cy);
 }
 
+static void DrawSoftOvalShadow(Sexy::Graphics* g, float cx, float cy, float rx, float ry, int maxAlpha) {
+    int rxi = std::max(4, (int)std::round(rx));
+    int ryi = std::max(2, (int)std::round(ry));
+    g->SetColor(Sexy::Color(28, 46, 16, maxAlpha / 3));
+    g->FillRect(Sexy::Rect((int)cx - rxi, (int)cy - ryi, rxi * 2, ryi * 2));
+    int irx = std::max(3, (int)std::round(rx * 0.72f));
+    int iry = std::max(2, (int)std::round(ry * 0.68f));
+    g->SetColor(Sexy::Color(28, 46, 16, maxAlpha));
+    g->FillRect(Sexy::Rect((int)cx - irx, (int)cy - iry, irx * 2, iry * 2));
+}
+
+static void DrawPill3Slice(Sexy::Graphics* g, Sexy::Image* img, const Sexy::Rect& dst) {
+    if (!img || dst.mWidth <= 0 || dst.mHeight <= 0) return;
+    int iw = img->mWidth, ih = img->mHeight;
+    int srcCap = std::min(ih / 2, iw / 2);
+    int dstCap = std::min(dst.mHeight / 2, dst.mWidth / 2);
+    int dstMid = std::max(0, dst.mWidth - dstCap * 2);
+    int srcMid = std::max(1, iw - srcCap * 2);
+    g->DrawImageStretched(img, Sexy::Rect(dst.mX, dst.mY, dstCap, dst.mHeight), Sexy::Rect(0, 0, srcCap, ih));
+    if (dstMid > 0) {
+        g->DrawImageStretched(img, Sexy::Rect(dst.mX + dstCap, dst.mY, dstMid, dst.mHeight), Sexy::Rect(srcCap, 0, srcMid, ih));
+    }
+    g->DrawImageStretched(img, Sexy::Rect(dst.mX + dst.mWidth - dstCap, dst.mY, dstCap, dst.mHeight), Sexy::Rect(iw - srcCap, 0, srcCap, ih));
+}
+
 } // namespace
 
 MeowburgTheme& MeowburgTheme::Inst() {
@@ -520,36 +545,34 @@ void MeowburgTheme::DrawCatWorker(Sexy::Graphics* g, Sexy::ResourceManager* res,
         return;
     }
 
-    // Soft tight ground shadow right under paws
-    g->SetColor(Sexy::Color(25, 42, 16, 56));
-    g->FillRect(Sexy::Rect((int)cx - 15, (int)cy - 3, 30, 5));
+    DrawSoftOvalShadow(g, cx, cy, 17.0f, 4.0f, 46);
 
     float s = 0.66f;
     float dir = flipLeft ? -1.0f : 1.0f;
-    float walkBounce = working ? std::fabs(std::sin(phase * 1.4f)) * 3.0f : std::fabs(std::sin(phase)) * 5.0f;
+    float walkBounce = working ? std::fabs(std::sin(phase * 1.4f)) * 2.5f : std::fabs(std::sin(phase)) * 4.5f;
     float baseY = cy - hopY - walkBounce;
 
     double tailRot = std::sin(phase * 1.7f) * 0.28 * dir;
     double headRot = std::sin(phase * 0.9f) * 0.08;
     double malletRot = working ? (std::sin(phase * 2.2f) * 0.85 * dir) : (std::sin(phase) * 0.14 * dir);
 
-    DrawFlippedOrNormal(g, tail, cx - 16.0f * dir, baseY - 24.0f, s * dir, s, tailRot);
-    DrawFlippedOrNormal(g, body, cx, baseY - 22.0f, s * dir, s, 0.0);
-    DrawFlippedOrNormal(g, head, cx + 1.0f * dir, baseY - 48.0f, s * dir, s, headRot);
-    DrawFlippedOrNormal(g, mallet, cx + 23.0f * dir, baseY - 29.0f, s * dir, s, malletRot);
+    DrawFlippedOrNormal(g, tail, cx - 16.0f * dir, baseY - 30.0f, s * dir, s, tailRot);
+    DrawFlippedOrNormal(g, body, cx, baseY - 28.0f, s * dir, s, 0.0);
+    DrawFlippedOrNormal(g, head, cx + 1.0f * dir, baseY - 54.0f, s * dir, s, headRot);
+    DrawFlippedOrNormal(g, mallet, cx + 23.0f * dir, baseY - 35.0f, s * dir, s, malletRot);
 }
 
 void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, float animTime) {
     if (!res) return;
     auto& gl = GameLogic::Inst();
 
-    // Draw widescreen hand-painted meadow spanning [-232..+1256] so Overview zoom never shows black margins
+    // Draw widescreen hand-painted meadow spanning [-360..+1384] so wide & overview zoom never show black margins
     if (Sexy::Image* bg = res->GetImage("IMAGE_MEOW_BG_MEADOW")) {
-        g->DrawImageStretched(bg, Sexy::Rect(-232, -16, 1488, 704),
+        g->DrawImageStretched(bg, Sexy::Rect(-360, -16, 1744, 720),
                               Sexy::Rect(0, 0, bg->mWidth, bg->mHeight));
     }
 
-    // Procedural sandy stepping-stone paths stamped along RoadGraph, kept strictly outside plot grass pads!
+    // Procedural sandy stepping-stone paths stamped along RoadGraph, kept outside plot grass pads and distant skyline
     if (Sexy::Image* stone = res->GetImage("IMAGE_MEOW_ROAD_STONE")) {
         auto insideAnyPlotPad = [&](float x, float y, float minR) -> bool {
             for (const auto& p : gl.mPlots) {
@@ -568,6 +591,7 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 float t = (float)k / (float)steps;
                 float px = a.x + dx * t;
                 float py = a.y + dy * t;
+                if (py < 172.0f) continue;
                 if (insideAnyPlotPad(px, py, clearance)) continue;
                 DrawFlippedOrNormal(g, stone, px, py, sc, sc, 0.0);
             }
@@ -685,24 +709,18 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             }
 
             if ((p.isForSale || !p.isOwned) && signImg) {
-                g->DrawImage(signImg, px + 92, py + 138);
-            }
-
-            // Buyer offer bubble on plot
-            if (p.isOwned && p.hasOffer) {
-                Sexy::ImageFont* fntTxt = res->GetFont("FONT_MEOW_TXT");
-                if (fntTxt) {
-                    std::u16string offerStr = u"出价 $" + gl.FormatMoney(p.offerPrice);
-                    int tw = fntTxt->StringWidth(offerStr) + 22;
-                    int ox = px + 128 - tw / 2;
-                    int oy = py + 34 + (int)(std::sin(animTime * 4.2f) * 3.0f);
-                    if (pillImg) {
-                        g->DrawImageStretched(pillImg, Sexy::Rect(ox, oy, tw, 30),
-                                              Sexy::Rect(0, 0, pillImg->mWidth, pillImg->mHeight));
-                    }
+                int sx = px + 148, sy = py + 168;
+                g->DrawImageStretched(signImg, Sexy::Rect(sx, sy, 54, 56),
+                                      Sexy::Rect(0, 0, signImg->mWidth, signImg->mHeight));
+                if (Sexy::ImageFont* fntTxt = res->GetFont("FONT_MEOW_TXT")) {
+                    std::u16string tag = !p.isOwned ? u"待购" : u"出售";
+                    g->SetColor(!p.isOwned ? Sexy::Color(255, 246, 214, 240) : Sexy::Color(255, 220, 128, 245));
+                    g->FillRect(Sexy::Rect(sx + 6, sy + 30, 42, 18));
+                    g->SetColor(Sexy::Color(120, 74, 34, 230));
+                    g->DrawRect(Sexy::Rect(sx + 6, sy + 30, 42, 18));
                     g->SetFont(fntTxt);
-                    g->SetColor(Sexy::Color(156, 72, 14, 255));
-                    g->DrawString(offerStr, ox + 11, oy + 20);
+                    g->SetColor(!p.isOwned ? Sexy::Color(74, 42, 16, 255) : Sexy::Color(168, 52, 18, 255));
+                    g->DrawFittedString(tag, sx + 8, 38, sy + 43, 0, 2, 0.62f);
                 }
             }
 
@@ -727,19 +745,9 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 g->DrawImageF(yarnImg, (float)px + 84.0f, (float)py + 38.0f - bob);
             }
 
-            // Construction progress bar + Orange Carpenter Cat working ON THE GROUND at doorPos
-            if (p.jobType != PlotJobType::NONE) {
-                int bx = px + 68, by = py + 216, bw = 120, bh = 12;
-                float frac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
-                g->SetColor(Sexy::Color(68, 40, 18, 220));
-                g->FillRect(Sexy::Rect(bx - 2, by - 2, bw + 4, bh + 4));
-                g->SetColor(Sexy::Color(250, 240, 218, 245));
-                g->FillRect(Sexy::Rect(bx, by, bw, bh));
-                g->SetColor(Sexy::Color(96, 198, 78, 255));
-                g->FillRect(Sexy::Rect(bx, by, (int)(bw * frac), bh));
-                if (p.arrivedWorkers > 0) {
-                    DrawCatWorker(g, res, p.doorPos.x - 18.0f, p.doorPos.y + 4.0f, true, p.hammerPhase * 1.3f, false);
-                }
+            // Orange Carpenter Cat working ON THE GROUND at doorPos
+            if (p.jobType != PlotJobType::NONE && p.arrivedWorkers > 0) {
+                DrawCatWorker(g, res, p.doorPos.x - 16.0f, p.doorPos.y + 8.0f, true, p.hammerPhase * 1.3f, false);
             }
         } else {
             const auto& a = gl.mAgents[it.idx];
@@ -755,12 +763,62 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 float hop = (a.jumpTimer > 0.0f)
                     ? (std::sin((a.jumpTimer / 0.45f) * 3.1415926f) * 16.0f)
                     : (std::fabs(std::sin(a.animFrame * 0.65f)) * 3.5f);
-                g->SetColor(Sexy::Color(25, 42, 16, 52));
-                g->FillRect(Sexy::Rect((int)a.pos.x - 13, (int)a.pos.y - 2, 26, 4));
+                DrawSoftOvalShadow(g, a.pos.x, a.pos.y, 15.0f, 3.5f, 44);
                 float sc = 0.72f;
                 float scX = (a.dir == CharDir::LEFT) ? -sc : sc;
                 double rock = std::sin(a.animFrame * 0.65f) * 0.05;
-                DrawFlippedOrNormal(g, vImg, a.pos.x, a.pos.y - 34.0f - hop, scX, sc, rock);
+                DrawFlippedOrNormal(g, vImg, a.pos.x, a.pos.y - 28.0f - hop, scX, sc, rock);
+            }
+        }
+    }
+
+    // Plot overlay UI pass (after all plots/cats so foreground lawns never clip progress bars or offer pills)
+    Sexy::ImageFont* fntMeowTxt = res->GetFont("FONT_MEOW_TXT");
+    for (size_t i = 0; i < gl.mPlots.size(); ++i) {
+        const auto& p = gl.mPlots[i];
+        int px = (int)std::round(p.pos.x);
+        int py = (int)std::round(p.pos.y);
+        if (p.isOwned && p.hasOffer && fntMeowTxt) {
+            std::u16string offerStr = u"出价 $" + gl.FormatMoney(p.offerPrice);
+            int tw = std::max(72, fntMeowTxt->StringWidth(offerStr) + 28);
+            int ox = px + 128 - tw / 2;
+            int oy = py + 34 + (int)(std::sin(animTime * 4.2f) * 3.0f);
+            if (pillImg) DrawPill3Slice(g, pillImg, Sexy::Rect(ox, oy, tw, 30));
+            g->SetFont(fntMeowTxt);
+            g->SetColor(Sexy::Color(156, 72, 14, 255));
+            g->DrawString(offerStr, ox + (tw - fntMeowTxt->StringWidth(offerStr)) / 2, oy + 20);
+        }
+        if (p.jobType != PlotJobType::NONE) {
+            int bx = px + 68, by = py + 216, bw = 120, bh = 12;
+            float frac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
+            g->SetColor(Sexy::Color(68, 40, 18, 220));
+            g->FillRect(Sexy::Rect(bx - 2, by - 2, bw + 4, bh + 4));
+            g->SetColor(Sexy::Color(250, 240, 218, 245));
+            g->FillRect(Sexy::Rect(bx, by, bw, bh));
+            g->SetColor(Sexy::Color(96, 198, 78, 255));
+            g->FillRect(Sexy::Rect(bx, by, (int)(bw * frac), bh));
+            if (fntMeowTxt) {
+                std::u16string stLbl = (p.arrivedWorkers == 0)
+                    ? u"猫工赶来中..."
+                    : (p.jobType == PlotJobType::UPGRADE ? u"升级施工中"
+                      : (p.jobType == PlotJobType::REPAIR ? u"修补屋顶中"
+                      : (p.jobType == PlotJobType::DEMOLISH ? u"拆建清理中" : u"建造施工中")));
+                int stw = fntMeowTxt->StringWidth(stLbl);
+                int tagW = std::max(108, stw + 26);
+                int tagH = 24;
+                int tagX = bx + (bw - tagW) / 2;
+                int tagY = by - tagH - 3;
+                if (pillImg) {
+                    DrawPill3Slice(g, pillImg, Sexy::Rect(tagX, tagY, tagW, tagH));
+                } else {
+                    g->SetColor(Sexy::Color(86, 52, 24, 235));
+                    g->FillRect(Sexy::Rect(tagX - 1, tagY - 1, tagW + 2, tagH + 2));
+                    g->SetColor(Sexy::Color(252, 244, 224, 245));
+                    g->FillRect(Sexy::Rect(tagX, tagY, tagW, tagH));
+                }
+                g->SetFont(fntMeowTxt);
+                g->SetColor(Sexy::Color(66, 38, 16, 255));
+                g->DrawString(stLbl, tagX + (tagW - stw) / 2, tagY + 17);
             }
         }
     }
@@ -776,7 +834,6 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
 
     // Floating golden paw coins
     Sexy::ImageFont* fntMeowBtn = res->GetFont("FONT_MEOW_BTN");
-    Sexy::ImageFont* fntMeowTxt = res->GetFont("FONT_MEOW_TXT");
     for (const auto& fx : gl.mRentEffects) {
         float t = fx.age / std::max(0.01f, fx.duration);
         int alpha = (int)(std::clamp(1.0f - std::max(0.0f, (t - 0.5f) * 2.0f), 0.0f, 1.0f) * 255.0f);
@@ -802,22 +859,21 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             float t = std::clamp(b.age / std::max(0.01f, b.duration), 0.0f, 1.0f);
             int alpha = (t > 0.75f) ? (int)((1.0f - (t - 0.75f) / 0.25f) * 245.0f) : 245;
             int tw = fntMeowTxt->StringWidth(b.text);
-            int bw = tw + 24;
+            int bw = std::max(56, tw + 28);
             int bh = 32;
             int bx = std::clamp((int)b.x - bw / 2, -80, 1104 - bw);
             int by = std::max(8, (int)b.y - bh);
             if (pillImg) {
                 g->SetColorizeImages(true);
                 g->SetColor(Sexy::Color(255, 255, 255, alpha));
-                g->DrawImageStretched(pillImg, Sexy::Rect(bx, by, bw, bh),
-                                      Sexy::Rect(0, 0, pillImg->mWidth, pillImg->mHeight));
+                DrawPill3Slice(g, pillImg, Sexy::Rect(bx, by, bw, bh));
                 g->SetColorizeImages(false);
             } else {
                 g->SetColor(Sexy::Color(252, 244, 228, alpha));
                 g->FillRect(Sexy::Rect(bx, by, bw, bh));
             }
             g->SetColor(Sexy::Color(66, 38, 16, alpha));
-            g->DrawString(b.text, bx + 12, by + 21);
+            g->DrawString(b.text, bx + (bw - tw) / 2, by + 21);
         }
     }
 
@@ -846,18 +902,18 @@ void MeowburgTheme::DrawAIButlerToast(Sexy::Graphics* g, Sexy::ResourceManager* 
     Sexy::ImageFont* fnt = res->GetFont("FONT_MEOW_BTN");
     if (!fnt) fnt = res->GetFont("FONT_MEOW_TXT");
     if (!fnt) return;
-    int tw = std::min(580, fnt->StringWidth(mAIButlerToast) + 42);
+    int tw = std::min(620, std::max(160, fnt->StringWidth(mAIButlerToast) + 52));
     int bx = (canvasW - tw) / 2;
     int by = 68;
     if (Sexy::Image* pill = res->GetImage("IMAGE_MEOW_PILL_HUD")) {
-        g->DrawImageStretched(pill, Sexy::Rect(bx, by, tw, 40), Sexy::Rect(0, 0, pill->mWidth, pill->mHeight));
+        DrawPill3Slice(g, pill, Sexy::Rect(bx, by, tw, 40));
     } else {
         g->SetColor(Sexy::Color(250, 240, 214, 245));
         g->FillRect(Sexy::Rect(bx, by, tw, 40));
     }
     g->SetFont(fnt);
     g->SetColor(Sexy::Color(66, 38, 16, 255));
-    g->DrawFittedString(mAIButlerToast, bx + 14, tw - 28, by + 27, 0, 4, 0.72f);
+    g->DrawFittedString(mAIButlerToast, bx + 20, tw - 40, by + 27, 0, 4, 0.72f);
 }
 
 std::u16string MeowburgTheme::BuildCatDiaryLine(const GameLogic& gl) const {

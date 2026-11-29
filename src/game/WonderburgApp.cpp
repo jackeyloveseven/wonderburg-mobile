@@ -9,6 +9,7 @@
 #include "Board.h"
 #include "ComicsScreen.h"
 #include <SDL.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -39,10 +40,14 @@ WonderburgApp::~WonderburgApp() {
 
 void WonderburgApp::OnInitDone() {
     MetaDB::Inst().Load("Project_en.met");
-    ProfileMgr::Inst().Load(mHeadless);
+    auto& prof = ProfileMgr::Inst();
+    prof.Load(mHeadless);
     if (mUnlockChapter >= 0) {
-        ProfileMgr::Inst().SetChapterProgress(mUnlockChapter);
+        prof.SetChapterProgress(mUnlockChapter);
     }
+    mGameSpeedMul = std::clamp(prof.mGameSpeedMul, 1, 3);
+    mSoundMgr.SetMusicVolume(prof.mMusicEnabled ? 0.8f : 0.0f);
+    mSoundMgr.SetSfxVolume(prof.mSfxEnabled ? 1.0f : 0.0f);
 
     mResourceMgr.ParseResourcesFile("Properties/resources.xml");
     mResourceMgr.LoadGroup("Init");
@@ -56,6 +61,7 @@ void WonderburgApp::OnInitDone() {
 
     if (mThemeArg == -1) MeowburgTheme::Inst().mEnabled = false;
     else if (mThemeArg == 1) MeowburgTheme::Inst().mEnabled = true;
+    else MeowburgTheme::Inst().mEnabled = prof.mMeowburgTheme;
     MeowburgTheme::Inst().LoadAssets(&mResourceMgr);
 
     if (mStartScreen == "map") {

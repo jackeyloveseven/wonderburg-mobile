@@ -871,27 +871,37 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     g->DrawFittedString(rStr, rx + 6, rw - 12, ry + 18, 0, 2, 0.72f);
                 }
 
-                int gy = cardR.mY + 60;
+                int visGoals = 0;
+                for (const auto& gg : gl.mGoals) {
+                    if (!gg.hidden) ++visGoals;
+                }
+                int topOff = (visGoals >= 4) ? 54 : 60;
+                int availH = cardR.mHeight - topOff - 10;
+                int stepY = (visGoals > 1) ? std::min(30, std::max(18, availH / visGoals)) : 30;
+                int cbSz = (stepY <= 22) ? 16 : 20;
+                int gy = cardR.mY + topOff;
                 for (const auto& goal : gl.mGoals) {
                     if (goal.hidden) continue;
                     // Hand-drawn style rounded check badge
-                    int cbx = cardR.mX + 18, cby = gy - 16;
+                    int cbx = cardR.mX + 18, cby = gy - (cbSz == 16 ? 13 : 16);
                     g->SetColor(goal.completed ? Sexy::Color(86, 188, 72, 255) : Sexy::Color(226, 208, 178, 255));
-                    g->FillRect(Sexy::Rect(cbx, cby, 20, 20));
+                    g->FillRect(Sexy::Rect(cbx, cby, cbSz, cbSz));
                     g->SetColor(Sexy::Color(124, 84, 48, 220));
-                    g->DrawRect(Sexy::Rect(cbx, cby, 20, 20));
+                    g->DrawRect(Sexy::Rect(cbx, cby, cbSz, cbSz));
                     if (goal.completed) {
                         g->SetColor(Sexy::Color::White);
-                        for (int k = 0; k < 4; ++k) g->FillRect(Sexy::Rect(cbx + 4 + k, cby + 9 + k, 2, 3));
-                        for (int k = 0; k < 8; ++k) g->FillRect(Sexy::Rect(cbx + 8 + k, cby + 12 - k, 2, 3));
+                        int ox = cbx + (cbSz - 12) / 2;
+                        int oy = cby + (cbSz - 10) / 2;
+                        for (int k = 0; k < 4; ++k) g->FillRect(Sexy::Rect(ox + k, oy + 4 + k, 2, 3));
+                        for (int k = 0; k < 8; ++k) g->FillRect(Sexy::Rect(ox + 4 + k, oy + 7 - k, 2, 3));
                     }
                     if (fntTxt) {
                         g->SetFont(fntTxt);
                         std::u16string line = gl.FormatGoalText(goal);
                         g->SetColor(goal.completed ? Sexy::Color(44, 128, 46, 255) : Sexy::Color(72, 42, 18, 255));
-                        g->DrawFittedString(line, cbx + 28, cardR.mWidth - 62, gy, -1, 2, 0.68f);
+                        g->DrawFittedString(line, cbx + cbSz + 8, cardR.mWidth - (cbSz + 42), gy, -1, 2, 0.68f);
                     }
-                    gy += 30;
+                    gy += stepY;
                 }
             } else {
                 const auto& info = gl.mLeftInfo;
@@ -922,34 +932,51 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 }
             }
 
-            // Right-Wing Stitched Preview Frame centered at (cw - 74, 236)
-            int avCx = cw - 74;
-            int avCy = 236;
-            if (Sexy::Image* slot = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
-                g->DrawImageStretched(slot, Sexy::Rect(avCx - 62, avCy - 62, 124, 124),
-                                      Sexy::Rect(0, 0, slot->mWidth, slot->mHeight));
-            }
-            Sexy::Image* previewSpr = nullptr;
-            if (gl.mLeftInfo.previewBldgType >= 1) {
-                previewSpr = MeowburgTheme::Inst().GetHouseImage(mRes, gl.mLeftInfo.previewBldgType);
-            } else if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size() &&
-                       gl.mActiveTab >= BottomTab::PLOT_ROOT) {
-                previewSpr = MeowburgTheme::Inst().GetPlotImage(mRes, gl.mPlots[gl.mSelectedPlot]);
-            } else if (gl.mActiveTab == BottomTab::SPELLS) {
-                previewSpr = GetImg(mRes, "IMAGE_MEOW_CAT_WORKER");
-            } else if (gl.mActiveTab == BottomTab::MATERIALS) {
-                previewSpr = GetImg(mRes, "IMAGE_MEOW_ICON_WOOD");
-            } else if (gl.mActiveTab == BottomTab::BLUEPRINTS) {
-                previewSpr = GetImg(mRes, "IMAGE_MEOW_HOUSE_5");
-            } else {
-                previewSpr = GetImg(mRes, "IMAGE_MEOW_CAT_HERO");
-            }
-            if (previewSpr) {
-                float sc = std::min(92.0f / std::max(1, previewSpr->mWidth), 92.0f / std::max(1, previewSpr->mHeight));
-                int dw = std::max(24, (int)std::round((float)previewSpr->mWidth * sc));
-                int dh = std::max(24, (int)std::round((float)previewSpr->mHeight * sc));
-                g->DrawImageStretched(previewSpr, Sexy::Rect(avCx - dw / 2, avCy - dh / 2, dw, dh),
-                                      Sexy::Rect(0, 0, previewSpr->mWidth, previewSpr->mHeight));
+            // Right-Wing Stitched Preview Frame centered at (cw - 74, 240) — hidden during modals!
+            if (!gl.mPaused && gl.mOutcome == LevelOutcome::PLAYING) {
+                int avCx = cw - 74;
+                int avCy = 242;
+                if (Sexy::Image* slot = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
+                    g->DrawImageStretched(slot, Sexy::Rect(avCx - 62, avCy - 66, 124, 134),
+                                          Sexy::Rect(0, 0, slot->mWidth, slot->mHeight));
+                }
+                Sexy::Image* previewSpr = nullptr;
+                std::u16string previewCap = u"大橘镇长";
+                if (gl.mLeftInfo.previewBldgType >= 1) {
+                    int bt = gl.mLeftInfo.previewBldgType;
+                    previewSpr = MeowburgTheme::Inst().GetHouseImage(mRes, bt);
+                    if (bt < (int)gl.mEcon.buildingNames.size()) previewCap = gl.mEcon.buildingNames[bt];
+                } else if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size() &&
+                           gl.mActiveTab >= BottomTab::PLOT_ROOT) {
+                    const auto& sp = gl.mPlots[gl.mSelectedPlot];
+                    previewSpr = MeowburgTheme::Inst().GetPlotImage(mRes, sp);
+                    int bt = (sp.jobType == PlotJobType::BUILD) ? sp.targetBuildingType : sp.buildingType;
+                    if (bt >= 0 && bt < (int)gl.mEcon.buildingNames.size()) previewCap = gl.mEcon.buildingNames[bt];
+                } else if (gl.mActiveTab == BottomTab::SPELLS) {
+                    previewSpr = GetImg(mRes, "IMAGE_MEOW_CAT_WORKER");
+                    previewCap = u"橘猫木匠";
+                } else if (gl.mActiveTab == BottomTab::MATERIALS) {
+                    previewSpr = GetImg(mRes, "IMAGE_MEOW_ICON_WOOD");
+                    previewCap = u"原木建材";
+                } else if (gl.mActiveTab == BottomTab::BLUEPRINTS) {
+                    previewSpr = GetImg(mRes, "IMAGE_MEOW_HOUSE_5");
+                    previewCap = u"猫屋蓝图";
+                } else {
+                    previewSpr = GetImg(mRes, "IMAGE_MEOW_CAT_HERO");
+                    previewCap = u"大橘镇长";
+                }
+                if (previewSpr) {
+                    float sc = std::min(82.0f / std::max(1, previewSpr->mWidth), 78.0f / std::max(1, previewSpr->mHeight));
+                    int dw = std::max(24, (int)std::round((float)previewSpr->mWidth * sc));
+                    int dh = std::max(24, (int)std::round((float)previewSpr->mHeight * sc));
+                    g->DrawImageStretched(previewSpr, Sexy::Rect(avCx - dw / 2, avCy - 12 - dh / 2, dw, dh),
+                                          Sexy::Rect(0, 0, previewSpr->mWidth, previewSpr->mHeight));
+                }
+                if (fntTxt && !previewCap.empty()) {
+                    g->SetFont(fntTxt);
+                    g->SetColor(Sexy::Color(98, 56, 24, 255));
+                    g->DrawFittedString(previewCap, avCx - 54, 108, avCy + 52, 0, 2, 0.68f);
+                }
             }
 
             // Cozy Status Hint Pill floating cleanly above the dock
@@ -959,11 +986,11 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 int nameIdx = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
                 if (nameIdx >= 0 && nameIdx < (int)gl.mEcon.buildingNames.size()) {
                     hint = gl.mEcon.buildingNames[nameIdx];
-                    if (!p.isOwned) hint += u"  |  待售中";
-                    else if (p.isBroken) hint += u"  |  屋顶漏雨待修";
+                    if (!p.isOwned) hint += u" · 待售中";
+                    else if (p.isBroken) hint += u" · 屋顶漏雨待修";
                     else if (p.buildingType > 0) {
                         int r = gl.mEcon.GetRent(p.buildingType, p.upgradeLevel);
-                        hint += u"  |  每轮租金 $" + gl.FormatMoney(r);
+                        hint += u" · 每轮租金 $" + gl.FormatMoney(r);
                     }
                 }
             }
@@ -1330,8 +1357,15 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
             int ty = gl.mTutorialArrowTarget.y;
             if (tx >= 0 && ty >= 0) {
                 float bob = std::sin(bounceTime * 6.0f) * 8.0f;
-                int drawY = std::max(8, (int)(ty - arrow->mHeight + bob));
-                g->DrawImage(arrow, tx - arrow->mWidth / 2, drawY);
+                if (ty < 88) {
+                    // Point upward toward Top HUD pills so arrow is never clipped off top of screen!
+                    Sexy::Transform tr;
+                    tr.Scale(1.0f, -1.0f);
+                    g->DrawImageTransformF(arrow, tr, (float)tx, (float)ty + (float)arrow->mHeight * 0.5f + 4.0f - bob);
+                } else {
+                    int drawY = std::max(8, (int)(ty - arrow->mHeight + bob));
+                    g->DrawImage(arrow, tx - arrow->mWidth / 2, drawY);
+                }
             }
         }
         return;

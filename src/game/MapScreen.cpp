@@ -195,8 +195,8 @@ void MapScreen::LayoutWidgets() {
         };
 
         std::u16string playLbl = (mSelectedLevel < 32)
-            ? (u"出发筑梦  |  第 " + AsciiU16(std::to_string(mSelectedLevel + 1)) + u" 关")
-            : (u"出发挑战  |  番外 " + AsciiU16(std::to_string(mSelectedLevel - 31)));
+            ? (u"出发筑梦 · 第 " + AsciiU16(std::to_string(mSelectedLevel + 1)) + u" 关")
+            : (u"出发挑战 · 番外 " + AsciiU16(std::to_string(mSelectedLevel - 31)));
         styleBtn(mPlayBtn, "GREEN", fHdr, playLbl);
         mPlayBtn->mFontScale = 0.86f;
         mPlayBtn->Resize((mWidth - 344) / 2, 682, 344, 68);
@@ -311,6 +311,8 @@ void MapScreen::OpenConfirmDialog(int levelIdx) {
     if (mDialogOkBtn)  mDialogOkBtn->mVisible = false;
     if (mPlayBtn) mPlayBtn->mDisabled = true;
     if (mMenuBtn) mMenuBtn->mDisabled = true;
+    if (mThemeBtn) mThemeBtn->mDisabled = true;
+    if (mAiForgeBtn) mAiForgeBtn->mDisabled = true;
 }
 
 void MapScreen::OpenNoticeDialog(const std::u16string& msg) {
@@ -322,6 +324,8 @@ void MapScreen::OpenNoticeDialog(const std::u16string& msg) {
     if (mDialogOkBtn)  { mDialogOkBtn->mVisible = true; mWidgetManager->BringToFront(mDialogOkBtn); }
     if (mPlayBtn) mPlayBtn->mDisabled = true;
     if (mMenuBtn) mMenuBtn->mDisabled = true;
+    if (mThemeBtn) mThemeBtn->mDisabled = true;
+    if (mAiForgeBtn) mAiForgeBtn->mDisabled = true;
 }
 
 void MapScreen::CloseDialogs() {
@@ -333,6 +337,8 @@ void MapScreen::CloseDialogs() {
     if (mDialogOkBtn)  mDialogOkBtn->mVisible = false;
     if (mPlayBtn) mPlayBtn->mDisabled = false;
     if (mMenuBtn) mMenuBtn->mDisabled = false;
+    if (mThemeBtn) mThemeBtn->mDisabled = false;
+    if (mAiForgeBtn) mAiForgeBtn->mDisabled = false;
 }
 
 void MapScreen::Update() {
@@ -694,6 +700,8 @@ void MapScreen::ButtonDepress(int id) {
         mApp->StartLevel(lvl);
     } else if (id == 70) {
         MeowburgTheme::Inst().mEnabled = !MeowburgTheme::Inst().mEnabled;
+        ProfileMgr::Inst().mMeowburgTheme = MeowburgTheme::Inst().mEnabled;
+        ProfileMgr::Inst().Save(mApp->mHeadless);
         mApp->ShowMapScreen();
     } else if (id == 71) {
         mApp->StartCustomAILevel();
@@ -1098,8 +1106,8 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
             if (ProfileMgr::Inst().mLevelStatus[i] == 2) ++golds;
         }
         std::u16string summary = u"累计通关：" + AsciiU16(std::to_string(cleared)) +
-            u" / 39 关   |   金爪奖章：" + AsciiU16(std::to_string(golds)) +
-            u" 枚   |   想玩全新地图可点右上角【AI 随机新喵镇】喵！";
+            u" / 39 关  ·  金爪奖章：" + AsciiU16(std::to_string(golds)) +
+            u" 枚  ·  想玩全新地图可点右上角【AI 随机新喵镇】喵！";
         g->DrawFittedString(summary, boardX + 36, boardW - 72, boardY + boardH - 26, 0, 4, 0.75f);
     }
 }

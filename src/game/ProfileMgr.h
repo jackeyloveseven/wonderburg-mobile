@@ -6,10 +6,14 @@ namespace Game {
 class ProfileMgr {
 public:
     static constexpr int TOTAL_LEVELS = 39; // 0..31 story, 32..38 bonus
-    std::u16string mPlayerName = u"玩家";
+    std::u16string mPlayerName = u"喵镇长";
     int mLevelStatus[TOTAL_LEVELS] = {}; // 0=unplayed/locked, 1=completed normal, 2=completed expert
     int mJustCompletedLevel = -1;
     bool mHasPlayedBefore = true;
+    bool mMeowburgTheme = true;
+    bool mMusicEnabled = true;
+    bool mSfxEnabled = true;
+    int mGameSpeedMul = 1;
 
     static ProfileMgr& Inst();
     void Load(bool headless = false);

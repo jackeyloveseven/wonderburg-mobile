@@ -16,6 +16,7 @@ struct ActionSlotBtn {
     Sexy::Image* icon = nullptr;
     int iconCel = -1;
     bool locked = false;
+    bool affordable = true;
 };
 
 class Board : public Sexy::Widget, public Sexy::ButtonListener {
@@ -54,6 +55,10 @@ public:
     float mDragStartCamY = 0.0f;
     int mLastFocusPlot = -2;
     int mLastFocusTutStep = -1;
+    bool mIsCustomCfg = false;
+    LevelConfig mLaunchConfig;
+    std::u16string mLaunchCustomTitle;
+    bool mSkipTutorialOnLaunch = false;
 
     Board(WonderburgApp* app, int levelIdx, bool skipTutorial = false, const LevelConfig* customCfg = nullptr);
     ~Board() override;
@@ -85,6 +90,7 @@ public:
     void RebuildActionButtons();
     void UpdateTabPositions();
     void UpdateLeftPanelInfo();
+    void RestartCurrentLevel();
 
 private:
     void ClampCamera();
@@ -97,7 +103,7 @@ private:
     ActionSlotBtn& AddActionBtn(int id, const std::u16string& label, const std::u16string& sub,
                                 const std::u16string& hint, Sexy::Image* bgNorm, Sexy::Image* bgOver,
                                 Sexy::Image* bgDown, Sexy::Image* icon, int iconCel, int x, int y,
-                                bool locked = false);
+                                bool locked = false, bool affordable = true);
 };
 
 } // namespace Game

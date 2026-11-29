@@ -669,12 +669,15 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
         DrawAspectFill(g, mbg, mWidth, 768);
     }
 
-    // Gentle floating warm dandelion/petal motes in sky
-    for (int i = 0; i < 12; ++i) {
-        float px = std::fmod(95.0f * i + mMeowAnimTime * (18.0f + (i % 4) * 5.0f), (float)mWidth);
-        float py = 46.0f + (i % 5) * 34.0f + std::sin(mMeowAnimTime * 1.8f + i * 0.9f) * 10.0f;
-        g->SetColor(Sexy::Color(255, 250, 232, 130));
-        g->FillRect(Sexy::Rect((int)px, (int)py, 5, 5));
+    // Soft glowing warm petal/dandelion motes in sky (cross-shaped soft glints, zero hard white blocks)
+    for (int i = 0; i < 10; ++i) {
+        float px = std::fmod(135.0f * i + mMeowAnimTime * (14.0f + (i % 4) * 4.0f), (float)mWidth);
+        float py = 54.0f + (i % 5) * 32.0f + std::sin(mMeowAnimTime * 1.6f + i * 0.9f) * 8.0f;
+        g->SetColor(Sexy::Color(255, 250, 224, 95));
+        g->FillRect(Sexy::Rect((int)px - 2, (int)py, 5, 1));
+        g->FillRect(Sexy::Rect((int)px, (int)py - 2, 1, 5));
+        g->SetColor(Sexy::Color(255, 255, 240, 150));
+        g->FillRect(Sexy::Rect((int)px, (int)py, 1, 1));
     }
 
     const int sceneRight = mWidth - 390;
@@ -731,33 +734,38 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
             goingRight = !goingRight;
         }
         float bob = std::fabs(std::sin(mMeowAnimTime * 4.5f + i * 1.7f)) * 4.0f;
-        float cy = cats[i].y;
-        g->SetColor(Sexy::Color(34, 56, 20, 52));
-        g->FillRect(Sexy::Rect((int)cx - 18, (int)cy + 26, 36, 5));
-        DrawCatFlipped(g, cim, cx, cy - bob, goingRight ? 0.78f : -0.78f, 0.78f,
+        float footY = cats[i].y + 30.0f;
+        g->SetColor(Sexy::Color(34, 56, 20, 26));
+        g->FillRect(Sexy::Rect((int)cx - 19, (int)footY - 3, 38, 6));
+        g->SetColor(Sexy::Color(34, 56, 20, 38));
+        g->FillRect(Sexy::Rect((int)cx - 13, (int)footY - 2, 26, 4));
+        DrawCatFlipped(g, cim, cx, cats[i].y - bob, goingRight ? 0.78f : -0.78f, 0.78f,
                        std::sin(mMeowAnimTime * 4.5f + i) * 0.04);
     }
 
-    // Hero Orange Hardhat Carpenter Cat greeting the Mayor
-    float heroX = std::min((float)(sceneRight - 110), 548.0f);
-    float heroY = 486.0f + std::sin(mMeowAnimTime * 3.0f) * 3.0f;
+    // Hero Orange Hardhat Carpenter Cat greeting the Mayor in sunlit foreground
+    int menuCardX = mWidth - 344 - 28;
+    float heroX = std::min((float)(sceneRight - 140), 460.0f);
+    float heroY = 526.0f + std::sin(mMeowAnimTime * 3.0f) * 3.0f;
     if (auto* hero = mRes->GetImage("IMAGE_MEOW_CAT_HERO")) {
-        g->SetColor(Sexy::Color(34, 56, 20, 62));
-        g->FillRect(Sexy::Rect((int)heroX - 28, 554, 56, 6));
+        g->SetColor(Sexy::Color(34, 56, 20, 28));
+        g->FillRect(Sexy::Rect((int)heroX - 34, 590, 68, 9));
+        g->SetColor(Sexy::Color(34, 56, 20, 42));
+        g->FillRect(Sexy::Rect((int)heroX - 24, 592, 48, 5));
         DrawCatFlipped(g, hero, heroX, heroY, 0.92f, 0.92f, std::sin(mMeowAnimTime * 2.4f) * 0.03);
     }
     if (!mShowOptionsModal && !mShowingCredits) {
         if (auto* pill = mRes->GetImage("IMAGE_MEOW_PILL_HUD")) {
             auto* fTxt = mRes->GetFont("FONT_MEOW_TXT");
             std::u16string greet = u"镇长好喵！今天盖哪座新猫屋？";
-            int bw = 278, bh = 42;
-            int bx = (int)heroX - bw / 2 + 12;
-            int by = 382 + (int)(std::sin(mMeowAnimTime * 2.6f) * 2.0f);
+            int bw = 286, bh = 44;
+            int bx = std::max(12, std::min((int)heroX + 68, menuCardX - bw - 18));
+            int by = 492 + (int)(std::sin(mMeowAnimTime * 2.6f) * 2.0f);
             DrawHorizontalPill(g, pill, Sexy::Rect(bx, by, bw, bh));
             if (fTxt) {
                 g->SetFont(fTxt);
                 g->SetColor(Sexy::Color(66, 38, 16, 255));
-                g->DrawFittedString(greet, bx + 14, bw - 28, by + 27, 0, 4, 0.82f);
+                g->DrawFittedString(greet, bx + 14, bw - 28, by + 28, 0, 4, 0.82f);
             }
         }
     }
@@ -1068,20 +1076,28 @@ void MainScreen::ButtonDepress(int id) {
         ProfileMgr::Inst().Save(mApp->mHeadless);
     } else if (id == 7) {
         MeowburgTheme::Inst().mEnabled = !MeowburgTheme::Inst().mEnabled;
+        ProfileMgr::Inst().mMeowburgTheme = MeowburgTheme::Inst().mEnabled;
         if (MeowburgTheme::Inst().mEnabled && ProfileMgr::Inst().mPlayerName == u"玩家") {
             ProfileMgr::Inst().mPlayerName = u"喵镇长";
         }
+        ProfileMgr::Inst().Save(mApp->mHeadless);
         mApp->ShowMainScreen(false, false);
     } else if (id == 21) {
         bool nextOn = !(mApp->mSoundMgr.mMusicVolume > 0.05f);
         mApp->mSoundMgr.SetMusicVolume(nextOn ? 0.8f : 0.0f);
+        ProfileMgr::Inst().mMusicEnabled = nextOn;
+        ProfileMgr::Inst().Save(mApp->mHeadless);
         RefreshOptionLabels();
     } else if (id == 22) {
         bool nextOn = !(mApp->mSoundMgr.mSfxVolume > 0.05f);
         mApp->mSoundMgr.SetSfxVolume(nextOn ? 1.0f : 0.0f);
+        ProfileMgr::Inst().mSfxEnabled = nextOn;
+        ProfileMgr::Inst().Save(mApp->mHeadless);
         RefreshOptionLabels();
     } else if (id == 23) {
         mApp->mGameSpeedMul = (mApp->mGameSpeedMul == 1) ? 2 : (mApp->mGameSpeedMul == 2 ? 3 : 1);
+        ProfileMgr::Inst().mGameSpeedMul = mApp->mGameSpeedMul;
+        ProfileMgr::Inst().Save(mApp->mHeadless);
         RefreshOptionLabels();
     } else if (id == 24) {
         mShowOptionsModal = false;
