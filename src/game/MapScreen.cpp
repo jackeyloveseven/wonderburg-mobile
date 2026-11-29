@@ -1,5 +1,6 @@
 #include "MapScreen.h"
 #include "WonderburgApp.h"
+#include "MeowburgTheme.h"
 #include "MetaDB.h"
 #include "ProfileMgr.h"
 #include "Renderer.h"
@@ -21,6 +22,8 @@ MapScreen::MapScreen(WonderburgApp* app) : mApp(app) {
 MapScreen::~MapScreen() {
     delete mPlayBtn;
     delete mMenuBtn;
+    delete mThemeBtn;
+    delete mAiForgeBtn;
     delete mDialogYesBtn;
     delete mDialogNoBtn;
     delete mDialogOkBtn;
@@ -115,12 +118,21 @@ void MapScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mDialogYesBtn = makeDlgBtn(101, u"是", 512 - dw - 18, 490);
     mDialogNoBtn  = makeDlgBtn(102, u"否", 512 + 18, 490);
     mDialogOkBtn  = makeDlgBtn(103, u"确定", 512 - dw / 2, 490);
+
+    mThemeBtn = makeDlgBtn(70, MeowburgTheme::Inst().mEnabled ? u"模式: MEOWBURG" : u"模式: 奇迹小镇", 20, 16);
+    mThemeBtn->Resize(20, 16, 232, 50);
+    mThemeBtn->mVisible = true;
+    mAiForgeBtn = makeDlgBtn(71, u"AI 生成新小镇", 264, 16);
+    mAiForgeBtn->Resize(264, 16, 232, 50);
+    mAiForgeBtn->mVisible = MeowburgTheme::Inst().mEnabled;
 }
 
 void MapScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
     Widget::RemovedFromManager(wm);
     if (mPlayBtn) wm->RemoveWidget(mPlayBtn);
     if (mMenuBtn) wm->RemoveWidget(mMenuBtn);
+    if (mThemeBtn) wm->RemoveWidget(mThemeBtn);
+    if (mAiForgeBtn) wm->RemoveWidget(mAiForgeBtn);
     if (mDialogYesBtn) wm->RemoveWidget(mDialogYesBtn);
     if (mDialogNoBtn) wm->RemoveWidget(mDialogNoBtn);
     if (mDialogOkBtn) wm->RemoveWidget(mDialogOkBtn);
@@ -455,6 +467,12 @@ void MapScreen::ButtonDepress(int id) {
             }
         }
         mApp->StartLevel(lvl);
+    } else if (id == 70) {
+        MeowburgTheme::Inst().mEnabled = !MeowburgTheme::Inst().mEnabled;
+        if (mThemeBtn) mThemeBtn->mLabel = MeowburgTheme::Inst().mEnabled ? u"模式: MEOWBURG" : u"模式: 奇迹小镇";
+        if (mAiForgeBtn) mAiForgeBtn->mVisible = MeowburgTheme::Inst().mEnabled;
+    } else if (id == 71) {
+        mApp->StartCustomAILevel();
     } else if (id == 2) {
         mApp->ShowMainScreen(true, false);
     } else if (id >= 4 && id <= 35) {

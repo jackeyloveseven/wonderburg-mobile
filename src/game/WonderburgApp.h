@@ -29,6 +29,7 @@ public:
     void ShowMapScreen();
     void ShowComicsScreen(int comicIdx, int nextLevelIdx = -1);
     void StartLevel(int levelIdx, bool skipTutorial = false);
+    void StartCustomAILevel(int seed = -1);
 };
 
 } // namespace Game

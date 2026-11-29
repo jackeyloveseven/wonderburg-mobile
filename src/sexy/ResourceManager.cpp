@@ -105,6 +105,18 @@ bool ResourceManager::LoadGroup(const std::string& groupName, int* outLoaded, st
     return outMissing ? outMissing->empty() : true;
 }
 
+Image* ResourceManager::LoadImageDirect(const std::string& id, const std::string& path, int cols, int rows) {
+    auto it = mImages.find(id);
+    if (it != mImages.end()) return it->second;
+    auto* img = new Image();
+    if (img->LoadFromAsset(mRenderer, path, cols, rows)) {
+        mImages[id] = img;
+        return img;
+    }
+    delete img;
+    return nullptr;
+}
+
 Image* ResourceManager::GetImage(const std::string& id) const {
     auto it = mImages.find(id);
     return it != mImages.end() ? it->second : nullptr;

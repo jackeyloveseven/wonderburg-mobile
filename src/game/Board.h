@@ -29,6 +29,7 @@ public:
     Sexy::ButtonWidget* mZoomBtn = nullptr;
     Sexy::ButtonWidget* mSpeedBtn = nullptr;
     Sexy::ButtonWidget* mQuickActBtn = nullptr;
+    Sexy::ButtonWidget* mAiButlerBtn = nullptr;
     Sexy::ButtonWidget* mTabBtns[4] = {};
 
     std::vector<ActionSlotBtn> mActionBtns;
@@ -54,7 +55,7 @@ public:
     int mLastFocusPlot = -2;
     int mLastFocusTutStep = -1;
 
-    Board(WonderburgApp* app, int levelIdx, bool skipTutorial = false);
+    Board(WonderburgApp* app, int levelIdx, bool skipTutorial = false, const LevelConfig* customCfg = nullptr);
     ~Board() override;
 
     bool IsWideLayout() const { return mWidth >= 1180; }

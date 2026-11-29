@@ -44,6 +44,7 @@ public:
     bool mHasClick = false;
     int mClickX = 0, mClickY = 0;
     int mAspectW = 0, mAspectH = 0; // e.g., --aspect 20:9 for widescreen phone preview
+    int mThemeArg = 0; // 1=--meowburg, -1=--classic
 
     virtual ~SexyAppBase();
 

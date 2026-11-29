@@ -127,6 +127,7 @@ public:
     static GameLogic& Inst();
 
     void InitLevel(int levelIdx, bool skipTutorial = false);
+    void InitWithConfig(const LevelConfig& cfg, bool skipTutorial = false);
     void Update(float dt);
 
     // Actions

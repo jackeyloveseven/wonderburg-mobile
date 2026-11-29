@@ -13,6 +13,7 @@ public:
 
     Sexy::ButtonWidget* mMenuButtons[4] = {nullptr, nullptr, nullptr, nullptr}; // IDs 1..4
     Sexy::ButtonWidget* mProfileBtn = nullptr;                                  // ID 6
+    Sexy::ButtonWidget* mThemeBtn = nullptr;                                    // ID 7
 
     // State matching 0x0047adb0 / 0x0047cf90 / 0x0047d1c0 / 0x0047d570
     bool mIntroActive = true;

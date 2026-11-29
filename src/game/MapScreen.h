@@ -13,6 +13,8 @@ public:
 
     Sexy::ButtonWidget* mPlayBtn = nullptr; // ID 1
     Sexy::ButtonWidget* mMenuBtn = nullptr; // ID 2
+    Sexy::ButtonWidget* mThemeBtn = nullptr; // ID 70
+    Sexy::ButtonWidget* mAiForgeBtn = nullptr; // ID 71
 
     // Modal replay confirm / M3 notice dialog
     bool mShowConfirmDialog = false;

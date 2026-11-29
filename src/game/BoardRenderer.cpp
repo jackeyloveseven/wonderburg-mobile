@@ -1,5 +1,6 @@
 #include "game/Renderer.h"
 #include "game/GameLogic.h"
+#include "game/MeowburgTheme.h"
 #include "game/MetaDB.h"
 #include "sexy/ImageFont.h"
 #include <algorithm>
@@ -381,7 +382,11 @@ static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res
               : ((p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType);
     Sexy::Image* sprite = nullptr;
     int cel = 0;
-    if (bType == 0) {
+    if (MeowburgTheme::Inst().mEnabled) {
+        sprite = (previewBldgType >= 1)
+            ? MeowburgTheme::Inst().GetHouseImage(res, previewBldgType)
+            : MeowburgTheme::Inst().GetPlotImage(res, p);
+    } else if (bType == 0) {
         sprite = GetImg(res, p.isOwned ? "IMAGE_EMPTYSLOT_PLAYER" : "IMAGE_EMPTYSLOT_NONPLAYER");
     } else {
         sprite = GetImg(res, "IMAGE_BUILDING_" + std::to_string(bType));
@@ -611,6 +616,15 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
     if (Sexy::Image* topBack = GetImg(mRes, "IMAGE_TOPUI_BACK")) {
         g->DrawImage(topBack, 0, 0);
     }
+    if (MeowburgTheme::Inst().mEnabled) {
+        const char* mIcons[3] = {"IMAGE_MEOW_ICON_COIN", "IMAGE_MEOW_ICON_WOOD", "IMAGE_MEOW_ICON_HARDHAT"};
+        const int mX[3] = {56, 186, 314};
+        for (int i = 0; i < 3; ++i) {
+            if (Sexy::Image* ic = GetImg(mRes, mIcons[i])) {
+                g->DrawImageStretched(ic, Sexy::Rect(mX[i], 20, 32, 32), Sexy::Rect(0, 0, ic->mWidth, ic->mHeight));
+            }
+        }
+    }
 
     if (Sexy::ImageFont* fnt = GetFnt(mRes, "FONT_TEXT")) {
         g->SetFont(fnt);
@@ -730,38 +744,64 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
         const int lW = 148;
         const int rX = cw - 148;
         const int hudY = 608;
+        const bool meow = MeowburgTheme::Inst().mEnabled;
 
-        // Textured dark-oak side wings
-        g->SetColor(Sexy::Color(54, 34, 18, 255));
-        g->FillRect(Sexy::Rect(0, 0, lW, 768));
-        g->FillRect(Sexy::Rect(rX, 0, 148, 768));
-        if (Sexy::Image* tabTex = GetImg(mRes, "IMAGE_TABMONEYGOALS")) {
-            g->SetColorizeImages(true);
-            g->SetColor(Sexy::Color(150, 122, 96, 120));
-            g->DrawImageStretched(tabTex, Sexy::Rect(0, 0, lW, 768), Sexy::Rect(0, 0, tabTex->mWidth, tabTex->mHeight));
-            g->DrawImageStretched(tabTex, Sexy::Rect(rX, 0, 148, 768), Sexy::Rect(0, 0, tabTex->mWidth, tabTex->mHeight));
-            g->SetColorizeImages(false);
-        }
-        if (Sexy::Image* wl = GetImg(mRes, "IMAGE_WIDESCREEN_LINE")) {
-            g->DrawImageStretched(wl, Sexy::Rect(lW - wl->mWidth, 0, wl->mWidth, 768), Sexy::Rect(0, 0, wl->mWidth, wl->mHeight));
-            g->DrawImageStretched(wl, Sexy::Rect(rX, 0, wl->mWidth, 768), Sexy::Rect(0, 0, wl->mWidth, wl->mHeight));
-        }
+        if (meow) {
+            // Warm cream stitched-journal paper wings & bottom dock (matching Meowburg concept)
+            g->SetColor(Sexy::Color(248, 238, 216, 255));
+            g->FillRect(Sexy::Rect(0, 0, lW, 768));
+            g->FillRect(Sexy::Rect(rX, 0, 148, 768));
+            g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
 
-        // Wide bottom HUD panel
-        g->SetColor(Sexy::Color(62, 42, 24, 255));
-        g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
-        if (Sexy::Image* bp = GetImg(mRes, "IMAGE_BACK_PANEL")) {
-            g->DrawImageStretched(bp, Sexy::Rect(lW, hudY, rX - lW, 768 - hudY), Sexy::Rect(0, 0, bp->mWidth, bp->mHeight));
-        }
-        if (Sexy::Image* leftCard = GetImg(mRes, "IMAGE_TABMONEYGOALS")) {
-            g->DrawImageStretched(leftCard, Sexy::Rect(lW, hudY, 362, 768 - hudY),
-                                  Sexy::Rect(0, 0, leftCard->mWidth, leftCard->mHeight));
-        }
-        if (Sexy::Image* corn = GetImg(mRes, "IMAGE_PANEL_CORN")) {
-            g->DrawImage(corn, 502, hudY + 6);
-        }
-        if (Sexy::Image* gear = GetImg(mRes, "IMAGE_PANEL_GEAR")) {
-            g->DrawImageRotatedF(gear, 506.0f, (float)(hudY + 12), (double)gearAngle);
+            g->SetColor(Sexy::Color(152, 108, 70, 220));
+            for (int sy = 14; sy < 754; sy += 18) {
+                g->FillRect(Sexy::Rect(8, sy, 2, 10));
+                g->FillRect(Sexy::Rect(lW - 10, sy, 2, 10));
+                g->FillRect(Sexy::Rect(rX + 8, sy, 2, 10));
+                g->FillRect(Sexy::Rect(cw - 10, sy, 2, 10));
+            }
+            g->SetColor(Sexy::Color(120, 82, 48, 255));
+            g->FillRect(Sexy::Rect(lW - 3, 0, 3, 768));
+            g->FillRect(Sexy::Rect(rX, 0, 3, 768));
+            g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 3));
+
+            if (Sexy::Image* leftCard = GetImg(mRes, "IMAGE_TABMONEYGOALS")) {
+                g->DrawImageStretched(leftCard, Sexy::Rect(lW, hudY + 3, 362, 765 - hudY),
+                                      Sexy::Rect(0, 0, leftCard->mWidth, leftCard->mHeight));
+            }
+        } else {
+            // Textured dark-oak side wings
+            g->SetColor(Sexy::Color(54, 34, 18, 255));
+            g->FillRect(Sexy::Rect(0, 0, lW, 768));
+            g->FillRect(Sexy::Rect(rX, 0, 148, 768));
+            if (Sexy::Image* tabTex = GetImg(mRes, "IMAGE_TABMONEYGOALS")) {
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(150, 122, 96, 120));
+                g->DrawImageStretched(tabTex, Sexy::Rect(0, 0, lW, 768), Sexy::Rect(0, 0, tabTex->mWidth, tabTex->mHeight));
+                g->DrawImageStretched(tabTex, Sexy::Rect(rX, 0, 148, 768), Sexy::Rect(0, 0, tabTex->mWidth, tabTex->mHeight));
+                g->SetColorizeImages(false);
+            }
+            if (Sexy::Image* wl = GetImg(mRes, "IMAGE_WIDESCREEN_LINE")) {
+                g->DrawImageStretched(wl, Sexy::Rect(lW - wl->mWidth, 0, wl->mWidth, 768), Sexy::Rect(0, 0, wl->mWidth, wl->mHeight));
+                g->DrawImageStretched(wl, Sexy::Rect(rX, 0, wl->mWidth, 768), Sexy::Rect(0, 0, wl->mWidth, wl->mHeight));
+            }
+
+            // Wide bottom HUD panel
+            g->SetColor(Sexy::Color(62, 42, 24, 255));
+            g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
+            if (Sexy::Image* bp = GetImg(mRes, "IMAGE_BACK_PANEL")) {
+                g->DrawImageStretched(bp, Sexy::Rect(lW, hudY, rX - lW, 768 - hudY), Sexy::Rect(0, 0, bp->mWidth, bp->mHeight));
+            }
+            if (Sexy::Image* leftCard = GetImg(mRes, "IMAGE_TABMONEYGOALS")) {
+                g->DrawImageStretched(leftCard, Sexy::Rect(lW, hudY, 362, 768 - hudY),
+                                      Sexy::Rect(0, 0, leftCard->mWidth, leftCard->mHeight));
+            }
+            if (Sexy::Image* corn = GetImg(mRes, "IMAGE_PANEL_CORN")) {
+                g->DrawImage(corn, 502, hudY + 6);
+            }
+            if (Sexy::Image* gear = GetImg(mRes, "IMAGE_PANEL_GEAR")) {
+                g->DrawImageRotatedF(gear, 506.0f, (float)(hudY + 12), (double)gearAngle);
+            }
         }
 
         if (gl.mActiveTab == BottomTab::GOALS) {
@@ -1194,6 +1234,10 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
             g->SetColor(Sexy::Color(55, 32, 14, 255));
             for (int i = 0; i < 4; ++i) {
                 g->DrawFittedString(rows[i], bx + 34, bw - 68, by + 168 + i * 26, 0, 4, 0.72f);
+            }
+            if (MeowburgTheme::Inst().mEnabled) {
+                g->SetColor(Sexy::Color(136, 68, 22, 255));
+                g->DrawFittedString(MeowburgTheme::Inst().BuildCatDiaryLine(gl), bx + 24, bw - 48, by + 266, 0, 4, 0.60f);
             }
         }
         g->PopState();

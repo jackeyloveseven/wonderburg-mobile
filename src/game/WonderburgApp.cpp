@@ -1,4 +1,5 @@
 #include "WonderburgApp.h"
+#include "MeowburgTheme.h"
 #include "MetaDB.h"
 #include "ProfileMgr.h"
 #include "EffectsMgr.h"
@@ -52,6 +53,10 @@ void WonderburgApp::OnInitDone() {
 
     EffectsMgr::Inst().Init(&mResourceMgr);
     Renderer::Inst().Init(&mResourceMgr);
+
+    if (mThemeArg == -1) MeowburgTheme::Inst().mEnabled = false;
+    else if (mThemeArg == 1) MeowburgTheme::Inst().mEnabled = true;
+    MeowburgTheme::Inst().LoadAssets(&mResourceMgr);
 
     if (mStartScreen == "map") {
         ShowMapScreen();
@@ -113,6 +118,21 @@ void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
         ClearActiveScreens(this);
         SetLogicalWidth(GetDesiredBoardWidth());
         mBoard = new Board(this, levelIdx, skipTutorial);
+        mWidgetMgr.AddWidget(mBoard);
+    };
+    if (mInInit) fn();
+    else mPendingTransition = std::move(fn);
+}
+
+void WonderburgApp::StartCustomAILevel(int seed) {
+    auto fn = [this, seed]() {
+        ClearActiveScreens(this);
+        SetLogicalWidth(GetDesiredBoardWidth());
+        std::u16string title;
+        LevelConfig cfg = MeowburgTheme::Inst().GenerateVerifiedAILevel(seed, title);
+        MeowburgTheme::Inst().mIsCustomAILevel = true;
+        MeowburgTheme::Inst().mCustomLevelTitle = title;
+        mBoard = new Board(this, cfg.levelIdx, true, &cfg);
         mWidgetMgr.AddWidget(mBoard);
     };
     if (mInInit) fn();
@@ -344,6 +364,11 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
     } else if (cmd == "map") {
         ShowMapScreen();
         return;
+    } else if (cmd == "aibutler") {
+        MeowburgTheme::Inst().mAIButlerEnabled = true;
+    } else if (cmd == "aiforge") {
+        StartCustomAILevel(7);
+        return;
     } else if (cmd.rfind("zoom:", 0) == 0) {
         mBoard->SetZoomMode(std::atoi(cmd.c_str() + 5), true);
     } else if (cmd.rfind("pan:", 0) == 0) {
@@ -393,6 +418,12 @@ int WonderburgApp::RunSelfTest() {
         std::printf("  REQ_MISSING: %s\n", m.c_str());
     }
 
+    int meowLoaded = MeowburgTheme::Inst().LoadAssets(&mResourceMgr);
+    std::u16string aiTitle;
+    LevelConfig aiCfg = MeowburgTheme::Inst().GenerateVerifiedAILevel(42, aiTitle);
+    std::printf("Meowburg assets=%d ai_level_plots=%zu expert=%ds\n",
+                meowLoaded, aiCfg.plots.size(), aiCfg.expertTimeSec);
+
     const char* fonts[] = {"FONT_HEADER", "FONT_BUTTON", "FONT_TEXT", "FONT_TEXT_2", "FONT_LABEL", "FONT_GEORGIA"};
     for (const char* fid : fonts) {
         auto* f = mResourceMgr.GetFont(fid);
@@ -402,7 +433,7 @@ int WonderburgApp::RunSelfTest() {
     }
     std::fflush(stdout);
 
-    return (db.mLoaded && requiredMissing.empty()) ? 0 : 1;
+    return (db.mLoaded && requiredMissing.empty() && meowLoaded >= 20 && aiCfg.plots.size() >= 5) ? 0 : 1;
 }
 
 } // namespace Game

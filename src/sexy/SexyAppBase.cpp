@@ -40,6 +40,10 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
                 mAspectW = std::atoi(sp.substr(0, col).c_str());
                 mAspectH = std::atoi(sp.substr(col + 1).c_str());
             }
+        } else if (a == "--meowburg") {
+            mThemeArg = 1;
+        } else if (a == "--classic") {
+            mThemeArg = -1;
         }
     }
     if (mSelfTest) mHeadless = true;

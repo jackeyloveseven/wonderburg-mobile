@@ -1,5 +1,6 @@
 #include "MainScreen.h"
 #include "WonderburgApp.h"
+#include "MeowburgTheme.h"
 #include "MetaDB.h"
 #include "Renderer.h"
 #include "EffectsMgr.h"
@@ -22,6 +23,8 @@ MainScreen::~MainScreen() {
     }
     delete mProfileBtn;
     mProfileBtn = nullptr;
+    delete mThemeBtn;
+    mThemeBtn = nullptr;
 }
 
 void MainScreen::InitIntro(bool fadeIn, bool playIntro) {
@@ -128,6 +131,19 @@ void MainScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mProfileBtn->Resize(pbx, pby, pbw, pbh);
     mProfileBtn->mVisible = !mIntroActive;
     wm->AddWidget(mProfileBtn);
+
+    mThemeBtn = new Sexy::ButtonWidget(7, this);
+    mThemeBtn->SetFont(btnFont);
+    mThemeBtn->mLabel = MeowburgTheme::Inst().mEnabled ? u"模式: MEOWBURG" : u"模式: 奇迹小镇";
+    mThemeBtn->mButtonImage = mRes->GetImage("IMAGE_DIALOG_BUTTON_NORMAL");
+    mThemeBtn->mOverImage = mRes->GetImage("IMAGE_DIALOG_BUTTON_OVER");
+    mThemeBtn->mDownImage = mRes->GetImage("IMAGE_DIALOG_BUTTON_DOWN");
+    mThemeBtn->mTextOffsetY = -4;
+    mThemeBtn->mFontScale = 1.08f;
+    mThemeBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color(r28->mX, r28->mY, r28->mWidth, r28->mHeight));
+    mThemeBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(r27->mX, r27->mY, r27->mWidth, r27->mHeight));
+    mThemeBtn->Resize(24, 20, 260, 52);
+    wm->AddWidget(mThemeBtn);
 }
 
 void MainScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
@@ -136,6 +152,7 @@ void MainScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
         if (mMenuButtons[i]) wm->RemoveWidget(mMenuButtons[i]);
     }
     if (mProfileBtn) wm->RemoveWidget(mProfileBtn);
+    if (mThemeBtn) wm->RemoveWidget(mThemeBtn);
 }
 
 void MainScreen::ApplyButtonColors(int alpha) {
@@ -155,10 +172,12 @@ void MainScreen::Update() {
     auto& ren = Renderer::Inst();
     if (mShowingCredits) {
         for (int i = 0; i < 4; ++i) if (mMenuButtons[i]) mMenuButtons[i]->mVisible = false;
+        if (mThemeBtn) mThemeBtn->mVisible = false;
         ++mSteadyTick;
         ++mCreditsTick;
         return;
     }
+    if (mThemeBtn) mThemeBtn->mVisible = true;
 
     ++mSteadyTick;
     ++mHoverTimer;
@@ -399,6 +418,56 @@ void MainScreen::Draw(Sexy::Graphics* g) {
     ren.DrawMainClouds(g);
 
     if (!mIntroActive) {
+        if (MeowburgTheme::Inst().mEnabled) {
+            if (auto* tbg = mRes->GetImage("IMAGE_MEOW_TITLE_BG")) {
+                g->DrawImage(tbg, 0, 0);
+            } else {
+                ren.DrawMainMenuScene(g);
+            }
+            // Cozy stitched-journal title plaque
+            g->SetColor(Sexy::Color(248, 237, 214, 240));
+            g->FillRect(Sexy::Rect(28, 86, 420, 126));
+            g->SetColor(Sexy::Color(115, 76, 44, 255));
+            g->DrawRect(Sexy::Rect(28, 86, 420, 126));
+            if (auto* fHdr = mRes->GetFont("FONT_HEADER")) {
+                g->SetFont(fHdr);
+                g->SetColor(Sexy::Color(76, 42, 18, 255));
+                g->DrawFittedString(u"MEOWBURG", 40, 396, 146, 0, 4, 0.90f);
+            }
+            if (auto* fBtn = mRes->GetFont("FONT_BUTTON")) {
+                g->SetFont(fBtn);
+                g->SetColor(Sexy::Color(145, 78, 32, 255));
+                g->DrawFittedString(u"手风小动物小镇 · AI 智能版", 40, 396, 190, 0, 4, 0.72f);
+            }
+            // Draw right-side wooden menu planks
+            auto& db = MetaDB::Inst();
+            auto pt5f = db.GetPoint(0x5f);
+            const Sexy::Point* plankOff = db.GetPointArray(0x11b);
+            const Sexy::Point* textOff = db.GetPointArray(0x106);
+            const std::u16string* labels = db.GetStrArray(0x2d9);
+            const char* plankIds[4] = {"IMAGE_ROADMARK_B1", "IMAGE_ROADMARK_B2", "IMAGE_ROADMARK_B3", "IMAGE_ROADMARK_B4"};
+            for (int i = 0; i < 4; ++i) {
+                if (auto* img = mRes->GetImage(plankIds[i])) {
+                    int ox = plankOff ? plankOff[i].x : 0;
+                    int oy = plankOff ? plankOff[i].y : 0;
+                    g->DrawImage(img, pt5f.x - img->GetWidth() / 2 + ox, pt5f.y - img->GetHeight() / 2 + oy);
+                }
+            }
+            if (auto* hdrFont = mRes->GetFont("FONT_HEADER")) {
+                const auto& r28 = db.GetRect(0x28);
+                g->SetFont(hdrFont);
+                g->SetColor(Sexy::Color(r28.mX, r28.mY, r28.mWidth, 255));
+                auto* b1Img = mRes->GetImage("IMAGE_ROADMARK_B1");
+                int bw = b1Img ? b1Img->GetWidth() : 280;
+                int bh = b1Img ? b1Img->GetHeight() : 84;
+                for (int i = 0; i < 4 && labels; ++i) {
+                    int tx = pt5f.x + ((textOff ? textOff[i].x : 0) - bw / 2) + (plankOff ? plankOff[i].x : 0);
+                    int ty = pt5f.y + ((textOff ? textOff[i].y : 0) - (bh * 3) / 6) + (plankOff ? plankOff[i].y : 0);
+                    g->WriteString(labels[i], tx, ty, -1, 0, true);
+                }
+            }
+            return;
+        }
         ren.DrawMainMenuScene(g);
         float sp = 80.1f;
         if (mHoverTimer < 120) sp = static_cast<float>(mHoverTimer);
@@ -496,6 +565,7 @@ void MainScreen::Draw(Sexy::Graphics* g) {
 }
 
 void MainScreen::DrawOverlay(Sexy::Graphics* g) {
+    if (MeowburgTheme::Inst().mEnabled && !mShowingCredits) return;
     EffectsMgr::Inst().DrawLayer(g, 4);
 }
 
@@ -518,6 +588,11 @@ void MainScreen::ButtonDepress(int id) {
         SDL_Log("MainScreen: Options pressed");
     } else if (id == 6) {
         SDL_Log("MainScreen: Profile switch pressed");
+    } else if (id == 7) {
+        MeowburgTheme::Inst().mEnabled = !MeowburgTheme::Inst().mEnabled;
+        if (mThemeBtn) {
+            mThemeBtn->mLabel = MeowburgTheme::Inst().mEnabled ? u"模式: MEOWBURG" : u"模式: 奇迹小镇";
+        }
     }
 }
 

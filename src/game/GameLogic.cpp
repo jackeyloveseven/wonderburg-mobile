@@ -1,4 +1,5 @@
 #include "game/GameLogic.h"
+#include "game/MeowburgTheme.h"
 #include "game/MetaDB.h"
 #include "game/ProfileMgr.h"
 #include "sexy/SexyTypes.h"
@@ -69,8 +70,16 @@ std::u16string GameLogic::FormatMoney(int amount) const {
 }
 
 void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
+    MeowburgTheme::Inst().mIsCustomAILevel = false;
+    InitWithConfig(LevelConfig::Load(levelIdx), skipTutorial);
+}
+
+void GameLogic::InitWithConfig(const LevelConfig& cfg, bool skipTutorial) {
     mEcon.LoadFromMetaDB();
-    mConfig = LevelConfig::Load(levelIdx);
+    if (MeowburgTheme::Inst().mEnabled) {
+        MeowburgTheme::Inst().ApplyCatEconomyNames(mEcon);
+    }
+    mConfig = cfg;
     mRoad.Build(mConfig.roadNodes);
 
     mMoney = mConfig.startMoney;
@@ -172,7 +181,7 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
 
     // Init Level 1 tutorial
     mTutorial = TutorialState{};
-    if (mConfig.levelIdx == 0 && !skipTutorial) {
+    if (mConfig.levelIdx == 0 && !skipTutorial && !MeowburgTheme::Inst().mIsCustomAILevel) {
         mTutorial.active = true;
         mTutorial.step = 0;
         UpdateTutorialText();
@@ -709,6 +718,9 @@ bool GameLogic::TapVillagerAt(int x, int y) {
                 fx.amount = tip;
                 mRentEffects.push_back(fx);
                 PlaySfx("SOUND_GAME_GET_RENT");
+                if (MeowburgTheme::Inst().mEnabled) {
+                    MeowburgTheme::Inst().OnCatTapped(a.pos.x, a.pos.y, a.variant);
+                }
                 return true;
             }
         }
@@ -1561,6 +1573,9 @@ void GameLogic::UpdateTutorialText() {
             msg = ReplaceFirst(msg, u"%s", ProfileMgr::Inst().mPlayerName);
         }
         mTutorial.text = msg;
+    }
+    if (MeowburgTheme::Inst().mEnabled) {
+        mTutorial.text = MeowburgTheme::Inst().LocalizeTutorialText(mTutorial.step, mTutorial.text);
     }
     int s = mTutorial.step;
     mTutorial.waitingClick = (s == 0 || s == 1 || s == 2 || s == 5 ||

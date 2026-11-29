@@ -1,5 +1,6 @@
 #include "game/Board.h"
 #include "game/WonderburgApp.h"
+#include "game/MeowburgTheme.h"
 #include "game/Renderer.h"
 #include "game/MetaDB.h"
 #include "sexy/Widget.h"
@@ -52,6 +53,7 @@ enum BoardBtnId {
     BTN_SPEED_TOGGLE = 90,
     BTN_ZOOM_TOGGLE = 91,
     BTN_QUICK_ACT = 92,
+    BTN_AI_BUTLER = 93,
 };
 
 static std::u16string AsciiU16(const std::string& s) {
@@ -85,7 +87,7 @@ static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy
 
 } // namespace
 
-Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
+Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelConfig* customCfg) : mApp(app) {
     Resize(0, 0, mApp ? mApp->mLogicalW : 1024, 768);
 
     GameLogic::Inst().mPlaySfx = [this](const std::string& id) {
@@ -93,7 +95,12 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
         int sid = mApp->mResourceMgr.GetSound(id);
         if (sid >= 0) mApp->mSoundMgr.PlaySound(sid);
     };
-    GameLogic::Inst().InitLevel(levelIdx, skipTutorial);
+    if (customCfg) {
+        GameLogic::Inst().InitWithConfig(*customCfg, true);
+    } else {
+        GameLogic::Inst().InitLevel(levelIdx, skipTutorial);
+    }
+    MeowburgTheme::Inst().ResetLevelRuntime();
 
     auto* res = (&mApp->mResourceMgr);
     const auto& db = MetaDB::Inst();
@@ -135,6 +142,14 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
                                  res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
     mQuickActBtn->mTextOffsetY = -3;
     mQuickActBtn->mVisible = false;
+
+    mAiButlerBtn = MakeStyledBtn(BTN_AI_BUTLER, this, fntBtn,
+                                 MeowburgTheme::Inst().mAIButlerEnabled ? u"AI 代管中" : u"AI 管家",
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+    mAiButlerBtn->mTextOffsetY = -3;
+    mAiButlerBtn->mVisible = MeowburgTheme::Inst().mEnabled;
 
     // 4 Tab flags on bottom-left (exact X from MetaDB slice 0x18: 20, 102, 186, 268)
     const char* tabIds[4] = {
@@ -185,6 +200,7 @@ Board::~Board() {
     delete mZoomBtn;
     delete mSpeedBtn;
     delete mQuickActBtn;
+    delete mAiButlerBtn;
     for (auto* b : mTabBtns) delete b;
     for (auto* b : mModalBtns) delete b;
 }
@@ -207,6 +223,7 @@ void Board::AddedToManager(Sexy::WidgetManager* wm) {
     if (mZoomBtn) wm->AddWidget(mZoomBtn);
     if (mSpeedBtn) wm->AddWidget(mSpeedBtn);
     if (mQuickActBtn) wm->AddWidget(mQuickActBtn);
+    if (mAiButlerBtn) wm->AddWidget(mAiButlerBtn);
     for (auto& a : mActionBtns) if (a.btn) wm->AddWidget(a.btn);
     for (auto* b : mModalBtns) if (b) wm->AddWidget(b);
 }
@@ -219,6 +236,7 @@ void Board::RemovedFromManager(Sexy::WidgetManager* wm) {
     if (mZoomBtn) wm->RemoveWidget(mZoomBtn);
     if (mSpeedBtn) wm->RemoveWidget(mSpeedBtn);
     if (mQuickActBtn) wm->RemoveWidget(mQuickActBtn);
+    if (mAiButlerBtn) wm->RemoveWidget(mAiButlerBtn);
     for (auto& a : mActionBtns) if (a.btn) wm->RemoveWidget(a.btn);
     for (auto* b : mModalBtns) if (b) wm->RemoveWidget(b);
 }
@@ -861,6 +879,10 @@ void Board::LayoutHudWidgets() {
             mQuickActBtn->Resize(mWidth - 136, 682, 124, 68);
             mQuickActBtn->mFontScale = 1.16f;
         }
+        if (mAiButlerBtn) {
+            mAiButlerBtn->Resize(mWidth - 136, 442, 124, 56);
+            mAiButlerBtn->mFontScale = 1.08f;
+        }
     } else {
         const int tabX[4] = {20, 102, 186, 268};
         for (int i = 0; i < 4; ++i) {
@@ -889,6 +911,10 @@ void Board::LayoutHudWidgets() {
             mSpeedBtn->Resize(550, 8, 86, 36);
             mSpeedBtn->mFontScale = 0.90f;
         }
+        if (mAiButlerBtn) {
+            mAiButlerBtn->Resize(644, 8, 118, 36);
+            mAiButlerBtn->mFontScale = 0.88f;
+        }
         if (mQuickActBtn) mQuickActBtn->mVisible = false;
     }
 }
@@ -910,6 +936,7 @@ void Board::UpdateModalButtons() {
     if (mMenuBtn) mMenuBtn->mVisible = !hideHud;
     if (mZoomBtn) mZoomBtn->mVisible = !hideHud;
     if (mSpeedBtn) mSpeedBtn->mVisible = !hideHud;
+    if (mAiButlerBtn) mAiButlerBtn->mVisible = !hideHud && MeowburgTheme::Inst().mEnabled;
     if (mQuickActBtn && hideHud) mQuickActBtn->mVisible = false;
     for (auto& a : mActionBtns) {
         if (a.btn) a.btn->mVisible = !hideHud;
@@ -970,6 +997,10 @@ void Board::UpdateF(float dtFrac) {
     bool prevPendB = gl.mPendingBlueprint > 0;
 
     gl.Update(dt);
+    MeowburgTheme::Inst().Update(gl, dt);
+    if (mAiButlerBtn) {
+        mAiButlerBtn->mLabel = MeowburgTheme::Inst().mAIButlerEnabled ? u"AI 代管中" : u"AI 管家";
+    }
 
     // Smooth camera lerp
     float camAlpha = std::min(1.0f, rawDt * 10.0f);
@@ -1167,10 +1198,17 @@ void Board::Draw(Sexy::Graphics* g) {
     g->TranslateF((float)WorldViewX(), 0.0f);
     g->SetScale(mCamZoom, mCamZoom, 0.0f, 0.0f);
     g->TranslateF(-mCamX, -mCamY);
-    r.DrawBoardWorld(g, mGearAngle);
+    if (MeowburgTheme::Inst().mEnabled) {
+        MeowburgTheme::Inst().DrawWorld(g, &mApp->mResourceMgr, mBounceTime);
+    } else {
+        r.DrawBoardWorld(g, mGearAngle);
+    }
     g->PopState();
 
     r.DrawBoardHUD(g, mGearAngle, mBounceTime);
+    if (MeowburgTheme::Inst().mEnabled) {
+        MeowburgTheme::Inst().DrawAIButlerToast(g, &mApp->mResourceMgr, mWidth);
+    }
 
     if (mShowPauseModal) {
         r.DrawBoardModal(g, u"游戏暂停", u"你可以继续游戏、重新开始本关，或返回世界地图。", 0);
@@ -1361,6 +1399,13 @@ int Board::HitTestPlot(int x, int y) const {
         int lx = x - (int)p.pos.x;
         int ly = y - (int)p.pos.y;
         if (lx < 0 || lx >= 256 || ly < 0 || ly >= 256) continue;
+
+        if (MeowburgTheme::Inst().mEnabled) {
+            Sexy::Image* mImg = MeowburgTheme::Inst().GetPlotImage(res, p);
+            if (mImg && mImg->IsPixelOpaque(lx, ly, 0)) return idx;
+            if (lx >= 36 && lx <= 220 && ly >= 40 && ly <= 224) return idx;
+            continue;
+        }
 
         if (p.buildingType == 0 && p.jobType != PlotJobType::BUILD) {
             Sexy::Image* slotImg = res->GetImage(p.isOwned ? "IMAGE_EMPTYSLOT_PLAYER" : "IMAGE_EMPTYSLOT_NONPLAYER");
@@ -1590,6 +1635,15 @@ void Board::ButtonDepress(int id) {
         else if (sp.buildingType >= 1 && sp.buildingType <= 6 && sp.jobType == PlotJobType::NONE &&
                  sp.upgradeLevel < gl.GetMaxUpgradeLevel(sp)) gl.StartUpgrade(gl.mSelectedPlot);
         RebuildActionButtons();
+        return;
+    }
+    if (id == BTN_AI_BUTLER) {
+        auto& mt = MeowburgTheme::Inst();
+        mt.mAIButlerEnabled = !mt.mAIButlerEnabled;
+        mt.mAIButlerToast = mt.mAIButlerEnabled ? u"AI 管家已上线，自动建设小镇中!" : u"AI 管家已暂停，交还给你亲手操作~";
+        mt.mAIButlerToastTimer = 3.0f;
+        if (mAiButlerBtn) mAiButlerBtn->mLabel = mt.mAIButlerEnabled ? u"AI 代管中" : u"AI 管家";
+        gl.PlaySfx("SOUND_UI_CLICK");
         return;
     }
     if (id >= BTN_MODAL_1 && id <= BTN_MODAL_3) {
