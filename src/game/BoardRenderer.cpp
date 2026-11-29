@@ -364,12 +364,11 @@ static void DrawCharacterSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, c
     g->DrawImageCel(img, dx, dy, cel);
 }
 
-static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res, const PlotState& p, float gearAngle, int previewBldgType) {
-    // Measured AvatarCircle transparent hole center is (904, 626) (diam ~178x133)
-    const int ax = 830;
-    const int ay = 552;
-    const int cx = 904;
-    const int cy = 626;
+static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res, const PlotState& p,
+                                   float gearAngle, int previewBldgType, int cx = 904, int cy = 626) {
+    // Measured AvatarCircle transparent hole center offset from AvatarEmpty (830,552) is (+74, +74)
+    const int ax = cx - 74;
+    const int ay = cy - 74;
 
     if (Sexy::Image* avEmpty = GetImg(res, "IMAGE_AVATAR_EMPTY")) {
         g->DrawImage(avEmpty, ax, ay);
@@ -405,7 +404,7 @@ static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res
         int dy = cy - (int)std::round(obCenterY);
 
         g->PushState();
-        g->SetClipRect(828, 552, 152, 146);
+        g->SetClipRect(cx - 76, cy - 74, 152, 146);
         g->DrawImageStretched(sprite, Sexy::Rect(dx, dy, dw, dh), src);
         if (bType > 0 && p.isBroken && previewBldgType < 1) {
             if (Sexy::Image* broken = GetImg(res, "IMAGE_BUILDING_BROKEN")) {
@@ -417,36 +416,44 @@ static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res
     }
 }
 
-static void DrawBoardLeftInfo(Sexy::Graphics* g, Sexy::ResourceManager* res, const LeftPanelInfo& info) {
+static void DrawBoardLeftInfo(Sexy::Graphics* g, Sexy::ResourceManager* res, const LeftPanelInfo& info,
+                              int boxX = 18, int boxW = 184, int startY = 666, float txtScale = 1.0f) {
     if (info.title.empty() && info.descLines.empty() && info.costRows.empty()) return;
     Sexy::ImageFont* fntTxt = GetFnt(res, "FONT_TEXT");
     Sexy::ImageFont* fntLbl = GetFnt(res, "FONT_LABEL");
     if (!fntLbl) fntLbl = fntTxt;
 
-    int y = 666;
+    g->PushState();
+    if (txtScale != 1.0f) {
+        g->SetScale(txtScale, txtScale, (float)boxX, (float)(startY - 14));
+        boxW = std::max(60, (int)std::round((float)boxW / txtScale));
+    }
+
+    int y = startY;
     if (fntTxt && !info.title.empty()) {
         g->SetFont(fntTxt);
-        DrawFittedShadowString(g, info.title, 18, 184, y, Sexy::Color(255, 240, 175, 255), -1, 2, 0.65f);
+        DrawFittedShadowString(g, info.title, boxX, boxW, y, Sexy::Color(255, 240, 175, 255), -1, 2, 0.65f);
         y += 22;
     }
     if (fntLbl) {
         g->SetFont(fntLbl);
         for (const auto& line : info.descLines) {
-            DrawFittedShadowString(g, line, 18, 184, y, Sexy::Color::White, -1, 2, 0.65f);
+            DrawFittedShadowString(g, line, boxX, boxW, y, Sexy::Color::White, -1, 2, 0.65f);
             y += 20;
         }
         for (const auto& row : info.costRows) {
             if (Sexy::Image* icon = GetImg(res, row.iconId)) {
-                g->DrawImage(icon, 20, y - 19);
+                g->DrawImage(icon, boxX + 2, y - 19);
             }
             if (Sexy::Image* mark = GetImg(res, row.met ? "IMAGE_ICON_OVER_OK" : "IMAGE_ICON_OVER_NO")) {
-                g->DrawImage(mark, 20, y - 19);
+                g->DrawImage(mark, boxX + 2, y - 19);
             }
             Sexy::Color col = row.met ? Sexy::Color::White : Sexy::Color(255, 82, 52, 255);
-            DrawFittedShadowString(g, row.text, 52, 150, y, col, -1, 2, 0.65f);
+            DrawFittedShadowString(g, row.text, boxX + 34, std::max(40, boxW - 34), y, col, -1, 2, 0.65f);
             y += 24;
         }
     }
+    g->PopState();
 }
 
 } // namespace
@@ -682,7 +689,7 @@ void Renderer::DrawBoardRentClock(Sexy::Graphics* g) {
     }
 }
 
-void Renderer::DrawBoardGoals(Sexy::Graphics* g) {
+void Renderer::DrawBoardGoals(Sexy::Graphics* g, int startX, int headerY) {
     auto& gl = GameLogic::Inst();
     const auto& db = MetaDB::Inst();
 
@@ -690,14 +697,12 @@ void Renderer::DrawBoardGoals(Sexy::Graphics* g) {
     Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_TEXT");
     Sexy::Image* cbImg = GetImg(mRes, "IMAGE_GOAL_CHECKBOX");
 
-    int startX = 312;
-    int headerY = 648;
     if (fntBtn) {
         g->SetFont(fntBtn);
         DrawShadowString(g, db.GetStr(0x44), startX, headerY, Sexy::Color::White);
     }
 
-    int rowY = 678;
+    int rowY = headerY + 30;
     int rowH = cbImg ? (cbImg->mHeight + 4) : 30;
     for (const auto& goal : gl.mGoals) {
         if (goal.hidden) continue;
@@ -718,6 +723,158 @@ void Renderer::DrawBoardGoals(Sexy::Graphics* g) {
 void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime) {
     auto& gl = GameLogic::Inst();
     const auto& db = MetaDB::Inst();
+    const int cw = Sexy::Graphics::sCanvasW;
+    const bool wide = (cw >= 1180);
+
+    if (wide) {
+        const int lW = 148;
+        const int rX = cw - 148;
+        const int hudY = 608;
+
+        // Textured dark-oak side wings
+        g->SetColor(Sexy::Color(54, 34, 18, 255));
+        g->FillRect(Sexy::Rect(0, 0, lW, 768));
+        g->FillRect(Sexy::Rect(rX, 0, 148, 768));
+        if (Sexy::Image* tabTex = GetImg(mRes, "IMAGE_TABMONEYGOALS")) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(150, 122, 96, 120));
+            g->DrawImageStretched(tabTex, Sexy::Rect(0, 0, lW, 768), Sexy::Rect(0, 0, tabTex->mWidth, tabTex->mHeight));
+            g->DrawImageStretched(tabTex, Sexy::Rect(rX, 0, 148, 768), Sexy::Rect(0, 0, tabTex->mWidth, tabTex->mHeight));
+            g->SetColorizeImages(false);
+        }
+        if (Sexy::Image* wl = GetImg(mRes, "IMAGE_WIDESCREEN_LINE")) {
+            g->DrawImageStretched(wl, Sexy::Rect(lW - wl->mWidth, 0, wl->mWidth, 768), Sexy::Rect(0, 0, wl->mWidth, wl->mHeight));
+            g->DrawImageStretched(wl, Sexy::Rect(rX, 0, wl->mWidth, 768), Sexy::Rect(0, 0, wl->mWidth, wl->mHeight));
+        }
+
+        // Wide bottom HUD panel
+        g->SetColor(Sexy::Color(62, 42, 24, 255));
+        g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
+        if (Sexy::Image* bp = GetImg(mRes, "IMAGE_BACK_PANEL")) {
+            g->DrawImageStretched(bp, Sexy::Rect(lW, hudY, rX - lW, 768 - hudY), Sexy::Rect(0, 0, bp->mWidth, bp->mHeight));
+        }
+        if (Sexy::Image* leftCard = GetImg(mRes, "IMAGE_TABMONEYGOALS")) {
+            g->DrawImageStretched(leftCard, Sexy::Rect(lW, hudY, 362, 768 - hudY),
+                                  Sexy::Rect(0, 0, leftCard->mWidth, leftCard->mHeight));
+        }
+        if (Sexy::Image* corn = GetImg(mRes, "IMAGE_PANEL_CORN")) {
+            g->DrawImage(corn, 502, hudY + 6);
+        }
+        if (Sexy::Image* gear = GetImg(mRes, "IMAGE_PANEL_GEAR")) {
+            g->DrawImageRotatedF(gear, 506.0f, (float)(hudY + 12), (double)gearAngle);
+        }
+
+        if (gl.mActiveTab == BottomTab::GOALS) {
+            g->PushState();
+            g->Translate(132, -4);
+            DrawBoardRentClock(g);
+            g->PopState();
+
+            g->PushState();
+            g->SetScale(1.18f, 1.18f, 288.0f, 642.0f);
+            DrawBoardGoals(g, 288, 642);
+            g->PopState();
+        } else {
+            DrawBoardLeftInfo(g, mRes, gl.mLeftInfo, 168, 326, 650, 1.24f);
+        }
+
+        // Right Wing magnifying glass / avatar preview centered at (cw - 74, 248)
+        int avCx = cw - 74;
+        int avCy = 248;
+        if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size() &&
+            gl.mActiveTab >= BottomTab::PLOT_ROOT) {
+            DrawSelectedPlotAvatar(g, mRes, gl.mPlots[gl.mSelectedPlot], gearAngle, gl.mLeftInfo.previewBldgType, avCx, avCy);
+        } else {
+            const char* avId = "IMAGE_AVATAR_MONEY";
+            if (gl.mActiveTab == BottomTab::SPELLS) avId = "IMAGE_AVATAR_SPELLS";
+            else if (gl.mActiveTab == BottomTab::MATERIALS) avId = "IMAGE_AVATAR_MATERIALS";
+            else if (gl.mActiveTab == BottomTab::BLUEPRINTS) avId = "IMAGE_AVATAR_BLUEPRINTS";
+            if (Sexy::Image* avEmpty = GetImg(mRes, "IMAGE_AVATAR_EMPTY")) {
+                g->DrawImage(avEmpty, avCx - avEmpty->mWidth / 2, avCy - avEmpty->mHeight / 2);
+            }
+            if (Sexy::Image* av = GetImg(mRes, avId)) {
+                g->DrawImage(av, avCx - av->mWidth / 2, avCy - av->mHeight / 2);
+            }
+        }
+        g->SetColor(Sexy::Color(235, 195, 95, 220));
+        g->DrawRect(Sexy::Rect(avCx - 74, avCy - 74, 148, 148));
+
+        // Status Hint Banner centered above action buttons [516, cw - 166]
+        std::u16string hint = gl.mStatusHint;
+        if (hint.empty() && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+            const auto& p = gl.mPlots[gl.mSelectedPlot];
+            int nameIdx = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
+            if (nameIdx >= 0 && nameIdx < (int)gl.mEcon.buildingNames.size()) {
+                hint = gl.mEcon.buildingNames[nameIdx];
+                if (!p.isOwned) hint += db.GetStr(0x3c);
+                else if (p.isBroken) hint += db.GetStr(0x39);
+                else if (p.buildingType > 0) {
+                    int r = gl.mEcon.GetRent(p.buildingType, p.upgradeLevel);
+                    hint += u"  租金: $" + gl.FormatMoney(r);
+                }
+            }
+        }
+        if (!hint.empty()) {
+            if (Sexy::ImageFont* fntBtn = GetFnt(mRes, "FONT_BUTTON")) {
+                g->SetFont(fntBtn);
+                int areaL = 516;
+                int areaW = std::max(200, (cw - 166) - areaL);
+                g->SetColor(Sexy::Color(28, 16, 8, 185));
+                g->FillRect(Sexy::Rect(areaL + areaW / 2 - 220, 588, 440, 34));
+                g->SetColor(Sexy::Color(225, 185, 90, 190));
+                g->DrawRect(Sexy::Rect(areaL + areaW / 2 - 220, 588, 440, 34));
+                g->PushState();
+                g->SetScale(1.22f, 1.22f, (float)(areaL + areaW / 2), 611.0f);
+                int fW = (int)(areaW / 1.22f);
+                DrawFittedShadowString(g, hint, areaL + (areaW - fW) / 2, fW, 612, Sexy::Color(255, 250, 185, 255), 0, 4, 0.72f);
+                g->PopState();
+            }
+        }
+
+        // Top UI scaled 1.30x at (156, 0)
+        g->PushState();
+        g->Translate(156, 0);
+        g->SetScale(1.30f, 1.30f, 0.0f, 0.0f);
+        DrawBoardTopUI(g);
+        g->PopState();
+
+        // Active Spell Buff HUD (top-right inside world viewport)
+        {
+            struct BuffDraw { float timer; float maxDur; const char* iconId; const char* glowId; };
+            BuffDraw buffs[3] = {
+                {gl.mSpeedSpellTimer, 25.0f, "IMAGE_SPELL_SPEED", "IMAGE_SPELL_SPEED_GLOW"},
+                {gl.mEuphoriaSpellTimer, 25.0f, "IMAGE_SPELL_EUPHORIA", "IMAGE_SPELL_EUPHORIA_GLOW"},
+                {gl.mCharmSpellTimer, 35.0f, "IMAGE_SPELL_EUPHORIA", "IMAGE_SPELL_EUPHORIA_GLOW"}
+            };
+            int bx = cw - 148 - 76;
+            for (int i = 0; i < 3; ++i) {
+                if (buffs[i].timer <= 0.0f) continue;
+                g->PushState();
+                g->SetScale(1.22f, 1.22f, (float)bx + 24.0f, 34.0f);
+                if (Sexy::Image* glow = GetImg(mRes, buffs[i].glowId)) {
+                    int a = (int)(130.0f + 100.0f * (0.5f + 0.5f * std::sin(bounceTime * 6.0f)));
+                    g->SetColorizeImages(true);
+                    g->SetColor(Sexy::Color(255, 255, 255, a));
+                    g->DrawImage(glow, bx - (glow->mWidth - 48) / 2, 10 - (glow->mHeight - 48) / 2);
+                    g->SetColorizeImages(false);
+                }
+                if (Sexy::Image* ic = GetImg(mRes, buffs[i].iconId)) g->DrawImage(ic, bx, 10);
+                float frac = std::clamp(buffs[i].timer / buffs[i].maxDur, 0.0f, 1.0f);
+                if (Sexy::Image* bg = GetImg(mRes, "IMAGE_SPELL_READY_TIME_BG")) g->DrawImage(bg, bx - 4, 62);
+                if (Sexy::Image* act = GetImg(mRes, "IMAGE_SPELL_READY_TIME_ACT")) {
+                    int fw = (int)(act->mWidth * frac);
+                    if (fw > 0) g->DrawImage(act, bx - 4, 62, Sexy::Rect(0, 0, fw, act->mHeight));
+                }
+                g->PopState();
+                bx -= 82;
+            }
+        }
+
+        if (gl.mTutorial.active) {
+            DrawBoardTutorial(g, bounceTime);
+        }
+        return;
+    }
 
     g->SetColor(Sexy::Color(62, 42, 24, 255));
     g->FillRect(Sexy::Rect(0, 630, 1024, 138));
@@ -856,29 +1013,42 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
     auto& gl = GameLogic::Inst();
     const auto& db = MetaDB::Inst();
     const auto& tut = gl.mTutorial;
+    const int cw = Sexy::Graphics::sCanvasW;
+    const bool wide = (cw >= 1180);
 
-    Sexy::Point advPt = db.GetPoint(9); // (-12, 409)
-    if (Sexy::Image* adv = GetImg(mRes, "IMAGE_DIALOG_AVATAR_ARCHIVIST")) {
-        g->DrawImage(adv, advPt.x, advPt.y);
+    if (wide) {
+        if (Sexy::Image* adv = GetImg(mRes, "IMAGE_DIALOG_AVATAR_ARCHIVIST")) {
+            g->PushState();
+            g->SetScale(1.18f, 1.18f, 156.0f, 360.0f);
+            g->DrawImage(adv, 156, 360);
+            g->PopState();
+        }
+    } else {
+        Sexy::Point advPt = db.GetPoint(9); // (-12, 409)
+        if (Sexy::Image* adv = GetImg(mRes, "IMAGE_DIALOG_AVATAR_ARCHIVIST")) {
+            g->DrawImage(adv, advPt.x, advPt.y);
+        }
     }
 
     Sexy::ImageFont* fnt = GetFnt(mRes, "FONT_GEORGIA");
     if (!fnt) fnt = GetFnt(mRes, "FONT_TEXT");
 
-    const int boxW = 480;
-    const int padX = 32;
-    const int padY = 22;
+    const float txtSc = wide ? 1.26f : 1.0f;
+    const int boxW = wide ? 620 : 480;
+    const int padX = wide ? 36 : 32;
+    const int padY = wide ? 24 : 22;
     const int lineH = 24;
-    int textW = boxW - padX * 2;
+    int textW = std::max(120, (int)std::round((float)(boxW - padX * 2) / txtSc));
     int wrappedH = 48;
     if (fnt) {
         g->SetFont(fnt);
         wrappedH = std::max(48, g->WriteWordWrapped(Sexy::Rect(0, 0, textW, 240), tut.text, lineH, -1, false));
     }
-    int extraClickH = tut.waitingClick ? 22 : 0;
-    int boxH = std::max(96, wrappedH + padY * 2 + extraClickH);
+    int extraClickH = tut.waitingClick ? 24 : 0;
+    int boxH = std::max(104, (int)std::round((float)(wrappedH + extraClickH) * txtSc) + padY * 2);
+    int boxX = wide ? 340 : 192;
     int boxY = std::min(434, 524 - boxH);
-    Sexy::Rect boxR(192, boxY, boxW, boxH);
+    Sexy::Rect boxR(boxX, boxY, boxW, boxH);
 
     // Pulsing glow around bubble when waiting for click (FUN_0045cd60)
     if (tut.waitingClick) {
@@ -908,7 +1078,10 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
             ? Sexy::Color(cR.mX, cR.mY, cR.mWidth, cR.mHeight)
             : Sexy::Color(60, 35, 15, 255);
         g->SetColor(txtCol);
-        g->WriteWordWrapped(Sexy::Rect(boxR.mX + padX, boxR.mY + padY, textW, boxR.mHeight - padY), tut.text, lineH, -1);
+        g->PushState();
+        if (txtSc != 1.0f) g->SetScale(txtSc, txtSc, (float)(boxR.mX + padX), (float)(boxR.mY + padY));
+        g->WriteWordWrapped(Sexy::Rect(boxR.mX + padX, boxR.mY + padY, textW, 260), tut.text, lineH, -1);
+        g->PopState();
 
         if (tut.waitingClick) {
             std::u16string cont = db.GetStr(0x42);
@@ -916,7 +1089,7 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
             int cw = fnt->StringWidth(cont);
             int pulseA = (int)(175.0f + 75.0f * (0.5f + 0.5f * std::sin(bounceTime * 5.0f)));
             g->SetColor(Sexy::Color(150, 82, 18, pulseA));
-            g->DrawString(cont, boxR.mX + boxR.mWidth - cw - 18, boxR.mY + boxR.mHeight - 14);
+            g->DrawString(cont, boxR.mX + boxR.mWidth - cw - 20, boxR.mY + boxR.mHeight - 14);
         }
     }
 
@@ -926,40 +1099,40 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
         int ty = gl.mTutorialArrowTarget.y;
         if (tx >= 0 && ty >= 0) {
             float bob = std::sin(bounceTime * 6.0f) * 8.0f;
-            g->DrawImage(arrow, tx - arrow->mWidth / 2, (int)(ty - arrow->mHeight + bob));
+            int drawY = std::max(8, (int)(ty - arrow->mHeight + bob));
+            g->DrawImage(arrow, tx - arrow->mWidth / 2, drawY);
         }
     }
 }
 
 void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, const std::u16string& body, int medalTier) {
     auto& gl = GameLogic::Inst();
+    const int cw = Sexy::Graphics::sCanvasW;
+    const float wideScale = (cw >= 1180) ? 1.16f : 1.0f;
 
     // For victory, celebrate with fireworks for the first 0.85s before bouncing the modal in!
-    float modalScale = 1.0f;
+    float modalScale = wideScale;
     int bgAlpha = 155;
     if (medalTier > 0) {
         float t = gl.mOutcomeTimer;
         if (t < 0.85f) return;
         float ent = std::clamp((t - 0.85f) / 0.40f, 0.0f, 1.0f);
         bgAlpha = (int)(155.0f * ent);
-        modalScale = (ent < 1.0f) ? (0.72f + 0.34f * std::sin(ent * 1.570796f)) : 1.0f;
+        modalScale = wideScale * ((ent < 1.0f) ? (0.72f + 0.34f * std::sin(ent * 1.570796f)) : 1.0f);
     }
 
     g->SetColor(Sexy::Color(0, 0, 0, bgAlpha));
-    g->FillRect(Sexy::Rect(0, 0, 1024, 768));
+    g->FillRect(Sexy::Rect(0, 0, cw, 768));
 
     Sexy::Image* box = GetImg(mRes, "IMAGE_DIALOG_BOX");
-    int bx = 325, by = 169, bw = 374, bh = 430;
-    if (box) {
-        bw = box->mWidth;
-        bh = box->mHeight;
-        bx = (1024 - bw) / 2;
-        by = (768 - bh) / 2;
-    }
+    int bw = box ? box->mWidth : 374;
+    int bh = box ? box->mHeight : 430;
+    int bx = (cw - bw) / 2;
+    int by = (768 - bh) / 2;
 
     g->PushState();
     if (modalScale != 1.0f) {
-        g->SetScale(modalScale, modalScale, 512.0f, 384.0f);
+        g->SetScale(modalScale, modalScale, (float)cw * 0.5f, 384.0f);
     }
 
     if (box) {

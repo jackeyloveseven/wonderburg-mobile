@@ -8,6 +8,9 @@
 
 namespace Sexy {
 
+int Graphics::sCanvasW = 1024;
+int Graphics::sCanvasH = 768;
+
 void Graphics::PushState() {
     mStateStack.push_back({
         mTransX, mTransY, mScaleX, mScaleY, mScaleOrigX, mScaleOrigY,
@@ -41,19 +44,30 @@ void Graphics::SetScale(float sx, float sy, float ox, float oy) {
 }
 
 void Graphics::SetClipRect(int x, int y, int w, int h) {
-    Rect r(static_cast<int>(x + mTransX), static_cast<int>(y + mTransY), w, h);
-    mClipRect = Rect(0, 0, 1024, 768).Intersection(r);
+    float rx = static_cast<float>(x) + mTransX;
+    float ry = static_cast<float>(y) + mTransY;
+    float rw = static_cast<float>(w);
+    float rh = static_cast<float>(h);
+    if (mScaleX != 1.0f || mScaleY != 1.0f) {
+        rx = mScaleOrigX + (rx - mScaleOrigX) * mScaleX;
+        ry = mScaleOrigY + (ry - mScaleOrigY) * mScaleY;
+        rw *= mScaleX;
+        rh *= mScaleY;
+    }
+    Rect r(static_cast<int>(std::floor(rx)), static_cast<int>(std::floor(ry)),
+           static_cast<int>(std::ceil(rw)), static_cast<int>(std::ceil(rh)));
+    mClipRect = Rect(0, 0, sCanvasW, sCanvasH).Intersection(r);
     ApplyClip();
 }
 
 void Graphics::ClearClipRect() {
-    mClipRect = Rect(0, 0, 1024, 768);
+    mClipRect = Rect(0, 0, sCanvasW, sCanvasH);
     ApplyClip();
 }
 
 void Graphics::ApplyClip() {
     if (!mRenderer) return;
-    if (mClipRect.mX == 0 && mClipRect.mY == 0 && mClipRect.mWidth == 1024 && mClipRect.mHeight == 768) {
+    if (mClipRect.mX <= 0 && mClipRect.mY <= 0 && mClipRect.mWidth >= sCanvasW && mClipRect.mHeight >= sCanvasH) {
         SDL_RenderSetClipRect(mRenderer, nullptr);
     } else {
         SDL_Rect sr{mClipRect.mX, mClipRect.mY, mClipRect.mWidth, mClipRect.mHeight};
@@ -113,6 +127,12 @@ void Graphics::DrawRect(const Rect& r) {
         static_cast<float>(r.mWidth),
         static_cast<float>(r.mHeight)
     };
+    if (mScaleX != 1.0f || mScaleY != 1.0f) {
+        dst.x = mScaleOrigX + (dst.x - mScaleOrigX) * mScaleX;
+        dst.y = mScaleOrigY + (dst.y - mScaleOrigY) * mScaleY;
+        dst.w *= mScaleX;
+        dst.h *= mScaleY;
+    }
     SDL_RenderDrawRectF(mRenderer, &dst);
 }
 
@@ -207,7 +227,17 @@ void Graphics::DrawImageStretched(Image* img, const Rect& dst, const Rect& src) 
     if (!mRenderer || !img || !img->mTexture || dst.mWidth <= 0 || dst.mHeight <= 0 || src.mWidth <= 0 || src.mHeight <= 0) return;
     ApplyTexState(img->mTexture);
     SDL_Rect sr{src.mX, src.mY, src.mWidth, src.mHeight};
-    SDL_FRect dr{dst.mX + mTransX, dst.mY + mTransY, static_cast<float>(dst.mWidth), static_cast<float>(dst.mHeight)};
+    float dx = dst.mX + mTransX;
+    float dy = dst.mY + mTransY;
+    float dw = static_cast<float>(dst.mWidth);
+    float dh = static_cast<float>(dst.mHeight);
+    if (mScaleX != 1.0f || mScaleY != 1.0f) {
+        dx = mScaleOrigX + (dx - mScaleOrigX) * mScaleX;
+        dy = mScaleOrigY + (dy - mScaleOrigY) * mScaleY;
+        dw *= mScaleX;
+        dh *= mScaleY;
+    }
+    SDL_FRect dr{dx, dy, dw, dh};
     SDL_RenderCopyF(mRenderer, img->mTexture, &sr, &dr);
 }
 

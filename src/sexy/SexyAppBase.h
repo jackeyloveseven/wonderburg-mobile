@@ -14,6 +14,7 @@ class SexyAppBase {
 public:
     static constexpr int LOGICAL_W = 1024;
     static constexpr int LOGICAL_H = 768;
+    int mLogicalW = LOGICAL_W;
 
     SDL_Window* mWindow = nullptr;
     SDL_Renderer* mRenderer = nullptr;
@@ -54,9 +55,13 @@ public:
     virtual void OnInitDone() {}
     virtual int RunSelfTest() { return 0; }
     virtual void RunScriptCommand(const std::string&) {}
+    virtual void OnWindowResized() {}
+    virtual void OnZoomInput(float /*delta*/) {}
     virtual void OnDrawSideWings(int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) {}
     virtual bool OnSideWingClick(bool /*isRightWing*/, int /*wx*/, int /*wy*/, int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) { return false; }
 
+    int GetDesiredBoardWidth() const;
+    void SetLogicalWidth(int w);
     void Quit() { mRunning = false; }
     bool SaveScreenshotPNG(const std::string& path);
 

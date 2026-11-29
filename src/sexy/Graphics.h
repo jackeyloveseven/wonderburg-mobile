@@ -29,6 +29,8 @@ struct GraphicsState {
 
 class Graphics {
 public:
+    static int sCanvasW;
+    static int sCanvasH;
     SDL_Renderer* mRenderer = nullptr;
     float mTransX = 0.0f;
     float mTransY = 0.0f;
@@ -36,14 +38,14 @@ public:
     float mScaleY = 1.0f;
     float mScaleOrigX = 0.0f;
     float mScaleOrigY = 0.0f;
-    Rect mClipRect = {0, 0, 1024, 768};
+    Rect mClipRect = {0, 0, sCanvasW, sCanvasH};
     Color mColor = Color::White;
     DrawMode mDrawMode = DRAWMODE_NORMAL;
     bool mColorizeImages = false;
     ImageFont* mFont = nullptr;
     std::vector<GraphicsState> mStateStack;
 
-    explicit Graphics(SDL_Renderer* renderer = nullptr) : mRenderer(renderer) {}
+    explicit Graphics(SDL_Renderer* renderer = nullptr) : mRenderer(renderer), mClipRect(0, 0, sCanvasW, sCanvasH) {}
     Graphics(const Graphics& o)
         : mRenderer(o.mRenderer),
           mTransX(o.mTransX), mTransY(o.mTransY),

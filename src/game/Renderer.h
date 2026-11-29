@@ -62,7 +62,7 @@ public:
     void DrawBoardTopUI(Sexy::Graphics* g);
     void DrawBoardRadialTimer(Sexy::Graphics* g);
     void DrawBoardRentClock(Sexy::Graphics* g);
-    void DrawBoardGoals(Sexy::Graphics* g);
+    void DrawBoardGoals(Sexy::Graphics* g, int startX = 312, int headerY = 648);
     void DrawBoardTutorial(Sexy::Graphics* g, float bounceTime);
     void DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, const std::u16string& body, int medalTier = 0);
 };

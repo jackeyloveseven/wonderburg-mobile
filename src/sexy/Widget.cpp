@@ -1,5 +1,6 @@
 #include "Widget.h"
 #include <algorithm>
+#include <cmath>
 
 namespace Sexy {
 
@@ -21,15 +22,35 @@ void ButtonWidget::Draw(Graphics* g) {
         if (mIsDown && mDownImage) img = mDownImage;
         else if (mIsOver && mOverImage) img = mOverImage;
         if (img) {
-            g->DrawImage(img, 0, 0);
+            int cw = img->GetCelWidth();
+            int ch = img->GetCelHeight();
+            if (mWidth > 0 && mHeight > 0 && (mWidth != cw || mHeight != ch)) {
+                g->DrawImageStretched(img, Rect(0, 0, mWidth, mHeight), Rect(0, 0, cw, ch));
+            } else {
+                g->DrawImage(img, 0, 0);
+            }
         }
     }
 
     if (mFont && !mLabel.empty()) {
         g->SetFont(mFont);
-        g->SetColor(mIsOver ? mColors[COLOR_LABEL_HILITE] : mColors[COLOR_LABEL]);
-        int ty = (mHeight - mFont->GetAscent()) / 2 + mFont->GetAscent() + mTextOffsetY;
-        g->DrawFittedString(mLabel, mTextOffsetX, mWidth, ty, mLabelJustify, 6, 0.55f);
+        Color lblCol = mIsOver ? mColors[COLOR_LABEL_HILITE] : mColors[COLOR_LABEL];
+        if (mFontScale != 1.0f) {
+            g->PushState();
+            g->SetScale(mFontScale, mFontScale, mWidth * 0.5f, mHeight * 0.5f);
+            int boxW = std::max(1, (int)std::round((float)mWidth / mFontScale));
+            int boxX = (mWidth - boxW) / 2 + mTextOffsetX;
+            int ty = (mHeight - mFont->GetAscent()) / 2 + mFont->GetAscent() + (int)std::round((float)mTextOffsetY / mFontScale);
+            g->SetColor(Color(0, 0, 0, 145));
+            g->DrawFittedString(mLabel, boxX + 1, boxW, ty + 1, mLabelJustify, 5, 0.58f);
+            g->SetColor(lblCol);
+            g->DrawFittedString(mLabel, boxX, boxW, ty, mLabelJustify, 5, 0.58f);
+            g->PopState();
+        } else {
+            g->SetColor(lblCol);
+            int ty = (mHeight - mFont->GetAscent()) / 2 + mFont->GetAscent() + mTextOffsetY;
+            g->DrawFittedString(mLabel, mTextOffsetX, mWidth, ty, mLabelJustify, 6, 0.55f);
+        }
     }
 }
 

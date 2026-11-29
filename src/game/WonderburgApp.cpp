@@ -75,6 +75,7 @@ static void ClearActiveScreens(WonderburgApp* app) {
 void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
     auto fn = [this, fadeIn, playIntro]() {
         ClearActiveScreens(this);
+        SetLogicalWidth(LOGICAL_W);
         mMainScreen = new MainScreen(this);
         mMainScreen->InitIntro(fadeIn, playIntro);
         mWidgetMgr.AddWidget(mMainScreen);
@@ -87,6 +88,7 @@ void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
 void WonderburgApp::ShowMapScreen() {
     auto fn = [this]() {
         ClearActiveScreens(this);
+        SetLogicalWidth(LOGICAL_W);
         mMapScreen = new MapScreen(this);
         mWidgetMgr.AddWidget(mMapScreen);
         mSoundMgr.PlayMusic("Music/Menu.ogg", true);
@@ -98,6 +100,7 @@ void WonderburgApp::ShowMapScreen() {
 void WonderburgApp::ShowComicsScreen(int comicIdx, int nextLevelIdx) {
     auto fn = [this, comicIdx, nextLevelIdx]() {
         ClearActiveScreens(this);
+        SetLogicalWidth(LOGICAL_W);
         mComicsScreen = new ComicsScreen(this, comicIdx, nextLevelIdx);
         mWidgetMgr.AddWidget(mComicsScreen);
     };
@@ -108,6 +111,7 @@ void WonderburgApp::ShowComicsScreen(int comicIdx, int nextLevelIdx) {
 void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
     auto fn = [this, levelIdx, skipTutorial]() {
         ClearActiveScreens(this);
+        SetLogicalWidth(GetDesiredBoardWidth());
         mBoard = new Board(this, levelIdx, skipTutorial);
         mWidgetMgr.AddWidget(mBoard);
     };
@@ -115,8 +119,21 @@ void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
     else mPendingTransition = std::move(fn);
 }
 
+void WonderburgApp::OnWindowResized() {
+    if (!mBoard) return;
+    int w = GetDesiredBoardWidth();
+    if (w != mLogicalW) {
+        SetLogicalWidth(w);
+        mBoard->OnViewportChanged(mLogicalW);
+    }
+}
+
+void WonderburgApp::OnZoomInput(float delta) {
+    if (mBoard) mBoard->ApplyPinchZoom(delta);
+}
+
 void WonderburgApp::OnDrawSideWings(int outW, int outH, float offX, float dstW, float scale) {
-    if (!mBoard || !mRenderer) return;
+    if (mLogicalW > LOGICAL_W || !mBoard || !mRenderer) return;
     auto& gl = GameLogic::Inst();
     Sexy::Graphics g(mRenderer);
     g.ClearClipRect();
@@ -327,6 +344,16 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
     } else if (cmd == "map") {
         ShowMapScreen();
         return;
+    } else if (cmd.rfind("zoom:", 0) == 0) {
+        mBoard->SetZoomMode(std::atoi(cmd.c_str() + 5), true);
+    } else if (cmd.rfind("pan:", 0) == 0) {
+        std::string rest = cmd.substr(4);
+        size_t col = rest.find(':');
+        if (col != std::string::npos) {
+            float px = static_cast<float>(std::atof(rest.substr(0, col).c_str()));
+            float py = static_cast<float>(std::atof(rest.substr(col + 1).c_str()));
+            mBoard->SetManualCamera(px, py);
+        }
     }
     mBoard->UpdateTabPositions();
     mBoard->RebuildActionButtons();

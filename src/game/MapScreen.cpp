@@ -69,10 +69,11 @@ void MapScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mPlayBtn->mTextOffsetY = -4;
     mPlayBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, cNorm);
     mPlayBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, cHi);
-    int pw = mPlayBtn->mButtonImage ? mPlayBtn->mButtonImage->GetWidth() : 220;
-    int ph = mPlayBtn->mButtonImage ? mPlayBtn->mButtonImage->GetHeight() : 70;
+    int pw = (int)std::round((mPlayBtn->mButtonImage ? mPlayBtn->mButtonImage->GetWidth() : 220) * 1.15f);
+    int ph = (int)std::round((mPlayBtn->mButtonImage ? mPlayBtn->mButtonImage->GetHeight() : 70) * 1.15f);
+    mPlayBtn->mFontScale = 1.15f;
     auto pt5a = db.GetPoint(0x5a); // (0, 570)
-    mPlayBtn->Resize((1024 - pw) / 2, pt5a.y, pw, ph);
+    mPlayBtn->Resize((1024 - pw) / 2, pt5a.y - 6, pw, ph);
     wm->AddWidget(mPlayBtn);
 
     mMenuBtn = new Sexy::ButtonWidget(2, this);
@@ -84,13 +85,17 @@ void MapScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mMenuBtn->mTextOffsetY = -4;
     mMenuBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, cNorm);
     mMenuBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, cHi);
-    int mw = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetWidth() : 160;
-    int mh = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetHeight() : 46;
-    auto pt59 = db.GetPoint(0x59); // (0, 710)
-    mMenuBtn->Resize((1024 - mw) / 2, pt59.y, mw, mh);
+    int mwBase = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetWidth() : 160;
+    int mhBase = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetHeight() : 46;
+    int mw = 204;
+    int mh = 56;
+    mMenuBtn->mFontScale = 1.22f;
+    mMenuBtn->Resize((1024 - mw) / 2, 702, mw, mh);
     wm->AddWidget(mMenuBtn);
 
     // Modal dialog buttons (hidden initially)
+    int dw = (int)std::round((float)mwBase * 1.16f);
+    int dh = (int)std::round((float)mhBase * 1.16f);
     auto makeDlgBtn = [&](int id, const std::u16string& label, int x, int y) {
         auto* b = new Sexy::ButtonWidget(id, this);
         b->SetFont(btnFont);
@@ -99,16 +104,17 @@ void MapScreen::AddedToManager(Sexy::WidgetManager* wm) {
         b->mOverImage = mRes->GetImage("IMAGE_DIALOG_BUTTON_OVER");
         b->mDownImage = mRes->GetImage("IMAGE_DIALOG_BUTTON_DOWN");
         b->mTextOffsetY = -4;
+        b->mFontScale = 1.16f;
         b->SetColor(Sexy::ButtonWidget::COLOR_LABEL, cNorm);
         b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, cHi);
-        b->Resize(x, y, mw, mh);
+        b->Resize(x, y, dw, dh);
         b->mVisible = false;
         wm->AddWidget(b);
         return b;
     };
-    mDialogYesBtn = makeDlgBtn(101, u"是", 512 - mw - 18, 490);
+    mDialogYesBtn = makeDlgBtn(101, u"是", 512 - dw - 18, 490);
     mDialogNoBtn  = makeDlgBtn(102, u"否", 512 + 18, 490);
-    mDialogOkBtn  = makeDlgBtn(103, u"确定", 512 - mw / 2, 490);
+    mDialogOkBtn  = makeDlgBtn(103, u"确定", 512 - dw / 2, 490);
 }
 
 void MapScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
@@ -302,31 +308,31 @@ void MapScreen::UpdateHitTest(int x, int y) {
     int prev = mHoveredLevel;
     mHoveredLevel = -1;
     int active = ProfileMgr::Inst().GetCurrentActiveLevel();
-    int hitRadius = db.GetInt(99); // 30
-    if (hitRadius <= 0) hitRadius = 30;
+    int hitRadius = 38;
     auto* bonusPinImg = mRes->GetImage("IMAGE_MAP_POINTS_BONUS");
-    int bonusRad = bonusPinImg ? (bonusPinImg->GetWidth() / 2) : 24;
+    int bonusRad = std::max(36, bonusPinImg ? (bonusPinImg->GetWidth() / 2 + 8) : 32);
 
+    float bestDist = 1e9f;
     int totalShown = std::min(39, 32 + mUnlockedBonuses);
     for (int i = 0; i < totalShown; ++i) {
         int dx = x - pts[i].x;
         int dy = y - pts[i].y;
         float dist = std::sqrt(static_cast<float>(dx * dx + dy * dy));
         if (i < 32) {
-            if (dist < static_cast<float>(hitRadius)) {
+            if (dist < static_cast<float>(hitRadius) && dist < bestDist) {
                 if (i <= active || mCheatEnabled) {
+                    bestDist = dist;
                     mHoveredLevel = i;
                     mHoverBounceDone = false;
                 }
-                break;
             }
         } else {
-            if (dist < static_cast<float>(bonusRad)) {
+            if (dist < static_cast<float>(bonusRad) && dist < bestDist) {
                 if ((i - 32) < mUnlockedBonuses) {
+                    bestDist = dist;
                     mHoveredLevel = i;
                     mHoverBounceDone = false;
                 }
-                break;
             }
         }
     }
@@ -371,24 +377,30 @@ void MapScreen::MouseDown(int x, int y, int btn) {
 
     auto& db = MetaDB::Inst();
     const Sexy::Point* pts = db.GetPointArray(0x119);
-    int hitRadius = db.GetInt(99);
-    if (hitRadius <= 0) hitRadius = 30;
+    int hitRadius = 38;
     int totalShown = std::min(39, 32 + mUnlockedBonuses);
 
     if (pts) {
+        int bestIdx = -1;
+        float bestDist = 1e9f;
         for (int i = 0; i < totalShown; ++i) {
             int dx = x - pts[i].x;
             int dy = y - pts[i].y;
-            if (std::sqrt(static_cast<float>(dx * dx + dy * dy)) < static_cast<float>(hitRadius)) {
-                if (i < 32) {
-                    ButtonDepress(i + 4);
-                } else if ((i - 32) < mUnlockedBonuses) {
-                    ButtonDepress(i + 5);
-                } else {
-                    mApp->mSoundMgr.PlaySound(mRes->GetSound("SOUND_UI_CLICK_BUTTON_BLOCKED"));
-                }
-                return;
+            float dist = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+            if (dist < static_cast<float>(hitRadius) && dist < bestDist) {
+                bestDist = dist;
+                bestIdx = i;
             }
+        }
+        if (bestIdx >= 0) {
+            if (bestIdx < 32) {
+                ButtonDepress(bestIdx + 4);
+            } else if ((bestIdx - 32) < mUnlockedBonuses) {
+                ButtonDepress(bestIdx + 5);
+            } else {
+                mApp->mSoundMgr.PlaySound(mRes->GetSound("SOUND_UI_CLICK_BUTTON_BLOCKED"));
+            }
+            return;
         }
     }
 
@@ -513,7 +525,7 @@ void MapScreen::DrawPinScaled(Sexy::Graphics* g, int idx) {
     auto& db = MetaDB::Inst();
     const Sexy::Point* pts = db.GetPointArray(0x119);
     if (!pts) return;
-    float sc = 1.0f - mPinScaleOff[idx];
+    float sc = (1.0f - mPinScaleOff[idx]) * 1.26f;
 
     if (idx < 32) {
         auto* img = mRes->GetImage("IMAGE_MAP_POINTS");
@@ -554,27 +566,27 @@ void MapScreen::DrawPins(Sexy::Graphics* g) {
     auto* bonusImg = mRes->GetImage("IMAGE_MAP_POINTS_BONUS");
     auto* bonusEffImg = mRes->GetImage("IMAGE_MAP_POINTS_BONUS_EFF");
     auto* bonusLockedImg = mRes->GetImage("IMAGE_MAP_POINTS_BONUS_LOCKED");
-    const Sexy::FPoint* pivots = db.GetFPointArray(0x19b); // [(18,17), (30,31)]
 
     int totalShown = std::min(39, 32 + mUnlockedBonuses);
     for (int i = 0; i < totalShown; ++i) {
         if (i == active && i < 32) {
             if (pinImg) {
                 Sexy::Rect src = pinImg->GetCelRect(3);
-                float px = static_cast<float>(pts[i].x - off);
-                float py = static_cast<float>(pts[i].y - off);
-                float cx = pivots ? static_cast<float>(pivots[0].x) : src.mWidth * 0.5f;
-                float cy = pivots ? static_cast<float>(pivots[0].y) : src.mHeight * 0.5f;
-                g->DrawImageRotatedF(pinImg, px, py, mActivePinAngle, cx, cy, &src);
+                Sexy::Transform tr;
+                tr.Scale(1.26f, 1.26f);
+                tr.RotateRad(mActivePinAngle);
+                g->DrawImageTransformF(pinImg, tr,
+                    static_cast<float>(pts[i].x - off + src.mWidth * 0.5f),
+                    static_cast<float>(pts[i].y - off + src.mHeight * 0.5f), &src);
             }
             continue;
         }
         if (i == active && i == 32 && bonusEffImg) {
-            float px = static_cast<float>(pts[i].x - bonusEffImg->GetWidth() / 2);
-            float py = static_cast<float>(pts[i].y - bonusEffImg->GetHeight() / 2);
-            float cx = pivots ? static_cast<float>(pivots[1].x) : bonusEffImg->GetWidth() * 0.5f;
-            float cy = pivots ? static_cast<float>(pivots[1].y) : bonusEffImg->GetHeight() * 0.5f;
-            g->DrawImageRotatedF(bonusEffImg, px, py, mActivePinAngle, cx, cy);
+            Sexy::Transform tr;
+            tr.Scale(1.26f, 1.26f);
+            tr.RotateRad(mActivePinAngle);
+            g->DrawImageTransformF(bonusEffImg, tr,
+                static_cast<float>(pts[i].x), static_cast<float>(pts[i].y));
             continue;
         }
 
@@ -584,13 +596,21 @@ void MapScreen::DrawPins(Sexy::Graphics* g) {
             if (pinImg) {
                 int st = ProfileMgr::Inst().mLevelStatus[i];
                 int cel = (st == 1) ? 1 : (st == 2 ? 2 : 0);
-                g->DrawImageCel(pinImg, pts[i].x - off, pts[i].y - off, cel);
+                Sexy::Rect src = pinImg->GetCelRect(cel);
+                Sexy::Transform tr;
+                tr.Scale(1.26f, 1.26f);
+                g->DrawImageTransformF(pinImg, tr,
+                    static_cast<float>(pts[i].x - off + src.mWidth * 0.5f),
+                    static_cast<float>(pts[i].y - off + src.mHeight * 0.5f), &src);
             }
         } else {
             bool unlocked = (i - 32) < mUnlockedBonuses;
             Sexy::Image* bimg = unlocked ? bonusImg : bonusLockedImg;
             if (bimg) {
-                g->DrawImage(bimg, pts[i].x - bimg->GetWidth() / 2, pts[i].y - bimg->GetHeight() / 2);
+                Sexy::Transform tr;
+                tr.Scale(1.26f, 1.26f);
+                g->DrawImageTransformF(bimg, tr,
+                    static_cast<float>(pts[i].x), static_cast<float>(pts[i].y));
             }
         }
     }

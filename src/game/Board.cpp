@@ -7,6 +7,7 @@
 #include "sexy/SoundManager.h"
 #include <SDL.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace Game {
@@ -48,6 +49,9 @@ enum BoardBtnId {
     BTN_MODAL_1 = 80,
     BTN_MODAL_2 = 81,
     BTN_MODAL_3 = 82,
+    BTN_SPEED_TOGGLE = 90,
+    BTN_ZOOM_TOGGLE = 91,
+    BTN_QUICK_ACT = 92,
 };
 
 static std::u16string AsciiU16(const std::string& s) {
@@ -82,7 +86,7 @@ static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy
 } // namespace
 
 Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
-    Resize(0, 0, 1024, 768);
+    Resize(0, 0, mApp ? mApp->mLogicalW : 1024, 768);
 
     GameLogic::Inst().mPlaySfx = [this](const std::string& id) {
         if (!mApp) return;
@@ -112,6 +116,26 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
     mSkipTutBtn->Resize(534, 540, mSkipTutBtn->mWidth, mSkipTutBtn->mHeight);
     mSkipTutBtn->mVisible = GameLogic::Inst().mTutorial.active;
 
+    // Zoom & Speed & Quick-Action buttons for mobile usability
+    mZoomBtn = MakeStyledBtn(BTN_ZOOM_TOGGLE, this, fntBtn, u"视野: 大",
+                             res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                             res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                             res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+    mZoomBtn->mTextOffsetY = -3;
+
+    mSpeedBtn = MakeStyledBtn(BTN_SPEED_TOGGLE, this, fntBtn, u"1x 速度",
+                              res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                              res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                              res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+    mSpeedBtn->mTextOffsetY = -3;
+
+    mQuickActBtn = MakeStyledBtn(BTN_QUICK_ACT, this, fntBtn, u"",
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL"),
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_OVER"),
+                                 res->GetImage("IMAGE_DIALOG_BUTTON_DOWN"));
+    mQuickActBtn->mTextOffsetY = -3;
+    mQuickActBtn->mVisible = false;
+
     // 4 Tab flags on bottom-left (exact X from MetaDB slice 0x18: 20, 102, 186, 268)
     const char* tabIds[4] = {
         "IMAGE_BTNTAB_MG", "IMAGE_BTNTAB_SPELLS", "IMAGE_BTNTAB_MATERIALS", "IMAGE_BTNTAB_BLUEPRINTS"
@@ -135,6 +159,17 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial) : mApp(app) {
         mModalBtns[i]->mVisible = false;
     }
 
+    SetZoomMode(0, true);
+    {
+        const auto& gl = GameLogic::Inst();
+        float fx = 512.0f, fy = 250.0f;
+        for (const auto& p : gl.mPlots) {
+            if (p.isOwned) { fx = p.pos.x + 128.0f; fy = p.pos.y + 128.0f; break; }
+        }
+        FocusWorldPoint(fx, fy, true);
+    }
+
+    LayoutHudWidgets();
     UpdateTabPositions();
     RebuildActionButtons();
 
@@ -147,6 +182,9 @@ Board::~Board() {
     ClearActionButtons();
     delete mMenuBtn;
     delete mSkipTutBtn;
+    delete mZoomBtn;
+    delete mSpeedBtn;
+    delete mQuickActBtn;
     for (auto* b : mTabBtns) delete b;
     for (auto* b : mModalBtns) delete b;
 }
@@ -166,6 +204,9 @@ void Board::AddedToManager(Sexy::WidgetManager* wm) {
     for (auto* b : mTabBtns) if (b) wm->AddWidget(b);
     if (mMenuBtn) wm->AddWidget(mMenuBtn);
     if (mSkipTutBtn) wm->AddWidget(mSkipTutBtn);
+    if (mZoomBtn) wm->AddWidget(mZoomBtn);
+    if (mSpeedBtn) wm->AddWidget(mSpeedBtn);
+    if (mQuickActBtn) wm->AddWidget(mQuickActBtn);
     for (auto& a : mActionBtns) if (a.btn) wm->AddWidget(a.btn);
     for (auto* b : mModalBtns) if (b) wm->AddWidget(b);
 }
@@ -175,6 +216,9 @@ void Board::RemovedFromManager(Sexy::WidgetManager* wm) {
     for (auto* b : mTabBtns) if (b) wm->RemoveWidget(b);
     if (mMenuBtn) wm->RemoveWidget(mMenuBtn);
     if (mSkipTutBtn) wm->RemoveWidget(mSkipTutBtn);
+    if (mZoomBtn) wm->RemoveWidget(mZoomBtn);
+    if (mSpeedBtn) wm->RemoveWidget(mSpeedBtn);
+    if (mQuickActBtn) wm->RemoveWidget(mQuickActBtn);
     for (auto& a : mActionBtns) if (a.btn) wm->RemoveWidget(a.btn);
     for (auto* b : mModalBtns) if (b) wm->RemoveWidget(b);
 }
@@ -503,6 +547,31 @@ void Board::RebuildActionButtons() {
             }
         }
     }
+    if (IsWideLayout() && !mActionBtns.empty()) {
+        int areaL = 516;
+        int areaR = mWidth - 166;
+        int availW = std::max(200, areaR - areaL);
+        int gapW = 10;
+        float rawW = 0.0f;
+        for (size_t i = 0; i < mActionBtns.size(); ++i) {
+            rawW += (float)mActionBtns[i].btn->mWidth;
+        }
+        float maxScale = (availW - (float)gapW * (float)(mActionBtns.size() - 1)) / std::max(1.0f, rawW);
+        float btnScale = std::min(1.34f, maxScale);
+        int totalW = 0;
+        for (size_t i = 0; i < mActionBtns.size(); ++i) {
+            auto* b = mActionBtns[i].btn;
+            int nw = std::max(44, (int)std::round((float)b->mWidth * btnScale));
+            int nh = std::max(44, (int)std::round((float)b->mHeight * btnScale));
+            b->Resize(0, 636, nw, nh);
+            totalW += nw + (i + 1 < mActionBtns.size() ? gapW : 0);
+        }
+        int cx = areaL + (availW - totalW) / 2;
+        for (auto& a : mActionBtns) {
+            a.btn->mX = cx;
+            cx += a.btn->mWidth + gapW;
+        }
+    }
     UpdateLeftPanelInfo();
 }
 
@@ -663,7 +732,103 @@ void Board::UpdateLeftPanelInfo() {
     gl.mLeftInfo = std::move(info);
 }
 
-void Board::UpdateTabPositions() {
+void Board::SetZoomMode(int mode, bool instant) {
+    mZoomMode = ((mode % 3) + 3) % 3;
+    float fitW = (float)WorldViewW() / 1024.0f;
+    if (mZoomMode == 0) {
+        mTargetZoom = IsWideLayout() ? std::max(1.28f, fitW) : 1.0f;
+    } else if (mZoomMode == 1) {
+        mTargetZoom = IsWideLayout() ? std::max(1.72f, fitW * 1.25f) : 1.38f;
+    } else {
+        mTargetZoom = 1.0f;
+    }
+    mTargetZoom = std::clamp(mTargetZoom, 1.0f, 2.0f);
+    if (instant) {
+        float oldCx = mCamX + (WorldViewW() / std::max(0.1f, mCamZoom)) * 0.5f;
+        float oldCy = mCamY + (HudTopY() / std::max(0.1f, mCamZoom)) * 0.5f;
+        mCamZoom = mTargetZoom;
+        mTargetCamX = oldCx - (WorldViewW() / mCamZoom) * 0.5f;
+        mTargetCamY = oldCy - (HudTopY() / mCamZoom) * 0.5f;
+        mCamX = mTargetCamX;
+        mCamY = mTargetCamY;
+    }
+    ClampCamera();
+    if (mZoomBtn) {
+        mZoomBtn->mLabel = (mZoomMode == 0) ? u"视野: 大" : (mZoomMode == 1 ? u"视野: 特写" : u"视野: 全景");
+    }
+}
+
+void Board::ApplyPinchZoom(float delta) {
+    float minZ = IsWideLayout() ? std::max(1.0f, (float)WorldViewW() / 1024.0f * 0.72f) : 1.0f;
+    float nz = std::clamp(mTargetZoom + delta, minZ, 2.0f);
+    float oldCx = mTargetCamX + (WorldViewW() / std::max(0.1f, mTargetZoom)) * 0.5f;
+    float oldCy = mTargetCamY + (HudTopY() / std::max(0.1f, mTargetZoom)) * 0.5f;
+    mTargetZoom = nz;
+    mTargetCamX = oldCx - (WorldViewW() / mTargetZoom) * 0.5f;
+    mTargetCamY = oldCy - (HudTopY() / mTargetZoom) * 0.5f;
+    mManualCam = true;
+    ClampCamera();
+}
+
+void Board::SetManualCamera(float wx, float wy) {
+    mManualCam = true;
+    mTargetCamX = wx;
+    mTargetCamY = wy;
+    mCamX = wx;
+    mCamY = wy;
+    ClampCamera();
+}
+
+void Board::OnViewportChanged(int newW) {
+    Resize(0, 0, newW, 768);
+    SetZoomMode(mZoomMode, true);
+    LayoutHudWidgets();
+    UpdateTabPositions();
+    RebuildActionButtons();
+}
+
+void Board::ClampCamera() {
+    auto clampOne = [&](float& cx, float& cy, float z) {
+        float visW = (float)WorldViewW() / std::max(0.1f, z);
+        float visH = (float)HudTopY() / std::max(0.1f, z);
+        if (visW >= 1024.0f) {
+            cx = -(visW - 1024.0f) * 0.5f;
+        } else {
+            cx = std::clamp(cx, 0.0f, 1024.0f - visW);
+        }
+        if (visH >= 630.0f) {
+            cy = 0.0f;
+        } else {
+            cy = std::clamp(cy, 0.0f, 630.0f - visH);
+        }
+    };
+    clampOne(mTargetCamX, mTargetCamY, mTargetZoom);
+    clampOne(mCamX, mCamY, mCamZoom);
+}
+
+void Board::FocusWorldPoint(float wx, float wy, bool instant) {
+    mManualCam = false;
+    mTargetCamX = wx - (WorldViewW() / std::max(0.1f, mTargetZoom)) * 0.5f;
+    mTargetCamY = wy - (HudTopY() / std::max(0.1f, mTargetZoom)) * 0.48f;
+    ClampCamera();
+    if (instant) {
+        mCamX = mTargetCamX;
+        mCamY = mTargetCamY;
+        ClampCamera();
+    }
+}
+
+void Board::ScreenToWorld(int sx, int sy, float& wx, float& wy) const {
+    wx = mCamX + (float)(sx - WorldViewX()) / std::max(0.1f, mCamZoom);
+    wy = mCamY + (float)sy / std::max(0.1f, mCamZoom);
+}
+
+void Board::WorldToScreen(float wx, float wy, int& sx, int& sy) const {
+    sx = WorldViewX() + (int)std::round((wx - mCamX) * mCamZoom);
+    sy = (int)std::round((wy - mCamY) * mCamZoom);
+}
+
+void Board::LayoutHudWidgets() {
     auto& gl = GameLogic::Inst();
     int activeIdx = -1;
     if (gl.mActiveTab == BottomTab::GOALS) activeIdx = 0;
@@ -671,10 +836,65 @@ void Board::UpdateTabPositions() {
     else if (gl.mActiveTab == BottomTab::MATERIALS) activeIdx = 2;
     else if (gl.mActiveTab == BottomTab::BLUEPRINTS) activeIdx = 3;
 
-    for (int i = 0; i < 4; ++i) {
-        if (!mTabBtns[i]) continue;
-        mTabBtns[i]->mY = (i == activeIdx) ? 538 : 550;
+    if (IsWideLayout()) {
+        for (int i = 0; i < 4; ++i) {
+            if (!mTabBtns[i]) continue;
+            mTabBtns[i]->Resize(12 + (i == activeIdx ? 4 : 0), 16 + i * 136, 124, 122);
+        }
+        if (mSpeedBtn) {
+            mSpeedBtn->Resize(12, 694, 124, 58);
+            mSpeedBtn->mFontScale = 1.15f;
+        }
+        if (mMenuBtn) {
+            mMenuBtn->Resize(mWidth - 136, 16, 124, 56);
+            mMenuBtn->mFontScale = 1.25f;
+        }
+        if (mZoomBtn) {
+            mZoomBtn->Resize(mWidth - 136, 82, 124, 56);
+            mZoomBtn->mFontScale = 1.12f;
+        }
+        if (mSkipTutBtn) {
+            mSkipTutBtn->Resize(mWidth - 136, 372, 124, 56);
+            mSkipTutBtn->mFontScale = 1.12f;
+        }
+        if (mQuickActBtn) {
+            mQuickActBtn->Resize(mWidth - 136, 682, 124, 68);
+            mQuickActBtn->mFontScale = 1.16f;
+        }
+    } else {
+        const int tabX[4] = {20, 102, 186, 268};
+        for (int i = 0; i < 4; ++i) {
+            if (!mTabBtns[i]) continue;
+            int w = mTabBtns[i]->mButtonImage ? mTabBtns[i]->mButtonImage->mWidth : 84;
+            int h = mTabBtns[i]->mButtonImage ? mTabBtns[i]->mButtonImage->mHeight : 100;
+            mTabBtns[i]->Resize(tabX[i], (i == activeIdx) ? 538 : 550, w, h);
+        }
+        if (mMenuBtn) {
+            int w = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelWidth() : 104;
+            int h = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelHeight() : 32;
+            mMenuBtn->Resize(871, 695, w, h);
+            mMenuBtn->mFontScale = 1.0f;
+        }
+        if (mSkipTutBtn) {
+            int w = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelWidth() : 138;
+            int h = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelHeight() : 36;
+            mSkipTutBtn->Resize(534, 540, w, h);
+            mSkipTutBtn->mFontScale = 1.0f;
+        }
+        if (mZoomBtn) {
+            mZoomBtn->Resize(452, 8, 92, 36);
+            mZoomBtn->mFontScale = 0.90f;
+        }
+        if (mSpeedBtn) {
+            mSpeedBtn->Resize(550, 8, 86, 36);
+            mSpeedBtn->mFontScale = 0.90f;
+        }
+        if (mQuickActBtn) mQuickActBtn->mVisible = false;
     }
+}
+
+void Board::UpdateTabPositions() {
+    LayoutHudWidgets();
 }
 
 void Board::UpdateModalButtons() {
@@ -688,6 +908,9 @@ void Board::UpdateModalButtons() {
         if (mTabBtns[i]) mTabBtns[i]->mVisible = !hideHud && (i < 3 || gl.mConfig.levelIdx > 0);
     }
     if (mMenuBtn) mMenuBtn->mVisible = !hideHud;
+    if (mZoomBtn) mZoomBtn->mVisible = !hideHud;
+    if (mSpeedBtn) mSpeedBtn->mVisible = !hideHud;
+    if (mQuickActBtn && hideHud) mQuickActBtn->mVisible = false;
     for (auto& a : mActionBtns) {
         if (a.btn) a.btn->mVisible = !hideHud;
     }
@@ -696,28 +919,34 @@ void Board::UpdateModalButtons() {
     for (int i = 0; i < 3; ++i) mModalBtns[i]->mVisible = false;
     if (!show) return;
 
-    int bx = (1024 - 374) / 2;
-    int by = (768 - 430) / 2;
-    int bw = mModalBtns[0]->mWidth;
-    int bh = mModalBtns[0]->mHeight;
-    int cx = bx + (374 - bw) / 2;
+    float mSc = IsWideLayout() ? 1.16f : 1.0f;
+    int boxW = (int)std::round(374.0f * mSc);
+    int boxH = (int)std::round(430.0f * mSc);
+    int bx = (mWidth - boxW) / 2;
+    int by = (768 - boxH) / 2;
+    int baseW = mModalBtns[0]->mButtonImage ? mModalBtns[0]->mButtonImage->GetCelWidth() : 160;
+    int baseH = mModalBtns[0]->mButtonImage ? mModalBtns[0]->mButtonImage->GetCelHeight() : 46;
+    int bw = (int)std::round((float)baseW * mSc);
+    int bh = (int)std::round((float)baseH * mSc);
+    int cx = bx + (boxW - bw) / 2;
 
+    for (int i = 0; i < 3; ++i) mModalBtns[i]->mFontScale = mSc;
     if (mShowPauseModal) {
         mModalBtns[0]->mLabel = u"继续游戏";
-        mModalBtns[0]->Resize(cx, by + 210, bw, bh);
+        mModalBtns[0]->Resize(cx, by + (int)std::round(210.0f * mSc), bw, bh);
         mModalBtns[0]->mVisible = true;
         mModalBtns[1]->mLabel = u"重新开始";
-        mModalBtns[1]->Resize(cx, by + 268, bw, bh);
+        mModalBtns[1]->Resize(cx, by + (int)std::round(268.0f * mSc), bw, bh);
         mModalBtns[1]->mVisible = true;
         mModalBtns[2]->mLabel = u"世界地图";
-        mModalBtns[2]->Resize(cx, by + 326, bw, bh);
+        mModalBtns[2]->Resize(cx, by + (int)std::round(326.0f * mSc), bw, bh);
         mModalBtns[2]->mVisible = true;
     } else {
         mModalBtns[0]->mLabel = (gl.mOutcome == LevelOutcome::LOST_TIMEOUT) ? u"重新挑战" : u"世界地图";
-        mModalBtns[0]->Resize(cx, by + 275, bw, bh);
+        mModalBtns[0]->Resize(cx, by + (int)std::round(275.0f * mSc), bw, bh);
         mModalBtns[0]->mVisible = true;
         mModalBtns[1]->mLabel = u"重新开始";
-        mModalBtns[1]->Resize(cx, by + 332, bw, bh);
+        mModalBtns[1]->Resize(cx, by + (int)std::round(332.0f * mSc), bw, bh);
         mModalBtns[1]->mVisible = true;
     }
 }
@@ -741,6 +970,38 @@ void Board::UpdateF(float dtFrac) {
     bool prevPendB = gl.mPendingBlueprint > 0;
 
     gl.Update(dt);
+
+    // Smooth camera lerp
+    float camAlpha = std::min(1.0f, rawDt * 10.0f);
+    mCamZoom += (mTargetZoom - mCamZoom) * camAlpha;
+    mCamX += (mTargetCamX - mCamX) * camAlpha;
+    mCamY += (mTargetCamY - mCamY) * camAlpha;
+    ClampCamera();
+
+    if (gl.mSelectedPlot != mLastFocusPlot) {
+        mLastFocusPlot = gl.mSelectedPlot;
+        if (!mManualCam && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+            const auto& sp = gl.mPlots[gl.mSelectedPlot];
+            FocusWorldPoint(sp.pos.x + 128.0f, sp.pos.y + 128.0f, false);
+        }
+    }
+
+    // Update Right Wing Quick-Action button
+    if (mQuickActBtn) {
+        if (IsWideLayout() && !mShowPauseModal && gl.mOutcome == LevelOutcome::PLAYING &&
+            gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+            const auto& sp = gl.mPlots[gl.mSelectedPlot];
+            std::u16string qLbl;
+            if (!sp.isOwned) qLbl = u"购买地产";
+            else if (sp.isBroken && sp.jobType == PlotJobType::NONE) qLbl = u"一键修理";
+            else if (sp.buildingType >= 1 && sp.buildingType <= 6 && sp.jobType == PlotJobType::NONE &&
+                     sp.upgradeLevel < gl.GetMaxUpgradeLevel(sp)) qLbl = u"快速升级";
+            mQuickActBtn->mLabel = qLbl;
+            mQuickActBtn->mVisible = !qLbl.empty();
+        } else {
+            mQuickActBtn->mVisible = false;
+        }
+    }
 
     bool curBroken = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].isBroken : false;
     bool curCursed = (prevPlot >= 0 && prevPlot < (int)gl.mPlots.size()) ? gl.mPlots[prevPlot].isCursed : false;
@@ -783,6 +1044,7 @@ void Board::UpdateF(float dtFrac) {
             return -1;
         };
         int ax = -1, ay = -1;
+        int wxTarget = -1, wyTarget = -1;
         switch (gl.mTutorial.step) {
             case 1:
                 if (mSkipTutBtn && mSkipTutBtn->mVisible) {
@@ -792,14 +1054,17 @@ void Board::UpdateF(float dtFrac) {
                 break;
             case 2:
             case 26:
-                if (mTabBtns[0]) { ax = mTabBtns[0]->mX + mTabBtns[0]->mWidth / 2; ay = mTabBtns[0]->mY; }
+                if (mTabBtns[0]) {
+                    if (IsWideLayout()) { ax = mTabBtns[0]->mX + mTabBtns[0]->mWidth + 26; ay = mTabBtns[0]->mY + mTabBtns[0]->mHeight / 2 + 28; }
+                    else { ax = mTabBtns[0]->mX + mTabBtns[0]->mWidth / 2; ay = mTabBtns[0]->mY; }
+                }
                 break;
             case 3:
             case 16: {
                 int pi = findEmptyPlot();
                 if (pi >= 0) {
-                    ax = (int)gl.mPlots[pi].pos.x + 128;
-                    ay = (int)gl.mPlots[pi].pos.y + 72;
+                    wxTarget = (int)gl.mPlots[pi].pos.x + 128;
+                    wyTarget = (int)gl.mPlots[pi].pos.y + 72;
                 }
                 break;
             }
@@ -809,7 +1074,7 @@ void Board::UpdateF(float dtFrac) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
                 } else {
                     int pi = findEmptyPlot();
-                    if (pi >= 0) { ax = (int)gl.mPlots[pi].pos.x + 128; ay = (int)gl.mPlots[pi].pos.y + 72; }
+                    if (pi >= 0) { wxTarget = (int)gl.mPlots[pi].pos.x + 128; wyTarget = (int)gl.mPlots[pi].pos.y + 72; }
                 }
                 break;
             case 5:
@@ -821,28 +1086,36 @@ void Board::UpdateF(float dtFrac) {
                 }
                 break;
             case 10:
-                if (mTabBtns[1]) { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY; }
+                if (mTabBtns[1]) {
+                    if (IsWideLayout()) { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth + 26; ay = mTabBtns[1]->mY + mTabBtns[1]->mHeight / 2 + 28; }
+                    else { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY; }
+                }
                 break;
             case 11:
                 if (const auto* b = findBtn(BTN_HIRE_1)) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
                 } else if (mTabBtns[1]) {
-                    ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY;
+                    if (IsWideLayout()) { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth + 26; ay = mTabBtns[1]->mY + mTabBtns[1]->mHeight / 2 + 28; }
+                    else { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY; }
                 }
                 break;
             case 13:
-                if (mTabBtns[2]) { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY; }
+                if (mTabBtns[2]) {
+                    if (IsWideLayout()) { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth + 26; ay = mTabBtns[2]->mY + mTabBtns[2]->mHeight / 2 + 28; }
+                    else { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY; }
+                }
                 break;
             case 14:
                 if (const auto* b = findBtn(BTN_MAT_BASE + 1)) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
                 } else if (mTabBtns[2]) {
-                    ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY;
+                    if (IsWideLayout()) { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth + 26; ay = mTabBtns[2]->mY + mTabBtns[2]->mHeight / 2 + 28; }
+                    else { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY; }
                 }
                 break;
             case 21: {
                 int bi = findBrokenPlot();
-                if (bi >= 0) { ax = (int)gl.mPlots[bi].pos.x + 128; ay = (int)gl.mPlots[bi].pos.y + 62; }
+                if (bi >= 0) { wxTarget = (int)gl.mPlots[bi].pos.x + 128; wyTarget = (int)gl.mPlots[bi].pos.y + 62; }
                 break;
             }
             case 22:
@@ -850,7 +1123,7 @@ void Board::UpdateF(float dtFrac) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
                 } else {
                     int bi = findBrokenPlot();
-                    if (bi >= 0) { ax = (int)gl.mPlots[bi].pos.x + 128; ay = (int)gl.mPlots[bi].pos.y + 62; }
+                    if (bi >= 0) { wxTarget = (int)gl.mPlots[bi].pos.x + 128; wyTarget = (int)gl.mPlots[bi].pos.y + 62; }
                 }
                 break;
             case 24:
@@ -858,9 +1131,24 @@ void Board::UpdateF(float dtFrac) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
                 }
                 break;
-            case 27: ax = 40; ay = 68; break;
-            case 28: ax = 220; ay = 40; break;
+            case 27:
+                if (IsWideLayout()) { ax = 156 + (int)(40 * 1.30f); ay = (int)(68 * 1.30f); }
+                else { ax = 40; ay = 68; }
+                break;
+            case 28:
+                if (IsWideLayout()) { ax = 156 + (int)(220 * 1.30f); ay = (int)(40 * 1.30f); }
+                else { ax = 220; ay = 40; }
+                break;
             default: break;
+        }
+        if (wxTarget >= 0 && wyTarget >= 0) {
+            if (gl.mTutorial.step != mLastFocusTutStep) {
+                mLastFocusTutStep = gl.mTutorial.step;
+                FocusWorldPoint((float)wxTarget, (float)wyTarget, false);
+            }
+            WorldToScreen((float)wxTarget, (float)wyTarget, ax, ay);
+        } else {
+            mLastFocusTutStep = gl.mTutorial.step;
         }
         gl.SetTutorialArrowTarget(ax, ay);
     }
@@ -873,7 +1161,15 @@ void Board::Draw(Sexy::Graphics* g) {
     auto& gl = GameLogic::Inst();
     auto& r = Renderer::Inst();
     const auto& db = MetaDB::Inst();
+
+    g->PushState();
+    g->SetClipRect(WorldViewX(), 0, WorldViewW(), HudTopY());
+    g->TranslateF((float)WorldViewX(), 0.0f);
+    g->SetScale(mCamZoom, mCamZoom, 0.0f, 0.0f);
+    g->TranslateF(-mCamX, -mCamY);
     r.DrawBoardWorld(g, mGearAngle);
+    g->PopState();
+
     r.DrawBoardHUD(g, mGearAngle, mBounceTime);
 
     if (mShowPauseModal) {
@@ -896,6 +1192,33 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
 
     auto* fntLbl = mApp->mResourceMgr.GetFont("FONT_LABEL");
     Sexy::Image* lockImg = mApp->mResourceMgr.GetImage("IMAGE_BTN_LOCKED");
+    bool wide = IsWideLayout();
+
+    // Left Wing tab Chinese badges + active highlight
+    if (wide) {
+        const std::u16string tabNames[4] = {u"目标", u"招募·法术", u"建材", u"蓝图"};
+        for (int i = 0; i < 4; ++i) {
+            if (!mTabBtns[i] || !mTabBtns[i]->mVisible) continue;
+            bool isAct = ((i == 0 && gl.mActiveTab == BottomTab::GOALS) ||
+                          (i == 1 && gl.mActiveTab == BottomTab::SPELLS) ||
+                          (i == 2 && gl.mActiveTab == BottomTab::MATERIALS) ||
+                          (i == 3 && gl.mActiveTab == BottomTab::BLUEPRINTS));
+            if (isAct) {
+                g->SetColor(Sexy::Color(255, 225, 95, 210));
+                g->DrawRect(Sexy::Rect(mTabBtns[i]->mX - 3, mTabBtns[i]->mY - 3, mTabBtns[i]->mWidth + 6, mTabBtns[i]->mHeight + 6));
+            }
+            if (fntLbl) {
+                g->SetFont(fntLbl);
+                int bx = mTabBtns[i]->mX;
+                int bw = mTabBtns[i]->mWidth;
+                int by = mTabBtns[i]->mY + mTabBtns[i]->mHeight - 10;
+                g->SetColor(Sexy::Color(0, 0, 0, 170));
+                g->DrawFittedString(tabNames[i], bx + 1, bw, by + 1, 0, 4, 0.72f);
+                g->SetColor(isAct ? Sexy::Color(255, 248, 160, 255) : Sexy::Color::White);
+                g->DrawFittedString(tabNames[i], bx, bw, by, 0, 4, 0.72f);
+            }
+        }
+    }
 
     for (const auto& a : mActionBtns) {
         if (!a.btn || !a.btn->mVisible) continue;
@@ -904,35 +1227,49 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
         const int bw = a.btn->mWidth;
         const int bh = a.btn->mHeight;
 
-        // Icon drawn 1:1 unscaled centered inside button (matching FUN_004777b0)
         if (a.icon) {
             Sexy::Rect src = (a.iconCel >= 0)
                 ? a.icon->GetCelRect(a.iconCel)
                 : Sexy::Rect(0, 0, a.icon->mWidth, a.icon->mHeight);
-            int ix = bx + (bw - src.mWidth) / 2;
-            int iy = by + (bh - src.mHeight) / 2;
-            g->DrawImage(a.icon, ix, iy, src);
+            float iSc = wide ? 1.32f : 1.0f;
+            int dw = (int)std::round((float)src.mWidth * iSc);
+            int dh = (int)std::round((float)src.mHeight * iSc);
+            int ix = bx + (bw - dw) / 2;
+            int iy = by + (bh - dh) / 2;
+            if (wide) g->DrawImageStretched(a.icon, Sexy::Rect(ix, iy, dw, dh), src);
+            else g->DrawImage(a.icon, ix, iy, src);
         }
 
         if (a.locked && lockImg) {
             g->DrawImage(lockImg, bx + (bw - lockImg->mWidth) / 2, by + (bh - lockImg->mHeight) / 2);
         }
 
+        float txtSc = wide ? 1.26f : 1.0f;
         if (fntLbl && !a.titleLabel.empty()) {
             g->SetFont(fntLbl);
-            int ty = by + 19;
-            g->SetColor(Sexy::Color(0, 0, 0, 160));
-            g->DrawFittedString(a.titleLabel, bx + 1, bw, ty + 1, 0, 4, 0.56f);
+            int ty = by + (wide ? 25 : 19);
+            g->PushState();
+            if (wide) g->SetScale(txtSc, txtSc, (float)bx + (float)bw * 0.5f, (float)ty);
+            int fitW = wide ? std::max(1, (int)std::round((float)bw / txtSc)) : bw;
+            int fitX = bx + (bw - fitW) / 2;
+            g->SetColor(Sexy::Color(0, 0, 0, 175));
+            g->DrawFittedString(a.titleLabel, fitX + 1, fitW, ty + 1, 0, 3, wide ? 0.68f : 0.56f);
             g->SetColor(a.locked ? Sexy::Color(200, 200, 200, 255) : Sexy::Color::White);
-            g->DrawFittedString(a.titleLabel, bx, bw, ty, 0, 4, 0.56f);
+            g->DrawFittedString(a.titleLabel, fitX, fitW, ty, 0, 3, wide ? 0.68f : 0.56f);
+            g->PopState();
         }
         if (fntLbl && !a.subLabel.empty()) {
             g->SetFont(fntLbl);
-            int ty = by + bh - 6;
-            g->SetColor(Sexy::Color(0, 0, 0, 160));
-            g->DrawFittedString(a.subLabel, bx + 1, bw, ty + 1, 0, 4, 0.52f);
+            int ty = by + bh - (wide ? 8 : 6);
+            g->PushState();
+            if (wide) g->SetScale(txtSc, txtSc, (float)bx + (float)bw * 0.5f, (float)ty);
+            int fitW = wide ? std::max(1, (int)std::round((float)bw / txtSc)) : bw;
+            int fitX = bx + (bw - fitW) / 2;
+            g->SetColor(Sexy::Color(0, 0, 0, 175));
+            g->DrawFittedString(a.subLabel, fitX + 1, fitW, ty + 1, 0, 3, wide ? 0.68f : 0.52f);
             g->SetColor(Sexy::Color(255, 240, 140, 255));
-            g->DrawFittedString(a.subLabel, bx, bw, ty, 0, 4, 0.52f);
+            g->DrawFittedString(a.subLabel, fitX, fitW, ty, 0, 3, wide ? 0.68f : 0.52f);
+            g->PopState();
         }
 
         // Individual active spell duration bar (ONLY on that active spell button)
@@ -976,31 +1313,39 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
         Sexy::Image* barBg = mApp->mResourceMgr.GetImage("IMAGE_EFFECT_INDICATE_BAR_BG");
         auto* fntBtn = mApp->mResourceMgr.GetFont("FONT_BUTTON");
         if (!fntBtn) fntBtn = fntLbl;
-        const int centerX = 480;
+        const int centerX = wide ? (516 + (mWidth - 166 - 516) / 2) : 480;
+        const float barSc = wide ? 1.28f : 1.0f;
         if (barBg && barFill) {
-            int bx = centerX - barBg->mWidth / 2;
-            int by = 674;
+            int bw = (int)std::round((float)barBg->mWidth * barSc);
+            int bh = (int)std::round((float)barBg->mHeight * barSc);
+            int bx = centerX - bw / 2;
+            int by = wide ? 662 : 674;
             int fw = (int)(barFill->mWidth * delivFrac);
             if (fw > 0) {
                 g->SetColorizeImages(true);
                 g->SetColor(Sexy::Color(90, 235, 95, 255));
-                g->DrawImage(barFill, bx, by, Sexy::Rect(0, 0, fw, barFill->mHeight));
+                g->DrawImageStretched(barFill, Sexy::Rect(bx, by, (int)(bw * delivFrac), bh),
+                                      Sexy::Rect(0, 0, fw, barFill->mHeight));
                 g->SetColorizeImages(false);
             }
-            g->DrawImage(barBg, bx, by);
+            g->DrawImageStretched(barBg, Sexy::Rect(bx, by, bw, bh),
+                                  Sexy::Rect(0, 0, barBg->mWidth, barBg->mHeight));
         }
         if (fntBtn && !delivText.empty()) {
             g->SetFont(fntBtn);
+            int tBoxW = wide ? 560 : 480;
+            int tBoxX = centerX - tBoxW / 2;
+            int tY = wide ? 726 : 724;
             g->SetColor(Sexy::Color(0, 0, 0, 165));
-            g->DrawFittedString(delivText, 241, 480, 725, 0, 8, 0.7f);
+            g->DrawFittedString(delivText, tBoxX + 1, tBoxW, tY + 1, 0, 8, wide ? 0.85f : 0.7f);
             g->SetColor(Sexy::Color::White);
-            g->DrawFittedString(delivText, 240, 480, 724, 0, 8, 0.7f);
+            g->DrawFittedString(delivText, tBoxX, tBoxW, tY, 0, 8, wide ? 0.85f : 0.7f);
         }
     }
 }
 
 int Board::HitTestPlot(int x, int y) const {
-    if (y >= 598) return -1;
+    if (y >= 628 || x < 0 || x >= 1024 || y < 0) return -1;
     const auto& gl = GameLogic::Inst();
     auto* res = (&mApp->mResourceMgr);
 
@@ -1046,7 +1391,31 @@ int Board::HitTestPlot(int x, int y) const {
 void Board::MouseMove(int x, int y) {
     auto& gl = GameLogic::Inst();
     const auto& db = MetaDB::Inst();
-    gl.mHoveredPlot = HitTestPlot(x, y);
+
+    if (mMapPointerDown) {
+        float dx = (float)(x - mDragStartSX);
+        float dy = (float)(y - mDragStartSY);
+        if (!mIsDraggingMap && (dx * dx + dy * dy >= 100.0f)) {
+            mIsDraggingMap = true;
+            mManualCam = true;
+        }
+        if (mIsDraggingMap) {
+            mCamX = mDragStartCamX - dx / std::max(0.1f, mCamZoom);
+            mCamY = mDragStartCamY - dy / std::max(0.1f, mCamZoom);
+            mTargetCamX = mCamX;
+            mTargetCamY = mCamY;
+            ClampCamera();
+            return;
+        }
+    }
+
+    if (x >= WorldViewX() && x < WorldViewX() + WorldViewW() && y < HudTopY()) {
+        float wx = 0.0f, wy = 0.0f;
+        ScreenToWorld(x, y, wx, wy);
+        gl.mHoveredPlot = HitTestPlot((int)std::round(wx), (int)std::round(wy));
+    } else {
+        gl.mHoveredPlot = -1;
+    }
     gl.mStatusHint.clear();
 
     // Top-left HUD hover hints (MetaDB slice 0x1a rects + slice 0x2cd templates)
@@ -1054,9 +1423,11 @@ void Board::MouseMove(int x, int y) {
     int nTop = db.GetArrayLen(0x1a);
     const std::u16string* topHints = db.GetStrArray(0x2cd);
     int nHints = db.GetArrayLen(0x2cd);
+    int topX = IsWideLayout() ? (int)std::round((float)(x - 156) / 1.30f) : x;
+    int topY = IsWideLayout() ? (int)std::round((float)y / 1.30f) : y;
     if (topRects && topHints && nTop >= 4 && nHints >= 4) {
         for (int i = 0; i < 4; ++i) {
-            if (topRects[i].Contains(x, y)) {
+            if (topRects[i].Contains(topX, topY)) {
                 if (i == 0) {
                     int rem = std::max(0, gl.mConfig.levelTimeSec - (int)gl.mElapsedTime);
                     char buf[32];
@@ -1119,13 +1490,42 @@ void Board::MouseDown(int x, int y, int btn) {
         return;
     }
 
-    int hit = HitTestPlot(x, y);
+    if (x >= WorldViewX() && x < WorldViewX() + WorldViewW() && y < HudTopY()) {
+        mMapPointerDown = true;
+        mIsDraggingMap = false;
+        mDragStartSX = x;
+        mDragStartSY = y;
+        mDragStartCamX = mCamX;
+        mDragStartCamY = mCamY;
+    }
+}
+
+void Board::MouseUp(int x, int y, int btn) {
+    if (btn != 0) return;
+    bool wasDown = mMapPointerDown;
+    bool wasDrag = mIsDraggingMap;
+    mMapPointerDown = false;
+    mIsDraggingMap = false;
+
+    auto& gl = GameLogic::Inst();
+    if (!wasDown || wasDrag || mShowPauseModal || gl.mOutcome != LevelOutcome::PLAYING) return;
+    if (x < WorldViewX() || x >= WorldViewX() + WorldViewW() || y >= HudTopY()) return;
+
+    float wx = 0.0f, wy = 0.0f;
+    ScreenToWorld(x, y, wx, wy);
+    int iwx = (int)std::round(wx);
+    int iwy = (int)std::round(wy);
+    int hit = HitTestPlot(iwx, iwy);
     if (hit >= 0) {
+        mManualCam = false;
         gl.SelectPlot(hit);
+        if (hit < (int)gl.mPlots.size()) {
+            FocusWorldPoint(gl.mPlots[hit].pos.x + 128.0f, gl.mPlots[hit].pos.y + 128.0f, false);
+        }
         UpdateTabPositions();
         RebuildActionButtons();
-    } else if (y < 598) {
-        if (gl.TapVillagerAt(x, y)) return;
+    } else if (iwy >= 0 && iwy < 628) {
+        if (gl.TapVillagerAt(iwx, iwy)) return;
         gl.SelectPlot(-1);
         UpdateTabPositions();
         RebuildActionButtons();
@@ -1165,6 +1565,31 @@ void Board::ButtonDepress(int id) {
         gl.PlaySfx("SOUND_UI_CLICK");
         gl.SkipTutorial();
         if (mSkipTutBtn) mSkipTutBtn->mVisible = false;
+        return;
+    }
+    if (id == BTN_SPEED_TOGGLE) {
+        if (mApp) {
+            mApp->mGameSpeedMul = (mApp->mGameSpeedMul == 1) ? 2 : (mApp->mGameSpeedMul == 2 ? 3 : 1);
+            if (mSpeedBtn) {
+                mSpeedBtn->mLabel = (mApp->mGameSpeedMul == 1) ? u"1x 速度"
+                    : (mApp->mGameSpeedMul == 2 ? u"2x 加速" : u"3x 极速");
+            }
+        }
+        gl.PlaySfx("SOUND_UI_CLICK");
+        return;
+    }
+    if (id == BTN_ZOOM_TOGGLE) {
+        SetZoomMode((mZoomMode + 1) % 3, false);
+        gl.PlaySfx("SOUND_UI_CLICK");
+        return;
+    }
+    if (id == BTN_QUICK_ACT && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+        const auto& sp = gl.mPlots[gl.mSelectedPlot];
+        if (!sp.isOwned) gl.BuyPlot(gl.mSelectedPlot);
+        else if (sp.isBroken && sp.jobType == PlotJobType::NONE) gl.StartRepair(gl.mSelectedPlot);
+        else if (sp.buildingType >= 1 && sp.buildingType <= 6 && sp.jobType == PlotJobType::NONE &&
+                 sp.upgradeLevel < gl.GetMaxUpgradeLevel(sp)) gl.StartUpgrade(gl.mSelectedPlot);
+        RebuildActionButtons();
         return;
     }
     if (id >= BTN_MODAL_1 && id <= BTN_MODAL_3) {

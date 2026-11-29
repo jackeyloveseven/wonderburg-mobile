@@ -699,7 +699,7 @@ bool GameLogic::TapVillagerAt(int x, int y) {
         if (a.kind == AgentKind::VILLAGER && a.active && a.tapCooldown <= 0.0f) {
             float dx = (float)x - a.pos.x;
             float dy = (float)y - (a.pos.y - 24.0f);
-            if (dx * dx + dy * dy <= 34.0f * 34.0f) {
+            if (dx * dx + dy * dy <= 46.0f * 46.0f) {
                 a.tapCooldown = 8.0f;
                 a.jumpTimer = 0.45f;
                 int tip = 50 + (std::rand() % 3) * 50;

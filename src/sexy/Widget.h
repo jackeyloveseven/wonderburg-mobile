@@ -79,6 +79,7 @@ public:
     int mLabelJustify = 0; // -1=left, 0=center, 1=right
     int mTextOffsetX = 0;
     int mTextOffsetY = 0;
+    float mFontScale = 1.0f;
     bool mFrameNoDraw = false;
     bool mDoFinger = true;
 

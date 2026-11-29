@@ -1,6 +1,8 @@
 #include "SexyAppBase.h"
 #include "FileIO.h"
 #include "stb_image_write.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -106,13 +108,45 @@ void SexyAppBase::Shutdown() {
     SDL_Quit();
 }
 
+int SexyAppBase::GetDesiredBoardWidth() const {
+    if (mAspectW > 0 && mAspectH > 0) {
+        return std::clamp((LOGICAL_H * mAspectW) / mAspectH, LOGICAL_W, 1760);
+    }
+    int outW = LOGICAL_W, outH = LOGICAL_H;
+    if (mRenderer) {
+        SDL_GetRendererOutputSize(mRenderer, &outW, &outH);
+    } else if (mWindow) {
+        SDL_GetWindowSize(mWindow, &outW, &outH);
+    }
+    if (outW > 0 && outH > 0) {
+        return std::clamp((LOGICAL_H * outW) / outH, LOGICAL_W, 1760);
+    }
+    return LOGICAL_W;
+}
+
+void SexyAppBase::SetLogicalWidth(int w) {
+    w = std::clamp(w, LOGICAL_W, 1760);
+    Graphics::sCanvasW = w;
+    Graphics::sCanvasH = LOGICAL_H;
+    if (w == mLogicalW && mBackBuffer != nullptr) return;
+    mLogicalW = w;
+    if (mBackBuffer) {
+        SDL_DestroyTexture(mBackBuffer);
+        mBackBuffer = nullptr;
+    }
+    if (mRenderer) {
+        mBackBuffer = SDL_CreateTexture(mRenderer, SDL_PIXELFORMAT_ABGR8888,
+                                        SDL_TEXTUREACCESS_TARGET, mLogicalW, LOGICAL_H);
+    }
+}
+
 void SexyAppBase::WindowToLogical(int wx, int wy, int& lx, int& ly) const {
-    int winW = LOGICAL_W, winH = LOGICAL_H;
+    int winW = mLogicalW, winH = LOGICAL_H;
     SDL_GetWindowSize(mWindow, &winW, &winH);
     if (winW <= 0 || winH <= 0) { lx = wx; ly = wy; return; }
 
-    float scale = std::min(static_cast<float>(winW) / LOGICAL_W, static_cast<float>(winH) / LOGICAL_H);
-    float dstW = LOGICAL_W * scale;
+    float scale = std::min(static_cast<float>(winW) / mLogicalW, static_cast<float>(winH) / LOGICAL_H);
+    float dstW = mLogicalW * scale;
     float dstH = LOGICAL_H * scale;
     float offX = (winW - dstW) * 0.5f;
     float offY = (winH - dstH) * 0.5f;
@@ -168,13 +202,13 @@ void SexyAppBase::DrawWidescreenBackdrop(int outW, int outH, float offX, float o
 
 void SexyAppBase::PresentToWindow() {
     SDL_SetRenderTarget(mRenderer, nullptr);
-    int outW = LOGICAL_W, outH = LOGICAL_H;
+    int outW = mLogicalW, outH = LOGICAL_H;
     SDL_GetRendererOutputSize(mRenderer, &outW, &outH);
     SDL_SetRenderDrawColor(mRenderer, 28, 18, 10, 255);
     SDL_RenderClear(mRenderer);
 
-    float scale = std::min(static_cast<float>(outW) / LOGICAL_W, static_cast<float>(outH) / LOGICAL_H);
-    float dstW = LOGICAL_W * scale;
+    float scale = std::min(static_cast<float>(outW) / mLogicalW, static_cast<float>(outH) / LOGICAL_H);
+    float dstW = mLogicalW * scale;
     float dstH = LOGICAL_H * scale;
     float offX = (outW - dstW) * 0.5f;
     float offY = (outH - dstH) * 0.5f;
@@ -187,7 +221,7 @@ void SexyAppBase::PresentToWindow() {
 }
 
 bool SexyAppBase::SaveScreenshotPNG(const std::string& path) {
-    if (mAspectW > 0 && mAspectH > 0) {
+    if (mAspectW > 0 && mAspectH > 0 && mLogicalW == LOGICAL_W) {
         int outH = LOGICAL_H;
         int outW = std::max(LOGICAL_W, (outH * mAspectW) / mAspectH);
         SDL_Texture* wideTex = SDL_CreateTexture(mRenderer, SDL_PIXELFORMAT_ABGR8888,
@@ -212,13 +246,13 @@ bool SexyAppBase::SaveScreenshotPNG(const std::string& path) {
         }
     }
     SDL_SetRenderTarget(mRenderer, mBackBuffer);
-    std::vector<uint8_t> pixels(LOGICAL_W * LOGICAL_H * 4);
-    if (SDL_RenderReadPixels(mRenderer, nullptr, SDL_PIXELFORMAT_ABGR8888, pixels.data(), LOGICAL_W * 4) != 0) {
+    std::vector<uint8_t> pixels(mLogicalW * LOGICAL_H * 4);
+    if (SDL_RenderReadPixels(mRenderer, nullptr, SDL_PIXELFORMAT_ABGR8888, pixels.data(), mLogicalW * 4) != 0) {
         SDL_SetRenderTarget(mRenderer, nullptr);
         return false;
     }
     SDL_SetRenderTarget(mRenderer, nullptr);
-    return stbi_write_png(path.c_str(), LOGICAL_W, LOGICAL_H, 4, pixels.data(), LOGICAL_W * 4) != 0;
+    return stbi_write_png(path.c_str(), mLogicalW, LOGICAL_H, 4, pixels.data(), mLogicalW * 4) != 0;
 }
 
 int SexyAppBase::Run() {
@@ -302,28 +336,38 @@ int SexyAppBase::Run() {
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) {
                 mRunning = false;
+            } else if (ev.type == SDL_WINDOWEVENT) {
+                if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev.window.event == SDL_WINDOWEVENT_RESIZED) {
+                    OnWindowResized();
+                }
+            } else if (ev.type == SDL_MOUSEWHEEL) {
+                if (ev.wheel.y != 0) OnZoomInput(static_cast<float>(ev.wheel.y) * 0.15f);
+            } else if (ev.type == SDL_MULTIGESTURE) {
+                if (std::fabs(ev.mgesture.dDist) > 0.002f) OnZoomInput(ev.mgesture.dDist * 3.5f);
             } else if (ev.type == SDL_MOUSEMOTION) {
                 int lx = 0, ly = 0;
                 WindowToLogical(ev.motion.x, ev.motion.y, lx, ly);
                 mWidgetMgr.MouseMove(lx, ly);
             } else if (ev.type == SDL_MOUSEBUTTONDOWN) {
-                int winW = LOGICAL_W, winH = LOGICAL_H;
-                SDL_GetWindowSize(mWindow, &winW, &winH);
-                float scale = std::min(static_cast<float>(winW) / LOGICAL_W, static_cast<float>(winH) / LOGICAL_H);
-                float dstW = LOGICAL_W * scale;
-                float offX = (winW - dstW) * 0.5f;
-                if (ev.button.button == SDL_BUTTON_LEFT && offX >= 56.0f * scale &&
-                    (ev.button.x < offX || ev.button.x > offX + dstW)) {
-                    int outW = winW, outH = winH;
-                    SDL_GetRendererOutputSize(mRenderer, &outW, &outH);
-                    float sx = (winW > 0) ? (float)outW / (float)winW : 1.0f;
-                    float sy = (winH > 0) ? (float)outH / (float)winH : 1.0f;
-                    float oScale = std::min((float)outW / LOGICAL_W, (float)outH / LOGICAL_H);
-                    float oDstW = LOGICAL_W * oScale;
-                    float oOffX = (outW - oDstW) * 0.5f;
-                    bool isRight = (ev.button.x > offX + dstW);
-                    if (OnSideWingClick(isRight, (int)(ev.button.x * sx), (int)(ev.button.y * sy), outW, outH, oOffX, oDstW, oScale)) {
-                        continue;
+                if (mLogicalW == LOGICAL_W) {
+                    int winW = LOGICAL_W, winH = LOGICAL_H;
+                    SDL_GetWindowSize(mWindow, &winW, &winH);
+                    float scale = std::min(static_cast<float>(winW) / LOGICAL_W, static_cast<float>(winH) / LOGICAL_H);
+                    float dstW = LOGICAL_W * scale;
+                    float offX = (winW - dstW) * 0.5f;
+                    if (ev.button.button == SDL_BUTTON_LEFT && offX >= 56.0f * scale &&
+                        (ev.button.x < offX || ev.button.x > offX + dstW)) {
+                        int outW = winW, outH = winH;
+                        SDL_GetRendererOutputSize(mRenderer, &outW, &outH);
+                        float sx = (winW > 0) ? (float)outW / (float)winW : 1.0f;
+                        float sy = (winH > 0) ? (float)outH / (float)winH : 1.0f;
+                        float oScale = std::min((float)outW / LOGICAL_W, (float)outH / LOGICAL_H);
+                        float oDstW = LOGICAL_W * oScale;
+                        float oOffX = (outW - oDstW) * 0.5f;
+                        bool isRight = (ev.button.x > offX + dstW);
+                        if (OnSideWingClick(isRight, (int)(ev.button.x * sx), (int)(ev.button.y * sy), outW, outH, oOffX, oDstW, oScale)) {
+                            continue;
+                        }
                     }
                 }
                 int lx = 0, ly = 0;
