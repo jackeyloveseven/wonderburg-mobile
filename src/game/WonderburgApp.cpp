@@ -62,6 +62,7 @@ void WonderburgApp::OnInitDone() {
     } else {
         ShowMainScreen(false, true);
     }
+    mInInit = false;
 }
 
 static void ClearActiveScreens(WonderburgApp* app) {
@@ -72,30 +73,223 @@ static void ClearActiveScreens(WonderburgApp* app) {
 }
 
 void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
-    ClearActiveScreens(this);
-    mMainScreen = new MainScreen(this);
-    mMainScreen->InitIntro(fadeIn, playIntro);
-    mWidgetMgr.AddWidget(mMainScreen);
-    mSoundMgr.PlayMusic("Music/Menu.ogg", true);
+    auto fn = [this, fadeIn, playIntro]() {
+        ClearActiveScreens(this);
+        mMainScreen = new MainScreen(this);
+        mMainScreen->InitIntro(fadeIn, playIntro);
+        mWidgetMgr.AddWidget(mMainScreen);
+        mSoundMgr.PlayMusic("Music/Menu.ogg", true);
+    };
+    if (mInInit) fn();
+    else mPendingTransition = std::move(fn);
 }
 
 void WonderburgApp::ShowMapScreen() {
-    ClearActiveScreens(this);
-    mMapScreen = new MapScreen(this);
-    mWidgetMgr.AddWidget(mMapScreen);
-    mSoundMgr.PlayMusic("Music/Menu.ogg", true);
+    auto fn = [this]() {
+        ClearActiveScreens(this);
+        mMapScreen = new MapScreen(this);
+        mWidgetMgr.AddWidget(mMapScreen);
+        mSoundMgr.PlayMusic("Music/Menu.ogg", true);
+    };
+    if (mInInit) fn();
+    else mPendingTransition = std::move(fn);
 }
 
 void WonderburgApp::ShowComicsScreen(int comicIdx, int nextLevelIdx) {
-    ClearActiveScreens(this);
-    mComicsScreen = new ComicsScreen(this, comicIdx, nextLevelIdx);
-    mWidgetMgr.AddWidget(mComicsScreen);
+    auto fn = [this, comicIdx, nextLevelIdx]() {
+        ClearActiveScreens(this);
+        mComicsScreen = new ComicsScreen(this, comicIdx, nextLevelIdx);
+        mWidgetMgr.AddWidget(mComicsScreen);
+    };
+    if (mInInit) fn();
+    else mPendingTransition = std::move(fn);
 }
 
 void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
-    ClearActiveScreens(this);
-    mBoard = new Board(this, levelIdx, skipTutorial);
-    mWidgetMgr.AddWidget(mBoard);
+    auto fn = [this, levelIdx, skipTutorial]() {
+        ClearActiveScreens(this);
+        mBoard = new Board(this, levelIdx, skipTutorial);
+        mWidgetMgr.AddWidget(mBoard);
+    };
+    if (mInInit) fn();
+    else mPendingTransition = std::move(fn);
+}
+
+void WonderburgApp::OnDrawSideWings(int outW, int outH, float offX, float dstW, float scale) {
+    if (!mBoard || !mRenderer) return;
+    auto& gl = GameLogic::Inst();
+    Sexy::Graphics g(mRenderer);
+    g.ClearClipRect();
+
+    // Left Wing: 4 vertical tab shortcut cards + Speed Toggle (1x/2x/3x)
+    const char* tabIds[4] = {
+        "IMAGE_BTNTAB_MG", "IMAGE_BTNTAB_SPELLS", "IMAGE_BTNTAB_MATERIALS", "IMAGE_BTNTAB_BLUEPRINTS"
+    };
+    int wingW = static_cast<int>(offX);
+    int pad = std::max(8, (int)(10.0f * scale));
+    int cardW = std::min(wingW - pad * 2, (int)(86.0f * scale));
+    int cardH = (int)(cardW * 1.12f);
+    int startX = (wingW - cardW) / 2;
+    int startY = std::max(24, (int)(32.0f * scale));
+    int gap = std::max(8, (int)(12.0f * scale));
+
+    int nTabs = (gl.mConfig.levelIdx == 0) ? 3 : 4;
+    int activeIdx = -1;
+    if (gl.mActiveTab == BottomTab::GOALS) activeIdx = 0;
+    else if (gl.mActiveTab == BottomTab::SPELLS) activeIdx = 1;
+    else if (gl.mActiveTab == BottomTab::MATERIALS) activeIdx = 2;
+    else if (gl.mActiveTab == BottomTab::BLUEPRINTS) activeIdx = 3;
+
+    for (int i = 0; i < nTabs; ++i) {
+        int cy = startY + i * (cardH + gap);
+        if (i == activeIdx) {
+            g.SetColor(Sexy::Color(255, 225, 95, 190));
+            g.FillRect(Sexy::Rect(startX - 4, cy - 4, cardW + 8, cardH + 8));
+        }
+        if (Sexy::Image* img = mResourceMgr.GetImage(tabIds[i])) {
+            g.DrawImageStretched(img, Sexy::Rect(startX, cy, cardW, cardH),
+                                 Sexy::Rect(0, 0, img->mWidth, img->mHeight));
+        }
+    }
+
+    // Bottom of Left Wing: Speed toggle pill (1x / 2x / 3x)
+    int spdH = std::max(38, (int)(44.0f * scale));
+    int spdY = outH - spdH - std::max(22, (int)(26.0f * scale));
+    g.SetColor(Sexy::Color(255, 210, 90, 220));
+    g.FillRect(Sexy::Rect(startX - 2, spdY - 2, cardW + 4, spdH + 4));
+    g.SetColor(mGameSpeedMul > 1 ? Sexy::Color(46, 130, 56, 255) : Sexy::Color(86, 58, 34, 255));
+    g.FillRect(Sexy::Rect(startX, spdY, cardW, spdH));
+    if (Sexy::ImageFont* fnt = mResourceMgr.GetFont("FONT_BUTTON")) {
+        g.SetFont(fnt);
+        std::u16string spTxt = (mGameSpeedMul == 1) ? u"1x 速度" : (mGameSpeedMul == 2 ? u"2x 加速" : u"3x 极速");
+        g.SetColor(Sexy::Color(255, 248, 200, 255));
+        g.DrawFittedString(spTxt, startX, cardW, spdY + spdH / 2 + fnt->GetAscent() / 2 - 2, 0, 4, 0.55f);
+    }
+
+    // Right Wing: Menu + Skip Tutorial + Quick Status Card
+    int rx0 = static_cast<int>(offX + dstW);
+    int rWingW = std::max(1, outW - rx0);
+    int rBtnW = std::min(rWingW - pad * 2, (int)(110.0f * scale));
+    int rBtnX = rx0 + (rWingW - rBtnW) / 2;
+    int rBtnH = std::max(40, (int)(46.0f * scale));
+
+    if (Sexy::Image* menuImg = mResourceMgr.GetImage("IMAGE_MENU_BUTTON")) {
+        g.DrawImageStretched(menuImg, Sexy::Rect(rBtnX, startY, rBtnW, rBtnH),
+                             Sexy::Rect(0, 0, menuImg->GetCelWidth(), menuImg->GetCelHeight()));
+    }
+    if (Sexy::ImageFont* fnt = mResourceMgr.GetFont("FONT_BUTTON")) {
+        g.SetFont(fnt);
+        g.SetColor(Sexy::Color(255, 248, 210, 255));
+        g.DrawFittedString(u"菜单", rBtnX, rBtnW, startY + rBtnH / 2 + fnt->GetAscent() / 2 - 4, 0, 4, 0.65f);
+    }
+
+    if (gl.mTutorial.active) {
+        int skY = startY + rBtnH + gap;
+        if (Sexy::Image* skImg = mResourceMgr.GetImage("IMAGE_DIALOG_BUTTON_NORMAL")) {
+            g.DrawImageStretched(skImg, Sexy::Rect(rBtnX, skY, rBtnW, rBtnH),
+                                 Sexy::Rect(0, 0, skImg->mWidth, skImg->mHeight));
+        }
+        if (Sexy::ImageFont* fnt = mResourceMgr.GetFont("FONT_BUTTON")) {
+            g.SetFont(fnt);
+            g.SetColor(Sexy::Color(60, 35, 15, 255));
+            g.DrawFittedString(u"跳过引导", rBtnX, rBtnW, skY + rBtnH / 2 + fnt->GetAscent() / 2 - 2, 0, 6, 0.55f);
+        }
+    }
+
+    // Bottom of Right Wing: Quick Action (Repair / Upgrade / Buy if plot selected, else Rent info)
+    if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+        const auto& p = gl.mPlots[gl.mSelectedPlot];
+        int qY = outH - rBtnH - std::max(22, (int)(26.0f * scale));
+        std::u16string qLbl;
+        Sexy::Color qCol(72, 118, 52, 255);
+        if (!p.isOwned) {
+            qLbl = u"购买地产";
+            qCol = Sexy::Color(48, 128, 72, 255);
+        } else if (p.isBroken && p.jobType == PlotJobType::NONE) {
+            qLbl = u"一键修理";
+            qCol = Sexy::Color(186, 86, 36, 255);
+        } else if (p.buildingType >= 1 && p.buildingType <= 6 && p.jobType == PlotJobType::NONE &&
+                   p.upgradeLevel < gl.GetMaxUpgradeLevel(p)) {
+            qLbl = u"快速升级";
+            qCol = Sexy::Color(62, 112, 168, 255);
+        }
+        if (!qLbl.empty()) {
+            g.SetColor(Sexy::Color(255, 225, 120, 220));
+            g.FillRect(Sexy::Rect(rBtnX - 2, qY - 2, rBtnW + 4, rBtnH + 4));
+            g.SetColor(qCol);
+            g.FillRect(Sexy::Rect(rBtnX, qY, rBtnW, rBtnH));
+            if (Sexy::ImageFont* fnt = mResourceMgr.GetFont("FONT_BUTTON")) {
+                g.SetFont(fnt);
+                g.SetColor(Sexy::Color::White);
+                g.DrawFittedString(qLbl, rBtnX, rBtnW, qY + rBtnH / 2 + fnt->GetAscent() / 2 - 2, 0, 4, 0.55f);
+            }
+        }
+    }
+}
+
+bool WonderburgApp::OnSideWingClick(bool isRightWing, int wx, int wy, int outW, int outH, float offX, float dstW, float scale) {
+    if (!mBoard) return false;
+    auto& gl = GameLogic::Inst();
+    int wingW = static_cast<int>(offX);
+    int pad = std::max(8, (int)(10.0f * scale));
+    int cardW = std::min(wingW - pad * 2, (int)(86.0f * scale));
+    int cardH = (int)(cardW * 1.12f);
+    int startX = (wingW - cardW) / 2;
+    int startY = std::max(24, (int)(32.0f * scale));
+    int gap = std::max(8, (int)(12.0f * scale));
+
+    if (!isRightWing) {
+        int nTabs = (gl.mConfig.levelIdx == 0) ? 3 : 4;
+        for (int i = 0; i < nTabs; ++i) {
+            int cy = startY + i * (cardH + gap);
+            if (wx >= startX && wx <= startX + cardW && wy >= cy && wy <= cy + cardH) {
+                gl.SetTab((BottomTab)i);
+                gl.PlaySfx("SOUND_UI_CLICK_TAB_BUTTON");
+                mBoard->UpdateTabPositions();
+                mBoard->RebuildActionButtons();
+                return true;
+            }
+        }
+        int spdH = std::max(38, (int)(44.0f * scale));
+        int spdY = outH - spdH - std::max(22, (int)(26.0f * scale));
+        if (wx >= startX && wx <= startX + cardW && wy >= spdY && wy <= spdY + spdH) {
+            mGameSpeedMul = (mGameSpeedMul == 1) ? 2 : (mGameSpeedMul == 2 ? 3 : 1);
+            gl.PlaySfx("SOUND_UI_CLICK");
+            return true;
+        }
+        return false;
+    } else {
+        int rx0 = static_cast<int>(offX + dstW);
+        int rWingW = std::max(1, outW - rx0);
+        int rBtnW = std::min(rWingW - pad * 2, (int)(110.0f * scale));
+        int rBtnX = rx0 + (rWingW - rBtnW) / 2;
+        int rBtnH = std::max(40, (int)(46.0f * scale));
+
+        if (wx >= rBtnX && wx <= rBtnX + rBtnW && wy >= startY && wy <= startY + rBtnH) {
+            mBoard->ButtonDepress(0); // BTN_MENU
+            return true;
+        }
+        if (gl.mTutorial.active) {
+            int skY = startY + rBtnH + gap;
+            if (wx >= rBtnX && wx <= rBtnX + rBtnW && wy >= skY && wy <= skY + rBtnH) {
+                mBoard->ButtonDepress(0x47); // BTN_SKIP_TUTORIAL
+                return true;
+            }
+        }
+        if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+            const auto& p = gl.mPlots[gl.mSelectedPlot];
+            int qY = outH - rBtnH - std::max(22, (int)(26.0f * scale));
+            if (wx >= rBtnX && wx <= rBtnX + rBtnW && wy >= qY && wy <= qY + rBtnH) {
+                if (!p.isOwned) gl.BuyPlot(gl.mSelectedPlot);
+                else if (p.isBroken && p.jobType == PlotJobType::NONE) gl.StartRepair(gl.mSelectedPlot);
+                else if (p.buildingType >= 1 && p.buildingType <= 6 && p.jobType == PlotJobType::NONE &&
+                         p.upgradeLevel < gl.GetMaxUpgradeLevel(p)) gl.StartUpgrade(gl.mSelectedPlot);
+                mBoard->RebuildActionButtons();
+                return true;
+            }
+        }
+        return false;
+    }
 }
 
 void WonderburgApp::RunScriptCommand(const std::string& cmd) {
@@ -130,6 +324,9 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
         }
         gl.mTotalRepairs = 1;
         gl.Update(0.01f);
+    } else if (cmd == "map") {
+        ShowMapScreen();
+        return;
     }
     mBoard->UpdateTabPositions();
     mBoard->RebuildActionButtons();

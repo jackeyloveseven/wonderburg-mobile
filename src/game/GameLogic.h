@@ -58,6 +58,7 @@ public:
     std::vector<GoalRuntime> mGoals;
     std::vector<FloatingRentEffect> mRentEffects;
     std::vector<BoardDustPuff> mDustPuffs;
+    std::vector<VictoryFirework> mFireworks;
     std::function<void(const std::string&)> mPlaySfx;
 
     int mMoney = 0;
@@ -115,6 +116,8 @@ public:
     LeftPanelInfo mLeftInfo;
     bool mPaused = false;
     LevelOutcome mOutcome = LevelOutcome::PLAYING;
+    float mOutcomeTimer = 0.0f;
+    int mNextFireworkStage = 0;
 
     TutorialState mTutorial;
 
@@ -147,6 +150,8 @@ public:
     bool StartPermit(int plotIdx);
     bool CastSpell(int spellIdx); // 0=Speed, 1=Euphoria, 2=Charm
     void TriggerCurseOnPlot(int plotIdx);
+    bool TapVillagerAt(int x, int y);
+    void SpawnFireworkBurst(float cx, float cy);
 
     // Tutorial
     void SkipTutorial();

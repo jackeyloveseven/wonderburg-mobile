@@ -5,6 +5,7 @@
 #include "SoundManager.h"
 #include "Widget.h"
 #include <SDL.h>
+#include <functional>
 #include <string>
 
 namespace Sexy {
@@ -25,6 +26,8 @@ public:
     bool mRunning = false;
     bool mHeadless = false;
     int mUpdateCnt = 0;
+    int mGameSpeedMul = 1; // 1x / 2x / 3x speed multiplier
+    std::function<void()> mPendingTransition;
 
     // CLI test automation
     bool mSelfTest = false;
@@ -39,6 +42,7 @@ public:
     int mHoverX = 0, mHoverY = 0;
     bool mHasClick = false;
     int mClickX = 0, mClickY = 0;
+    int mAspectW = 0, mAspectH = 0; // e.g., --aspect 20:9 for widescreen phone preview
 
     virtual ~SexyAppBase();
 
@@ -50,6 +54,8 @@ public:
     virtual void OnInitDone() {}
     virtual int RunSelfTest() { return 0; }
     virtual void RunScriptCommand(const std::string&) {}
+    virtual void OnDrawSideWings(int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) {}
+    virtual bool OnSideWingClick(bool /*isRightWing*/, int /*wx*/, int /*wy*/, int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) { return false; }
 
     void Quit() { mRunning = false; }
     bool SaveScreenshotPNG(const std::string& path);
@@ -57,6 +63,7 @@ public:
 protected:
     void WindowToLogical(int wx, int wy, int& lx, int& ly) const;
     void PresentToWindow();
+    void DrawWidescreenBackdrop(int outW, int outH, float offX, float offY, float dstW, float dstH, float scale);
 };
 
 } // namespace Sexy

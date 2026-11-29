@@ -69,11 +69,28 @@ Rect Image::GetOpaqueBounds(int cel) const {
         for (int lx = 0; lx < cr.mWidth; ++lx) {
             int ax = cr.mX + lx;
             if (ax < 0 || ax >= mWidth) continue;
-            if (row[ax] > 15) {
+            if (row[ax] >= 96) {
                 if (lx < minX) minX = lx;
                 if (lx > maxX) maxX = lx;
                 if (ly < minY) minY = ly;
                 if (ly > maxY) maxY = ly;
+            }
+        }
+    }
+    if (maxX < minX || maxY < minY) {
+        for (int ly = 0; ly < cr.mHeight; ++ly) {
+            int ay = cr.mY + ly;
+            if (ay < 0 || ay >= mHeight) continue;
+            const uint8_t* row = mAlpha.data() + static_cast<size_t>(ay) * mWidth;
+            for (int lx = 0; lx < cr.mWidth; ++lx) {
+                int ax = cr.mX + lx;
+                if (ax < 0 || ax >= mWidth) continue;
+                if (row[ax] > 15) {
+                    if (lx < minX) minX = lx;
+                    if (lx > maxX) maxX = lx;
+                    if (ly < minY) minY = ly;
+                    if (ly > maxY) maxY = ly;
+                }
             }
         }
     }

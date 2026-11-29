@@ -329,6 +329,9 @@ static void DrawBuildingSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, co
 }
 
 static void DrawCharacterSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, const CharacterAgent& a) {
+    // Dwarves inside the house working must not be drawn floating on top of the building
+    if (a.kind == AgentKind::WORKER && a.state == WorkerState::WORKING) return;
+
     const char* dirSuffix = "BOTTOM";
     switch (a.dir) {
         case CharDir::BOTTOM: dirSuffix = "BOTTOM"; break;
@@ -343,6 +346,10 @@ static void DrawCharacterSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, c
 
     int cx = (int)std::round(a.pos.x);
     int cy = (int)std::round(a.pos.y);
+    int hopY = 0;
+    if (a.jumpTimer > 0.0f) {
+        hopY = (int)(std::sin((a.jumpTimer / 0.45f) * 3.1415926f) * 14.0f);
+    }
 
     // Subtle tight foot-contact shadow right beneath planted feet
     g->SetColor(Sexy::Color(0, 0, 0, 28));
@@ -353,15 +360,16 @@ static void DrawCharacterSprite(Sexy::Graphics* g, Sexy::ResourceManager* res, c
     int cel = ((int)a.animFrame) % std::max(1, img->mNumRows * img->mNumCols);
     Sexy::Rect ob = img->GetOpaqueBounds(cel);
     int dx = cx - (ob.mX + ob.mWidth / 2);
-    int dy = cy - (ob.mY + ob.mHeight);
+    int dy = cy - (ob.mY + ob.mHeight) - hopY;
     g->DrawImageCel(img, dx, dy, cel);
 }
 
 static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res, const PlotState& p, float gearAngle, int previewBldgType) {
+    // Measured AvatarCircle transparent hole center is (904, 626) (diam ~178x133)
     const int ax = 830;
-    const int ay = 556;
-    const int cx = 904; // AvatarCircle hole center
-    const int cy = 628;
+    const int ay = 552;
+    const int cx = 904;
+    const int cy = 626;
 
     if (Sexy::Image* avEmpty = GetImg(res, "IMAGE_AVATAR_EMPTY")) {
         g->DrawImage(avEmpty, ax, ay);
@@ -387,7 +395,7 @@ static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res
         Sexy::Rect src = sprite->GetCelRect(cel);
         Sexy::Rect ob = sprite->GetOpaqueBounds(cel);
         float maxContent = (float)std::max({1, ob.mWidth, ob.mHeight});
-        float scale = std::min(1.0f, 102.0f / maxContent);
+        float scale = std::min(1.0f, 96.0f / maxContent);
 
         int dw = std::max(1, (int)std::round((float)src.mWidth * scale));
         int dh = std::max(1, (int)std::round((float)src.mHeight * scale));
@@ -397,7 +405,7 @@ static void DrawSelectedPlotAvatar(Sexy::Graphics* g, Sexy::ResourceManager* res
         int dy = cy - (int)std::round(obCenterY);
 
         g->PushState();
-        g->SetClipRect(828, 554, 152, 148);
+        g->SetClipRect(828, 552, 152, 146);
         g->DrawImageStretched(sprite, Sexy::Rect(dx, dy, dw, dh), src);
         if (bType > 0 && p.isBroken && previewBldgType < 1) {
             if (Sexy::Image* broken = GetImg(res, "IMAGE_BUILDING_BROKEN")) {
@@ -518,6 +526,25 @@ void Renderer::DrawBoardWorld(Sexy::Graphics* g, float gearAngle) {
             int tw = fntText->StringWidth(s);
             DrawShadowString(g, s, (int)fx.pos.x - tw / 2, (int)fx.pos.y, Sexy::Color(255, 240, 80, alpha));
         }
+    }
+
+    // Victory fireworks celebration particles
+    if (!gl.mFireworks.empty()) {
+        Sexy::Image* fwImg = GetImg(mRes, "IMAGE_EFFECT_FIREWORK");
+        Sexy::Image* stImg = GetImg(mRes, "IMAGE_EFFECT_EUPHORIA_STAR");
+        g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
+        g->SetColorizeImages(true);
+        for (const auto& fw : gl.mFireworks) {
+            float t = std::clamp(fw.age / std::max(0.01f, fw.life), 0.0f, 1.0f);
+            int alpha = (int)((1.0f - t) * 255.0f);
+            Sexy::Image* spr = (fw.isStar && stImg) ? stImg : fwImg;
+            if (!spr) continue;
+            g->SetColor(Sexy::Color(fw.r, fw.g, fw.b, alpha));
+            float sc = fw.scale * (1.0f - t * 0.45f);
+            g->DrawImageScaledF(spr, fw.x - (float)spr->mWidth * 0.5f, fw.y - (float)spr->mHeight * 0.5f, sc, sc);
+        }
+        g->SetColorizeImages(false);
+        g->SetDrawMode(Sexy::DRAWMODE_NORMAL);
     }
 }
 
@@ -907,7 +934,18 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
 void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, const std::u16string& body, int medalTier) {
     auto& gl = GameLogic::Inst();
 
-    g->SetColor(Sexy::Color(0, 0, 0, 155));
+    // For victory, celebrate with fireworks for the first 0.85s before bouncing the modal in!
+    float modalScale = 1.0f;
+    int bgAlpha = 155;
+    if (medalTier > 0) {
+        float t = gl.mOutcomeTimer;
+        if (t < 0.85f) return;
+        float ent = std::clamp((t - 0.85f) / 0.40f, 0.0f, 1.0f);
+        bgAlpha = (int)(155.0f * ent);
+        modalScale = (ent < 1.0f) ? (0.72f + 0.34f * std::sin(ent * 1.570796f)) : 1.0f;
+    }
+
+    g->SetColor(Sexy::Color(0, 0, 0, bgAlpha));
     g->FillRect(Sexy::Rect(0, 0, 1024, 768));
 
     Sexy::Image* box = GetImg(mRes, "IMAGE_DIALOG_BOX");
@@ -917,64 +955,84 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
         bh = box->mHeight;
         bx = (1024 - bw) / 2;
         by = (768 - bh) / 2;
+    }
+
+    g->PushState();
+    if (modalScale != 1.0f) {
+        g->SetScale(modalScale, modalScale, 512.0f, 384.0f);
+    }
+
+    if (box) {
         g->DrawImage(box, bx, by);
     }
 
     if (Sexy::ImageFont* fntHdr = GetFnt(mRes, "FONT_HEADER")) {
         g->SetFont(fntHdr);
-        int tw = fntHdr->StringWidth(title);
-        DrawShadowString(g, title, bx + (bw - tw) / 2, by + 54, Sexy::Color(255, 245, 200, 255));
+        DrawFittedShadowString(g, title, bx + 28, bw - 56, by + 56, Sexy::Color(255, 245, 195, 255), 0, 4, 0.68f);
     }
+
+    // Use FONT_GEORGIA (clean dark-ink serif designed for parchment, never blurry!) for modal body text
+    Sexy::ImageFont* fntBody = GetFnt(mRes, "FONT_GEORGIA");
+    if (!fntBody) fntBody = GetFnt(mRes, "FONT_TEXT");
 
     if (medalTier > 0) {
         bool isGold = (medalTier == 1);
+        float tStars = std::max(0.0f, gl.mOutcomeTimer - 1.20f);
         if (Sexy::Image* star = GetImg(mRes, "IMAGE_BUILDING_UPGRADE")) {
             int nStars = isGold ? 3 : 2;
-            int step = 28;
+            int step = 30;
             int sx = bx + (bw - (nStars - 1) * step - star->mWidth) / 2;
-            if (!isGold) {
-                g->SetColorizeImages(true);
-                g->SetColor(Sexy::Color(210, 225, 245, 255));
-            }
             for (int i = 0; i < nStars; ++i) {
-                g->DrawImage(star, sx + i * step, by + 84);
+                float st = std::clamp((tStars - (float)i * 0.20f) / 0.28f, 0.0f, 1.0f);
+                if (st <= 0.01f) continue;
+                float sc = (st < 1.0f) ? (1.45f - 0.45f * st) : 1.0f;
+                int xPos = sx + i * step;
+                int yPos = by + 84;
+                g->PushState();
+                g->SetScale(sc, sc, (float)xPos + (float)star->mWidth * 0.5f, (float)yPos + (float)star->mHeight * 0.5f);
+                if (!isGold) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(Sexy::Color(210, 225, 245, 255));
+                }
+                g->DrawImage(star, xPos, yPos);
+                g->SetColorizeImages(false);
+                g->PopState();
             }
-            g->SetColorizeImages(false);
         }
         if (Sexy::ImageFont* fntBtn = GetFnt(mRes, "FONT_BUTTON")) {
             g->SetFont(fntBtn);
             std::u16string badge = isGold ? u"金牌通关" : u"银牌通关";
-            int tw = fntBtn->StringWidth(badge);
-            Sexy::Color bCol = isGold ? Sexy::Color(255, 220, 60, 255) : Sexy::Color(210, 224, 240, 255);
-            DrawShadowString(g, badge, bx + (bw - tw) / 2, by + 132, bCol);
+            Sexy::Color bCol = isGold ? Sexy::Color(255, 225, 80, 255) : Sexy::Color(220, 232, 248, 255);
+            DrawFittedShadowString(g, badge, bx + 40, bw - 80, by + 132, bCol, 0, 4, 0.75f);
         }
-        if (Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_TEXT")) {
-            g->SetFont(fntTxt);
+        if (fntBody) {
+            g->SetFont(fntBody);
             int el = (int)gl.mElapsedTime;
             int ex = gl.mConfig.expertTimeSec;
             char elBuf[16], exBuf[16];
             std::snprintf(elBuf, sizeof(elBuf), "%02d:%02d", el / 60, el % 60);
             std::snprintf(exBuf, sizeof(exBuf), "%02d:%02d", ex / 60, ex % 60);
             std::u16string rows[4] = {
-                u"用时: " + AsciiU16(elBuf) + u"  (金牌 " + AsciiU16(exBuf) + u")",
+                u"用时: " + AsciiU16(elBuf) + u" (金牌 " + AsciiU16(exBuf) + u")",
                 u"最终金币: $" + gl.FormatMoney(gl.mMoney),
                 u"收取租金: $" + gl.FormatMoney(gl.mTotalRentCollected),
                 u"拥有住宅: " + AsciiU16(std::to_string(gl.GetOwnedHouseCount())) + u" 座"
             };
-            g->SetColor(Sexy::Color(60, 38, 18, 255));
+            g->SetColor(Sexy::Color(55, 32, 14, 255));
             for (int i = 0; i < 4; ++i) {
-                int tw = fntTxt->StringWidth(rows[i]);
-                g->DrawString(rows[i], bx + (bw - tw) / 2, by + 168 + i * 26);
+                g->DrawFittedString(rows[i], bx + 34, bw - 68, by + 168 + i * 26, 0, 4, 0.72f);
             }
         }
+        g->PopState();
         return;
     }
 
-    if (Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_TEXT")) {
-        g->SetFont(fntTxt);
-        g->SetColor(Sexy::Color(60, 38, 18, 255));
-        g->WriteWordWrapped(Sexy::Rect(bx + 54, by + 162, bw - 108, 120), body, 24, 0);
+    if (fntBody) {
+        g->SetFont(fntBody);
+        g->SetColor(Sexy::Color(55, 32, 14, 255));
+        g->WriteWordWrapped(Sexy::Rect(bx + 48, by + 158, bw - 96, 120), body, 24, 0);
     }
+    g->PopState();
 }
 
 } // namespace Game

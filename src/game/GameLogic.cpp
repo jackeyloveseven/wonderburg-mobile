@@ -122,9 +122,12 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
     mActiveTab = BottomTab::GOALS;
     mPaused = false;
     mOutcome = LevelOutcome::PLAYING;
+    mOutcomeTimer = 0.0f;
+    mNextFireworkStage = 0;
     mStatusHint.clear();
     mRentEffects.clear();
     mDustPuffs.clear();
+    mFireworks.clear();
     mAgents.clear();
     mNextAgentId = 1;
     mVillagerSpawnTimer = 0.5f;
@@ -151,18 +154,7 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
         mPlots.push_back(ps);
     }
 
-    // Spawn initial workers if startWorkers > 0
-    for (int i = 0; i < mTotalWorkers; ++i) {
-        int node = mRoad.PickRandomSpawnNode();
-        CharacterAgent w;
-        w.id = mNextAgentId++;
-        w.kind = AgentKind::WORKER;
-        w.variant = 1;
-        w.state = WorkerState::IDLE_ON_ROAD;
-        w.pos = mRoad.mNodes.empty() ? Vec2f{527.0f, 280.0f} : mRoad.mNodes[node];
-        w.speed = 110.0f;
-        mAgents.push_back(w);
-    }
+    // Workers remain off-map until dispatched to a job (matching original Wonderburg)
 
     // Init goals
     mGoals.clear();
@@ -191,9 +183,9 @@ void GameLogic::InitLevel(int levelIdx, bool skipTutorial) {
 
 void GameLogic::SpawnInitialVillagers() {
     if (mRoad.IsEmpty()) return;
-    const float fracs[3] = {0.15f, 0.45f, 0.75f};
+    const float fracs[5] = {0.12f, 0.30f, 0.50f, 0.70f, 0.88f};
     int nSpawn = std::max(1, (int)mRoad.mEdgeSpawnNodes.size());
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 5; ++i) {
         int startNode = mRoad.mEdgeSpawnNodes.empty() ? (i % (int)mRoad.mNodes.size()) : mRoad.mEdgeSpawnNodes[i % nSpawn];
         int endNode = mRoad.PickRandomSpawnNode(startNode);
         CharacterAgent v;
@@ -272,7 +264,35 @@ void GameLogic::SpawnWorkerAgent(int spawnNode, int targetPlot) {
 }
 
 void GameLogic::Update(float dt) {
-    if (mPaused || mOutcome != LevelOutcome::PLAYING) {
+    if (mOutcome != LevelOutcome::PLAYING) {
+        mOutcomeTimer += dt;
+        if (mOutcome == LevelOutcome::WON_GOLD || mOutcome == LevelOutcome::WON_SILVER) {
+            if (mNextFireworkStage == 0 && mOutcomeTimer >= 0.30f) {
+                SpawnFireworkBurst(310.0f, 210.0f);
+                mNextFireworkStage = 1;
+            } else if (mNextFireworkStage == 1 && mOutcomeTimer >= 0.65f) {
+                SpawnFireworkBurst(720.0f, 190.0f);
+                mNextFireworkStage = 2;
+            } else if (mNextFireworkStage == 2 && mOutcomeTimer >= 1.05f) {
+                SpawnFireworkBurst(512.0f, 150.0f);
+                mNextFireworkStage = 3;
+            } else if (mNextFireworkStage == 3 && mOutcomeTimer >= 1.65f) {
+                SpawnFireworkBurst(260.0f, 260.0f);
+                SpawnFireworkBurst(770.0f, 250.0f);
+                mNextFireworkStage = 4;
+            }
+            for (int i = (int)mFireworks.size() - 1; i >= 0; --i) {
+                auto& fw = mFireworks[i];
+                fw.age += dt;
+                fw.x += fw.vx * dt;
+                fw.y += fw.vy * dt;
+                fw.vy += 180.0f * dt;
+                if (fw.age >= fw.life) mFireworks.erase(mFireworks.begin() + i);
+            }
+        }
+        return;
+    }
+    if (mPaused) {
         if (mTutorial.active) mTutorial.bounceTime += dt;
         return;
     }
@@ -360,10 +380,6 @@ void GameLogic::UpdateDeliveries(float dt) {
             mTotalWorkers += cnt;
             mFreeWorkers += cnt;
             mTotalWorkersHired += cnt;
-            for (int i = 0; i < cnt; ++i) {
-                int sNode = mRoad.PickRandomSpawnNode();
-                SpawnWorkerAgent(sNode, -1);
-            }
             PlaySfx("SOUND_GAME_ORDER_READY");
             if (mTutorial.active && mTutorial.step == 12) {
                 mTutorial.step = 13;
@@ -570,13 +586,14 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         p.doorPos = {p.pos.x + (float)dOff.x, p.pos.y + (float)dOff.y};
     }
 
-    // Release assigned workers back onto the road
+    // Send assigned workers back out to the road edge to leave the map
     for (auto& a : mAgents) {
         if (a.kind == AgentKind::WORKER && a.targetPlotIdx == p.index) {
             a.targetPlotIdx = -1;
-            a.state = WorkerState::IDLE_ON_ROAD;
-            int randNode = mRoad.mNodes.empty() ? 0 : (std::rand() % (int)mRoad.mNodes.size());
-            a.path = mRoad.FindRoadPath(a.pos, mRoad.mNodes.empty() ? a.pos : mRoad.mNodes[randNode]);
+            a.state = WorkerState::WALKING_OUT;
+            a.pos = p.doorPos;
+            int edgeNode = mRoad.PickRandomSpawnNode();
+            a.path = mRoad.FindRoadPath(a.pos, mRoad.mNodes.empty() ? a.pos : mRoad.mNodes[edgeNode]);
             a.pathIdx = 0;
             mFreeWorkers++;
         }
@@ -607,10 +624,11 @@ void GameLogic::UpdateAgents(float dt) {
             mAgents.erase(mAgents.begin() + i);
             continue;
         }
+        if (a.tapCooldown > 0.0f) a.tapCooldown = std::max(0.0f, a.tapCooldown - dt);
+        if (a.jumpTimer > 0.0f) a.jumpTimer = std::max(0.0f, a.jumpTimer - dt);
 
         if (a.kind == AgentKind::WORKER && a.state == WorkerState::WORKING) {
             a.hammerTimer += dt;
-            a.animFrame = std::fmod(a.hammerTimer * 10.0f, 12.0f);
             continue;
         }
 
@@ -645,11 +663,12 @@ void GameLogic::UpdateAgents(float dt) {
                     a.state = WorkerState::WORKING;
                     a.dir = CharDir::TOP;
                     mPlots[a.targetPlotIdx].arrivedWorkers++;
+                } else if (a.state == WorkerState::WALKING_OUT) {
+                    a.active = false;
                 } else if (a.state == WorkerState::WALKING_IN || a.state == WorkerState::IDLE_ON_ROAD) {
                     a.state = WorkerState::IDLE_ON_ROAD;
                     a.idleTimer -= dt;
                     if (a.idleTimer <= 0.0f && !mRoad.mNodes.empty()) {
-                        // Stroll gently between internal road nodes (staying visible on the street!)
                         int nextNode = std::rand() % (int)mRoad.mNodes.size();
                         a.path = mRoad.FindRoadPath(a.pos, mRoad.mNodes[nextNode]);
                         a.pathIdx = 0;
@@ -666,12 +685,58 @@ void GameLogic::UpdateVillagerSpawner(float dt) {
     for (const auto& a : mAgents) {
         if (a.kind == AgentKind::VILLAGER && a.active) villagerCount++;
     }
-    if (villagerCount < 4) {
+    if (villagerCount < 5) {
         mVillagerSpawnTimer -= dt;
         if (mVillagerSpawnTimer <= 0.0f) {
             SpawnVillagerAgent();
-            mVillagerSpawnTimer = 1.2f + (float)(std::rand() % 15) * 0.1f;
+            mVillagerSpawnTimer = 0.8f + (float)(std::rand() % 10) * 0.1f;
         }
+    }
+}
+
+bool GameLogic::TapVillagerAt(int x, int y) {
+    for (auto& a : mAgents) {
+        if (a.kind == AgentKind::VILLAGER && a.active && a.tapCooldown <= 0.0f) {
+            float dx = (float)x - a.pos.x;
+            float dy = (float)y - (a.pos.y - 24.0f);
+            if (dx * dx + dy * dy <= 34.0f * 34.0f) {
+                a.tapCooldown = 8.0f;
+                a.jumpTimer = 0.45f;
+                int tip = 50 + (std::rand() % 3) * 50;
+                mMoney += tip;
+                FloatingRentEffect fx;
+                fx.pos = {a.pos.x, a.pos.y - 42.0f};
+                fx.amount = tip;
+                mRentEffects.push_back(fx);
+                PlaySfx("SOUND_GAME_GET_RENT");
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void GameLogic::SpawnFireworkBurst(float cx, float cy) {
+    static const uint8_t pal[5][3] = {
+        {255, 225, 75}, {255, 110, 95}, {110, 235, 255}, {160, 255, 120}, {255, 145, 245}
+    };
+    int ci = std::rand() % 5;
+    for (int i = 0; i < 18; ++i) {
+        float ang = (float)i * (6.2831853f / 18.0f) + (float)(std::rand() % 10) * 0.03f;
+        float spd = 95.0f + (float)(std::rand() % 115);
+        VictoryFirework fw;
+        fw.x = cx;
+        fw.y = cy;
+        fw.vx = std::cos(ang) * spd;
+        fw.vy = std::sin(ang) * spd - 35.0f;
+        fw.age = 0.0f;
+        fw.life = 0.85f + (float)(std::rand() % 45) * 0.01f;
+        fw.scale = 0.55f + (float)(std::rand() % 40) * 0.01f;
+        fw.r = pal[(ci + (i % 2)) % 5][0];
+        fw.g = pal[(ci + (i % 2)) % 5][1];
+        fw.b = pal[(ci + (i % 2)) % 5][2];
+        fw.isStar = (i % 3 == 0);
+        mFireworks.push_back(fw);
     }
 }
 
@@ -909,6 +974,9 @@ void GameLogic::EvaluateGoals() {
 
     if (allDone && mOutcome == LevelOutcome::PLAYING) {
         mOutcome = (mElapsedTime <= (float)mConfig.expertTimeSec) ? LevelOutcome::WON_GOLD : LevelOutcome::WON_SILVER;
+        mOutcomeTimer = 0.0f;
+        mNextFireworkStage = 0;
+        SpawnFireworkBurst(512.0f, 220.0f);
         PlaySfx("SOUND_UI_LEVEL_COMPLETED");
         int status = (mOutcome == LevelOutcome::WON_GOLD) ? 2 : 1;
         auto& prof = ProfileMgr::Inst();
@@ -1109,22 +1177,8 @@ bool GameLogic::DeclineOffer(int plotIdx) {
 }
 
 void GameLogic::DispatchWorkersToPlot(PlotState& p, int count) {
-    int assigned = 0;
-    // Prefer existing idle workers on the road!
-    for (auto& a : mAgents) {
-        if (assigned >= count) break;
-        if (a.kind == AgentKind::WORKER && a.state == WorkerState::IDLE_ON_ROAD) {
-            a.state = WorkerState::WALKING_TO_JOB;
-            a.targetPlotIdx = p.index;
-            a.path = mRoad.FindRoadPath(a.pos, p.doorPos);
-            a.pathIdx = 0;
-            assigned++;
-        }
-    }
-    // Fallback if any worker wasn't spawned yet
-    while (assigned < count) {
+    for (int i = 0; i < count; ++i) {
         SpawnWorkerAgent(mRoad.PickRandomSpawnNode(), p.index);
-        assigned++;
     }
     mFreeWorkers = std::max(0, mFreeWorkers - count);
 }

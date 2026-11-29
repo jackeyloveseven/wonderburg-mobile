@@ -14,11 +14,14 @@ public:
     MapScreen* mMapScreen = nullptr;
     Board* mBoard = nullptr;
     ComicsScreen* mComicsScreen = nullptr;
+    bool mInInit = true;
 
     ~WonderburgApp() override;
     void OnInitDone() override;
     int RunSelfTest() override;
     void RunScriptCommand(const std::string& cmd) override;
+    void OnDrawSideWings(int outW, int outH, float offX, float dstW, float scale) override;
+    bool OnSideWingClick(bool isRightWing, int wx, int wy, int outW, int outH, float offX, float dstW, float scale) override;
 
     void ShowMainScreen(bool fadeIn = false, bool playIntro = true);
     void ShowMapScreen();

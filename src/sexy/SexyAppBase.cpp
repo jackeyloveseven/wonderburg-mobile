@@ -31,6 +31,13 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
             mHasClick = true;
             mClickX = std::atoi(argv[++i]);
             mClickY = std::atoi(argv[++i]);
+        } else if (a == "--aspect" && i + 1 < argc) {
+            std::string sp = argv[++i];
+            size_t col = sp.find(':');
+            if (col != std::string::npos) {
+                mAspectW = std::atoi(sp.substr(0, col).c_str());
+                mAspectH = std::atoi(sp.substr(col + 1).c_str());
+            }
         }
     }
     if (mSelfTest) mHeadless = true;
@@ -114,30 +121,40 @@ void SexyAppBase::WindowToLogical(int wx, int wy, int& lx, int& ly) const {
     ly = static_cast<int>((wy - offY) / scale);
 }
 
-void SexyAppBase::PresentToWindow() {
-    SDL_SetRenderTarget(mRenderer, nullptr);
-    int outW = LOGICAL_W, outH = LOGICAL_H;
-    SDL_GetRendererOutputSize(mRenderer, &outW, &outH);
-    SDL_SetRenderDrawColor(mRenderer, 18, 12, 8, 255);
-    SDL_RenderClear(mRenderer);
+void SexyAppBase::DrawWidescreenBackdrop(int outW, int outH, float offX, float offY, float dstW, float dstH, float scale) {
+    if (offX <= 4.0f) return;
+    // Warm dark-oak parchment panels on both side wings (no black bars!)
+    SDL_SetRenderDrawBlendMode(mRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(mRenderer, 54, 34, 18, 255);
+    SDL_FRect leftBg{0.0f, 0.0f, offX, static_cast<float>(outH)};
+    SDL_FRect rightBg{offX + dstW, 0.0f, static_cast<float>(outW) - (offX + dstW), static_cast<float>(outH)};
+    SDL_RenderFillRectF(mRenderer, &leftBg);
+    SDL_RenderFillRectF(mRenderer, &rightBg);
 
-    float scale = std::min(static_cast<float>(outW) / LOGICAL_W, static_cast<float>(outH) / LOGICAL_H);
-    float dstW = LOGICAL_W * scale;
-    float dstH = LOGICAL_H * scale;
-    float offX = (outW - dstW) * 0.5f;
-    float offY = (outH - dstH) * 0.5f;
-
-    // Optional widescreen pillarbox ornaments when wider than 4:3
-    if (offX > 4.0f) {
-        Image* lineImg = mResourceMgr.GetImage("IMAGE_WIDESCREEN_LINE");
-        Image* ornImg = mResourceMgr.GetImage("IMAGE_WIDESCREEN_BOARD_ORNAMENT");
-        if (lineImg && lineImg->mTexture) {
-            SDL_FRect l1{offX - lineImg->mWidth * scale, 0, lineImg->mWidth * scale, dstH};
-            SDL_FRect l2{offX + dstW, 0, lineImg->mWidth * scale, dstH};
-            SDL_RenderCopyF(mRenderer, lineImg->mTexture, nullptr, &l1);
-            SDL_RenderCopyF(mRenderer, lineImg->mTexture, nullptr, &l2);
+    if (Image* tabTex = mResourceMgr.GetImage("IMAGE_TABMONEYGOALS")) {
+        if (tabTex->mTexture) {
+            SDL_SetTextureColorMod(tabTex->mTexture, 145, 118, 92);
+            SDL_SetTextureAlphaMod(tabTex->mTexture, 115);
+            SDL_RenderCopyF(mRenderer, tabTex->mTexture, nullptr, &leftBg);
+            SDL_RenderCopyF(mRenderer, tabTex->mTexture, nullptr, &rightBg);
+            SDL_SetTextureColorMod(tabTex->mTexture, 255, 255, 255);
+            SDL_SetTextureAlphaMod(tabTex->mTexture, 255);
         }
-        if (ornImg && ornImg->mTexture && offX >= 40.0f) {
+    }
+
+    Image* lineImg = mResourceMgr.GetImage("IMAGE_WIDESCREEN_LINE");
+    if (lineImg && lineImg->mTexture) {
+        SDL_FRect l1{offX - lineImg->mWidth * scale, 0, lineImg->mWidth * scale, dstH};
+        SDL_FRect l2{offX + dstW, 0, lineImg->mWidth * scale, dstH};
+        SDL_RenderCopyF(mRenderer, lineImg->mTexture, nullptr, &l1);
+        SDL_RenderCopyF(mRenderer, lineImg->mTexture, nullptr, &l2);
+    }
+
+    if (offX >= 56.0f * scale) {
+        OnDrawSideWings(outW, outH, offX, dstW, scale);
+    } else if (offX >= 40.0f) {
+        Image* ornImg = mResourceMgr.GetImage("IMAGE_WIDESCREEN_BOARD_ORNAMENT");
+        if (ornImg && ornImg->mTexture) {
             float ow = ornImg->mWidth * scale;
             float oh = ornImg->mHeight * scale;
             SDL_FRect o1{offX * 0.5f - ow * 0.5f, (outH - oh) * 0.5f, ow, oh};
@@ -146,6 +163,23 @@ void SexyAppBase::PresentToWindow() {
             SDL_RenderCopyF(mRenderer, ornImg->mTexture, nullptr, &o2);
         }
     }
+    (void)offY;
+}
+
+void SexyAppBase::PresentToWindow() {
+    SDL_SetRenderTarget(mRenderer, nullptr);
+    int outW = LOGICAL_W, outH = LOGICAL_H;
+    SDL_GetRendererOutputSize(mRenderer, &outW, &outH);
+    SDL_SetRenderDrawColor(mRenderer, 28, 18, 10, 255);
+    SDL_RenderClear(mRenderer);
+
+    float scale = std::min(static_cast<float>(outW) / LOGICAL_W, static_cast<float>(outH) / LOGICAL_H);
+    float dstW = LOGICAL_W * scale;
+    float dstH = LOGICAL_H * scale;
+    float offX = (outW - dstW) * 0.5f;
+    float offY = (outH - dstH) * 0.5f;
+
+    DrawWidescreenBackdrop(outW, outH, offX, offY, dstW, dstH, scale);
 
     SDL_FRect dst{offX, offY, dstW, dstH};
     SDL_RenderCopyF(mRenderer, mBackBuffer, nullptr, &dst);
@@ -153,6 +187,30 @@ void SexyAppBase::PresentToWindow() {
 }
 
 bool SexyAppBase::SaveScreenshotPNG(const std::string& path) {
+    if (mAspectW > 0 && mAspectH > 0) {
+        int outH = LOGICAL_H;
+        int outW = std::max(LOGICAL_W, (outH * mAspectW) / mAspectH);
+        SDL_Texture* wideTex = SDL_CreateTexture(mRenderer, SDL_PIXELFORMAT_ABGR8888,
+                                                 SDL_TEXTUREACCESS_TARGET, outW, outH);
+        if (wideTex) {
+            SDL_SetRenderTarget(mRenderer, wideTex);
+            SDL_SetRenderDrawColor(mRenderer, 28, 18, 10, 255);
+            SDL_RenderClear(mRenderer);
+            float scale = std::min(static_cast<float>(outW) / LOGICAL_W, static_cast<float>(outH) / LOGICAL_H);
+            float dstW = LOGICAL_W * scale;
+            float dstH = LOGICAL_H * scale;
+            float offX = (outW - dstW) * 0.5f;
+            float offY = (outH - dstH) * 0.5f;
+            DrawWidescreenBackdrop(outW, outH, offX, offY, dstW, dstH, scale);
+            SDL_FRect dst{offX, offY, dstW, dstH};
+            SDL_RenderCopyF(mRenderer, mBackBuffer, nullptr, &dst);
+            std::vector<uint8_t> pixels(outW * outH * 4);
+            bool ok = (SDL_RenderReadPixels(mRenderer, nullptr, SDL_PIXELFORMAT_ABGR8888, pixels.data(), outW * 4) == 0);
+            SDL_SetRenderTarget(mRenderer, nullptr);
+            SDL_DestroyTexture(wideTex);
+            if (ok) return stbi_write_png(path.c_str(), outW, outH, 4, pixels.data(), outW * 4) != 0;
+        }
+    }
     SDL_SetRenderTarget(mRenderer, mBackBuffer);
     std::vector<uint8_t> pixels(LOGICAL_W * LOGICAL_H * 4);
     if (SDL_RenderReadPixels(mRenderer, nullptr, SDL_PIXELFORMAT_ABGR8888, pixels.data(), LOGICAL_W * 4) != 0) {
@@ -187,12 +245,22 @@ int SexyAppBase::Run() {
                 if (tok.rfind("wait:", 0) == 0) {
                     int ticks = std::atoi(tok.c_str() + 5);
                     for (int t = 0; t < ticks; ++t) {
+                        if (mPendingTransition) {
+                            auto fn = std::move(mPendingTransition);
+                            mPendingTransition = nullptr;
+                            fn();
+                        }
                         mWidgetMgr.Update();
                         mWidgetMgr.UpdateF(1.0f);
                         ++mUpdateCnt;
                     }
                 } else if (!tok.empty()) {
                     RunScriptCommand(tok);
+                    if (mPendingTransition) {
+                        auto fn = std::move(mPendingTransition);
+                        mPendingTransition = nullptr;
+                        fn();
+                    }
                 }
             }
         }
@@ -225,6 +293,11 @@ int SexyAppBase::Run() {
     }
 
     while (mRunning) {
+        if (mPendingTransition) {
+            auto fn = std::move(mPendingTransition);
+            mPendingTransition = nullptr;
+            fn();
+        }
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) {
@@ -234,6 +307,25 @@ int SexyAppBase::Run() {
                 WindowToLogical(ev.motion.x, ev.motion.y, lx, ly);
                 mWidgetMgr.MouseMove(lx, ly);
             } else if (ev.type == SDL_MOUSEBUTTONDOWN) {
+                int winW = LOGICAL_W, winH = LOGICAL_H;
+                SDL_GetWindowSize(mWindow, &winW, &winH);
+                float scale = std::min(static_cast<float>(winW) / LOGICAL_W, static_cast<float>(winH) / LOGICAL_H);
+                float dstW = LOGICAL_W * scale;
+                float offX = (winW - dstW) * 0.5f;
+                if (ev.button.button == SDL_BUTTON_LEFT && offX >= 56.0f * scale &&
+                    (ev.button.x < offX || ev.button.x > offX + dstW)) {
+                    int outW = winW, outH = winH;
+                    SDL_GetRendererOutputSize(mRenderer, &outW, &outH);
+                    float sx = (winW > 0) ? (float)outW / (float)winW : 1.0f;
+                    float sy = (winH > 0) ? (float)outH / (float)winH : 1.0f;
+                    float oScale = std::min((float)outW / LOGICAL_W, (float)outH / LOGICAL_H);
+                    float oDstW = LOGICAL_W * oScale;
+                    float oOffX = (outW - oDstW) * 0.5f;
+                    bool isRight = (ev.button.x > offX + dstW);
+                    if (OnSideWingClick(isRight, (int)(ev.button.x * sx), (int)(ev.button.y * sy), outW, outH, oOffX, oDstW, oScale)) {
+                        continue;
+                    }
+                }
                 int lx = 0, ly = 0;
                 WindowToLogical(ev.button.x, ev.button.y, lx, ly);
                 mWidgetMgr.MouseDown(lx, ly, ev.button.button == SDL_BUTTON_RIGHT ? 1 : 0);

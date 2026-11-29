@@ -89,8 +89,22 @@ struct CharacterAgent {
     int targetPlotIdx = -1;
     float idleTimer = 0.0f;
     float hammerTimer = 0.0f;
+    float tapCooldown = 0.0f;
+    float jumpTimer = 0.0f;
     int spawnNode = 0;
     bool active = true;
+};
+
+struct VictoryFirework {
+    float x = 0.0f;
+    float y = 0.0f;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float age = 0.0f;
+    float life = 1.0f;
+    float scale = 0.7f;
+    uint8_t r = 255, g = 220, b = 80;
+    bool isStar = false;
 };
 
 struct GoalRuntime {

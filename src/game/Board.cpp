@@ -330,6 +330,18 @@ void Board::RebuildActionButtons() {
                      anySpecial ? u"建造功能建筑" : u"功能建筑 (后续关卡解锁)",
                      anySpecial ? lgN : lgDis, anySpecial ? lgO : lgDis, anySpecial ? lgD : lgDis,
                      esIcons, anySpecial ? 2 : 4, x, slotY, !anySpecial);
+        // Horizontally center PLOT_ROOT buttons inside [214, 822] (center = 518)
+        if (!mActionBtns.empty()) {
+            int totalW = 0;
+            for (size_t i = 0; i < mActionBtns.size(); ++i) {
+                totalW += mActionBtns[i].btn->mWidth + (i + 1 < mActionBtns.size() ? 10 : 0);
+            }
+            int cx = 518 - totalW / 2;
+            for (auto& a : mActionBtns) {
+                a.btn->mX = cx;
+                cx += a.btn->mWidth + 10;
+            }
+        }
     } else if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
         Sexy::Image* smN = res->GetImage("IMAGE_BTN_BUILDINGS_SM");
         Sexy::Image* smO = res->GetImage("IMAGE_BTN_BUILDINGS_SM_OVER");
@@ -477,6 +489,18 @@ void Board::RebuildActionButtons() {
             AddActionBtn(BTN_ACT_DEMOLISH, acts ? acts[4] : u"拆除", u"", u"拆除建筑",
                          res->GetImage("IMAGE_BTN_BUILDING5"), res->GetImage("IMAGE_BTN_BUILDING5_OVER"),
                          res->GetImage("IMAGE_BTN_BUILDING5_DOWN"), nullptr, -1, x, slotY);
+            // Horizontally center PLOT_BUILDING action row inside [214, 822] (center = 518)
+            if (!mActionBtns.empty()) {
+                int totalW = 0;
+                for (size_t i = 0; i < mActionBtns.size(); ++i) {
+                    totalW += mActionBtns[i].btn->mWidth + (i + 1 < mActionBtns.size() ? 8 : 0);
+                }
+                int cx = 518 - totalW / 2;
+                for (auto& a : mActionBtns) {
+                    a.btn->mX = cx;
+                    cx += a.btn->mWidth + 8;
+                }
+            }
         }
     }
     UpdateLeftPanelInfo();
@@ -655,15 +679,19 @@ void Board::UpdateTabPositions() {
 
 void Board::UpdateModalButtons() {
     auto& gl = GameLogic::Inst();
-    bool show = mShowPauseModal || gl.mOutcome != LevelOutcome::PLAYING;
+    bool showVictory = (gl.mOutcome == LevelOutcome::WON_GOLD || gl.mOutcome == LevelOutcome::WON_SILVER) &&
+                       (gl.mOutcomeTimer >= 1.25f);
+    bool showLoss = (gl.mOutcome == LevelOutcome::LOST_TIMEOUT);
+    bool show = mShowPauseModal || showVictory || showLoss;
+    bool hideHud = mShowPauseModal || (gl.mOutcome != LevelOutcome::PLAYING);
     for (int i = 0; i < 4; ++i) {
-        if (mTabBtns[i]) mTabBtns[i]->mVisible = !show && (i < 3 || gl.mConfig.levelIdx > 0);
+        if (mTabBtns[i]) mTabBtns[i]->mVisible = !hideHud && (i < 3 || gl.mConfig.levelIdx > 0);
     }
-    if (mMenuBtn) mMenuBtn->mVisible = !show;
+    if (mMenuBtn) mMenuBtn->mVisible = !hideHud;
     for (auto& a : mActionBtns) {
-        if (a.btn) a.btn->mVisible = !show;
+        if (a.btn) a.btn->mVisible = !hideHud;
     }
-    if (mSkipTutBtn) mSkipTutBtn->mVisible = !show && gl.mTutorial.active;
+    if (mSkipTutBtn) mSkipTutBtn->mVisible = !hideHud && gl.mTutorial.active;
 
     for (int i = 0; i < 3; ++i) mModalBtns[i]->mVisible = false;
     if (!show) return;
@@ -695,10 +723,11 @@ void Board::UpdateModalButtons() {
 }
 
 void Board::UpdateF(float dtFrac) {
-    float dt = dtFrac * 0.01f;
+    float rawDt = dtFrac * 0.01f;
+    float dt = rawDt * (float)std::clamp(mApp ? mApp->mGameSpeedMul : 1, 1, 3);
     auto& gl = GameLogic::Inst();
     mGearAngle += dt * 1.4f;
-    mBounceTime += dt;
+    mBounceTime += rawDt;
 
     BottomTab prevTab = gl.mActiveTab;
     int prevPlot = gl.mSelectedPlot;
@@ -1096,6 +1125,7 @@ void Board::MouseDown(int x, int y, int btn) {
         UpdateTabPositions();
         RebuildActionButtons();
     } else if (y < 598) {
+        if (gl.TapVillagerAt(x, y)) return;
         gl.SelectPlot(-1);
         UpdateTabPositions();
         RebuildActionButtons();
@@ -1151,10 +1181,12 @@ void Board::ButtonDepress(int id) {
                 RebuildActionButtons();
             } else if (id == BTN_MODAL_3) {
                 mApp->ShowMapScreen();
+                return;
             }
         } else {
             if (id == BTN_MODAL_1 && gl.mOutcome != LevelOutcome::LOST_TIMEOUT) {
                 mApp->ShowMapScreen();
+                return;
             } else {
                 int lv = gl.mConfig.levelIdx;
                 gl.InitLevel(lv, false);
