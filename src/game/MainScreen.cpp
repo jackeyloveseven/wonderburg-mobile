@@ -71,12 +71,13 @@ static void DrawAspectFill(Sexy::Graphics* g, Sexy::Image* img, int dstW, int ds
     g->DrawImageStretched(img, Sexy::Rect(rx, ry, rw, rh), Sexy::Rect(0, 0, img->mWidth, img->mHeight));
 }
 
-static void DrawCatFlipped(Sexy::Graphics* g, Sexy::Image* img, float cx, float cy, float scX, float scY, double rot = 0.0) {
+static void DrawCatFlipped(Sexy::Graphics* g, Sexy::Image* img, float cx, float cy, float scX, float scY,
+                           double rot = 0.0, const Sexy::Rect* src = nullptr) {
     if (!img) return;
     Sexy::Transform tr;
     tr.Scale(scX, scY);
     if (std::fabs(rot) > 0.001) tr.RotateRad((float)rot);
-    g->DrawImageTransformF(img, tr, cx, cy);
+    g->DrawImageTransformF(img, tr, cx, cy, src);
 }
 
 } // namespace
@@ -682,49 +683,51 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
 
     const int sceneRight = mWidth - 390;
 
-    // Horizon watercolor trees & flower bush
+    // Horizon 3D woodland trees framing the sunlit meadow square
     if (auto* tr1 = mRes->GetImage("IMAGE_MEOW_TREE_1")) {
-        g->DrawImage(tr1, 24, 178);
+        g->DrawImage(tr1, 22, 224);
     }
     if (auto* tr2 = mRes->GetImage("IMAGE_MEOW_TREE_2")) {
-        if (sceneRight > 740) g->DrawImage(tr2, sceneRight - 140, 172);
+        if (sceneRight > 740) g->DrawImage(tr2, sceneRight - 150, 218);
     }
 
-    // Cozy hand-painted cat village houses nestled in sunlit meadow (scales naturally with widescreen!)
+    // Cozy 3D clay toy cat village houses firmly grounded on the sunlit plaza above the cobblestone avenue
     auto drawVillageHouse = [&](const char* imgId, int x, int y, float sc) {
         auto* im = mRes->GetImage(imgId);
         if (!im) return;
         int dw = (int)std::round(im->mWidth * sc);
         int dh = (int)std::round(im->mHeight * sc);
-        if (auto* glow = mRes->GetImage("IMAGE_MEOW_PLOT_GLOW")) {
+        if (auto* sh = mRes->GetImage("IMAGE_MEOW_SOFT_SHADOW")) {
             g->SetColorizeImages(true);
-            g->SetColor(Sexy::Color(48, 72, 28, 75));
-            g->DrawImageStretched(glow, Sexy::Rect(x + 12, y + dh - 78, dw - 24, 78),
-                                  Sexy::Rect(0, 0, glow->mWidth, glow->mHeight));
+            g->SetColor(Sexy::Color(255, 255, 255, 110));
+            DrawCatFlipped(g, sh, (float)x + (float)dw * 0.5f, (float)y + 194.0f * sc,
+                           (128.0f * sc) / std::max(1, sh->mWidth), (36.0f * sc) / std::max(1, sh->mHeight));
             g->SetColorizeImages(false);
         }
         g->DrawImageStretched(im, Sexy::Rect(x, y, dw, dh), Sexy::Rect(0, 0, im->mWidth, im->mHeight));
     };
 
-    drawVillageHouse("IMAGE_MEOW_HOUSE_5", 66, 214, 1.02f);
-    drawVillageHouse("IMAGE_MEOW_HOUSE_1", 344, 240, 0.96f);
+    drawVillageHouse("IMAGE_MEOW_HOUSE_5", 66, 286, 1.06f);
+    drawVillageHouse("IMAGE_MEOW_HOUSE_1", 342, 314, 1.04f);
     if (sceneRight >= 880) {
-        drawVillageHouse("IMAGE_MEOW_HOUSE_2", 614, 224, 0.96f);
+        drawVillageHouse("IMAGE_MEOW_HOUSE_2", 614, 294, 1.04f);
     }
     if (sceneRight >= 1140) {
-        drawVillageHouse("IMAGE_MEOW_SHOP_SPECIAL", 878, 238, 0.95f);
+        drawVillageHouse("IMAGE_MEOW_SHOP_SPECIAL", 864, 300, 1.12f);
     }
 
-    // Strolling genuine watercolor street cats on foreground sunlit path
+    // Strolling animated 3D plush villager cats along the sunny cobblestone foreground road
     float spanW = (float)std::max(520, sceneRight - 80);
-    struct StrollCat { const char* id; float basePhase; float y; float spd; bool right; };
+    struct StrollCat { const char* walkId; const char* fallbackId; float basePhase; float y; float spd; bool right; };
     const StrollCat cats[3] = {
-        {"IMAGE_MEOW_CAT_V1", 0.15f, 566.0f, 24.0f, true},
-        {"IMAGE_MEOW_CAT_V2", 0.55f, 608.0f, 19.0f, false},
-        {"IMAGE_MEOW_CAT_V3", 0.82f, 582.0f, 22.0f, true},
+        {"IMAGE_MEOW_CAT_V1_SIDE_WALK", "IMAGE_MEOW_CAT_V1", 0.15f, 586.0f, 24.0f, true},
+        {"IMAGE_MEOW_CAT_V2_SIDE_WALK", "IMAGE_MEOW_CAT_V2", 0.55f, 608.0f, 19.0f, false},
+        {"IMAGE_MEOW_CAT_V3_SIDE_WALK", "IMAGE_MEOW_CAT_V3", 0.82f, 594.0f, 22.0f, true},
     };
     for (int i = 0; i < 3; ++i) {
-        auto* cim = mRes->GetImage(cats[i].id);
+        auto* strip = mRes->GetImage(cats[i].walkId);
+        bool useStrip = (strip && strip->mWidth >= 512);
+        auto* cim = useStrip ? strip : mRes->GetImage(cats[i].fallbackId);
         if (!cim) continue;
         float raw = std::fmod(cats[i].basePhase * spanW + mMeowAnimTime * cats[i].spd, spanW * 2.0f);
         bool goingRight = (raw < spanW);
@@ -734,33 +737,44 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
             goingRight = !goingRight;
         }
         float bob = std::fabs(std::sin(mMeowAnimTime * 4.5f + i * 1.7f)) * 4.0f;
-        float footY = cats[i].y + 30.0f;
-        g->SetColor(Sexy::Color(34, 56, 20, 26));
-        g->FillRect(Sexy::Rect((int)cx - 19, (int)footY - 3, 38, 6));
-        g->SetColor(Sexy::Color(34, 56, 20, 38));
-        g->FillRect(Sexy::Rect((int)cx - 13, (int)footY - 2, 26, 4));
-        DrawCatFlipped(g, cim, cx, cats[i].y - bob, goingRight ? 0.78f : -0.78f, 0.78f,
-                       std::sin(mMeowAnimTime * 4.5f + i) * 0.04);
+        float footY = cats[i].y + 28.0f;
+        if (auto* shImg = mRes->GetImage("IMAGE_MEOW_SOFT_SHADOW")) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 255, 255, 88));
+            DrawCatFlipped(g, shImg, cx, footY, 44.0f / std::max(1, shImg->mWidth), 14.0f / std::max(1, shImg->mHeight));
+            g->SetColorizeImages(false);
+        }
+        if (useStrip) {
+            int cel = ((int)std::floor(mMeowAnimTime * 6.0f + i * 1.3f)) % 4;
+            Sexy::Rect src(cel * 128, 0, 128, 128);
+            DrawCatFlipped(g, cim, cx, cats[i].y - bob, goingRight ? 0.66f : -0.66f, 0.66f,
+                           std::sin(mMeowAnimTime * 4.5f + i) * 0.04, &src);
+        } else {
+            DrawCatFlipped(g, cim, cx, cats[i].y - bob, goingRight ? 0.78f : -0.78f, 0.78f,
+                           std::sin(mMeowAnimTime * 4.5f + i) * 0.04);
+        }
     }
 
     // Hero Orange Hardhat Carpenter Cat greeting the Mayor in sunlit foreground
     int menuCardX = mWidth - 344 - 28;
-    float heroX = std::min((float)(sceneRight - 140), 460.0f);
-    float heroY = 526.0f + std::sin(mMeowAnimTime * 3.0f) * 3.0f;
+    float heroX = std::min((float)(sceneRight - 115), 516.0f);
+    float heroY = 562.0f + std::sin(mMeowAnimTime * 3.0f) * 3.0f;
     if (auto* hero = mRes->GetImage("IMAGE_MEOW_CAT_HERO")) {
-        g->SetColor(Sexy::Color(34, 56, 20, 28));
-        g->FillRect(Sexy::Rect((int)heroX - 34, 590, 68, 9));
-        g->SetColor(Sexy::Color(34, 56, 20, 42));
-        g->FillRect(Sexy::Rect((int)heroX - 24, 592, 48, 5));
-        DrawCatFlipped(g, hero, heroX, heroY, 0.92f, 0.92f, std::sin(mMeowAnimTime * 2.4f) * 0.03);
+        if (auto* shImg = mRes->GetImage("IMAGE_MEOW_SOFT_SHADOW")) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 255, 255, 92));
+            DrawCatFlipped(g, shImg, heroX, 620.0f, 82.0f / std::max(1, shImg->mWidth), 22.0f / std::max(1, shImg->mHeight));
+            g->SetColorizeImages(false);
+        }
+        DrawCatFlipped(g, hero, heroX, heroY, 0.90f, 0.90f, std::sin(mMeowAnimTime * 2.4f) * 0.03);
     }
     if (!mShowOptionsModal && !mShowingCredits) {
         if (auto* pill = mRes->GetImage("IMAGE_MEOW_PILL_HUD")) {
             auto* fTxt = mRes->GetFont("FONT_MEOW_TXT");
             std::u16string greet = u"镇长好喵！今天盖哪座新猫屋？";
             int bw = 286, bh = 44;
-            int bx = std::max(12, std::min((int)heroX + 68, menuCardX - bw - 18));
-            int by = 492 + (int)(std::sin(mMeowAnimTime * 2.6f) * 2.0f);
+            int bx = std::max(12, std::min((int)heroX + 74, menuCardX - bw - 18));
+            int by = 498 + (int)(std::sin(mMeowAnimTime * 2.6f) * 2.0f);
             DrawHorizontalPill(g, pill, Sexy::Rect(bx, by, bw, bh));
             if (fTxt) {
                 g->SetFont(fTxt);

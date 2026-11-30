@@ -105,6 +105,7 @@ public:
     void ApplyCatEconomyNames(EconomyConfig& econ) const;
     std::u16string LocalizeTutorialText(int step, const std::u16string& orig) const;
     Sexy::Image* GetHouseImage(Sexy::ResourceManager* res, int bldgType) const;
+    Sexy::Image* GetHouseGlowImage(Sexy::ResourceManager* res, int bldgType) const;
     Sexy::Image* GetPlotImage(Sexy::ResourceManager* res, const PlotState& p) const;
 
     PlotOrientation GetPlotOrientation(const GameLogic& gl, int plotIdx) const;
@@ -134,6 +135,7 @@ private:
     void DrawCatVillager(Sexy::Graphics* g, Sexy::ResourceManager* res, const CharacterAgent& a, float animTime) const;
     void DrawCatWorker(Sexy::Graphics* g, Sexy::ResourceManager* res, float cx, float cy,
                        bool working, float phase, bool flipLeft, float hopY = 0.0f) const;
+    void ComputeExteriorLight(float& outAmbR, float& outAmbG, float& outAmbB, float& outWarmLight) const;
 };
 
 } // namespace Game

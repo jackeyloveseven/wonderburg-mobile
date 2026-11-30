@@ -234,14 +234,11 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelCon
     }
 
     SetZoomMode(0, true);
-    {
+    if (!(IsWideLayout() && meow)) {
         const auto& gl = GameLogic::Inst();
-        float fx = 512.0f, fy = 315.0f;
-        if (!(IsWideLayout() && meow)) {
-            fy = 250.0f;
-            for (const auto& p : gl.mPlots) {
-                if (p.isOwned) { fx = p.pos.x + 128.0f; fy = p.pos.y + 128.0f; break; }
-            }
+        float fx = 512.0f, fy = 250.0f;
+        for (const auto& p : gl.mPlots) {
+            if (p.isOwned) { fx = p.pos.x + 128.0f; fy = p.pos.y + 128.0f; break; }
         }
         FocusWorldPoint(fx, fy, true);
     }
@@ -1074,10 +1071,18 @@ void Board::SetZoomMode(int mode, bool instant) {
     mZoomMode = ((mode % 3) + 3) % 3;
     const bool meow = MeowburgTheme::Inst().mEnabled;
     float fitW = (float)WorldViewW() / 1024.0f;
+    float meowTopY = -66.0f;
+    if (meow) {
+        const auto& plots = GameLogic::Inst().mPlots;
+        for (const auto& p : plots) {
+            meowTopY = std::min(meowTopY, p.pos.y - 16.0f);
+        }
+        meowTopY = std::max(-80.0f, meowTopY);
+    }
     if (IsWideLayout()) {
         if (meow) {
             if (mZoomMode == 0) {
-                mTargetZoom = std::clamp((float)HudTopY() / 628.0f, 0.96f, 1.02f);
+                mTargetZoom = std::clamp((float)HudTopY() / (606.0f - meowTopY), 0.88f, 0.96f);
             } else if (mZoomMode == 1) {
                 mTargetZoom = std::clamp(fitW * 0.98f, 1.24f, 1.44f);
             } else {
@@ -1092,13 +1097,13 @@ void Board::SetZoomMode(int mode, bool instant) {
     } else {
         mTargetZoom = (mZoomMode == 0) ? 1.0f : (mZoomMode == 1 ? 1.32f : 1.65f);
     }
-    mTargetZoom = std::clamp(mTargetZoom, 0.96f, 2.0f);
+    mTargetZoom = std::clamp(mTargetZoom, 0.88f, 2.0f);
     if (instant) {
         float oldCx = mCamX + (WorldViewW() / std::max(0.1f, mCamZoom)) * 0.5f;
         float oldCy = mCamY + (HudTopY() / std::max(0.1f, mCamZoom)) * 0.5f;
         mCamZoom = mTargetZoom;
         mTargetCamX = oldCx - (WorldViewW() / mCamZoom) * 0.5f;
-        mTargetCamY = (meow && mZoomMode == 0) ? -28.0f : (oldCy - (HudTopY() / mCamZoom) * 0.5f);
+        mTargetCamY = (meow && IsWideLayout() && mZoomMode == 0) ? meowTopY : (oldCy - (HudTopY() / mCamZoom) * 0.5f);
         mCamX = mTargetCamX;
         mCamY = mTargetCamY;
     }
@@ -1115,7 +1120,7 @@ void Board::SetZoomMode(int mode, bool instant) {
 void Board::ApplyPinchZoom(float delta) {
     const bool meow = MeowburgTheme::Inst().mEnabled;
     float fitW = (float)WorldViewW() / 1024.0f;
-    float minZ = meow ? (IsWideLayout() ? 0.96f : 1.0f) : (IsWideLayout() ? std::max(1.0f, fitW) : 1.0f);
+    float minZ = meow ? (IsWideLayout() ? 0.88f : 1.0f) : (IsWideLayout() ? std::max(1.0f, fitW) : 1.0f);
     float nz = std::clamp(mTargetZoom + delta, minZ, 2.0f);
     float oldCx = mTargetCamX + (WorldViewW() / std::max(0.1f, mTargetZoom)) * 0.5f;
     float oldCy = mTargetCamY + (HudTopY() / std::max(0.1f, mTargetZoom)) * 0.5f;
@@ -1145,8 +1150,15 @@ void Board::OnViewportChanged(int newW) {
 
 void Board::ClampCamera() {
     const bool meow = MeowburgTheme::Inst().mEnabled;
-    const float minY = meow ? -34.0f : 0.0f;
-    const float spanY = 630.0f - minY;
+    float minY = meow ? -66.0f : 0.0f;
+    if (meow) {
+        for (const auto& p : GameLogic::Inst().mPlots) {
+            minY = std::min(minY, p.pos.y - 16.0f);
+        }
+        minY = std::max(-80.0f, minY);
+    }
+    const float maxBottom = meow ? 614.0f : 630.0f;
+    const float spanY = maxBottom - minY;
     auto clampOne = [&](float& cx, float& cy, float z) {
         float visW = (float)WorldViewW() / std::max(0.1f, z);
         float visH = (float)HudTopY() / std::max(0.1f, z);
@@ -1158,7 +1170,7 @@ void Board::ClampCamera() {
         if (visH >= spanY) {
             cy = minY;
         } else {
-            cy = std::clamp(cy, minY, 630.0f - visH);
+            cy = std::clamp(cy, minY, maxBottom - visH);
         }
     };
     clampOne(mTargetCamX, mTargetCamY, mTargetZoom);
@@ -1387,7 +1399,8 @@ void Board::UpdateF(float dtFrac) {
 
     if (gl.mSelectedPlot != mLastFocusPlot) {
         mLastFocusPlot = gl.mSelectedPlot;
-        if (!mManualCam && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
+        if (!mManualCam && !(IsWideLayout() && MeowburgTheme::Inst().mEnabled && mZoomMode == 0) &&
+            gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
             const auto& sp = gl.mPlots[gl.mSelectedPlot];
             FocusWorldPoint(sp.pos.x + 128.0f, sp.pos.y + 128.0f, false);
         }
@@ -2182,13 +2195,13 @@ void Board::RestartCurrentLevel() {
     }
     MeowburgTheme::Inst().ResetLevelRuntime();
     SetZoomMode(0, true);
-    float fx = 512.0f, fy = (IsWideLayout() && MeowburgTheme::Inst().mEnabled) ? 315.0f : 250.0f;
     if (!(IsWideLayout() && MeowburgTheme::Inst().mEnabled)) {
+        float fx = 512.0f, fy = 250.0f;
         for (const auto& p : gl.mPlots) {
             if (p.isOwned) { fx = p.pos.x + 128.0f; fy = p.pos.y + 128.0f; break; }
         }
+        FocusWorldPoint(fx, fy, true);
     }
-    FocusWorldPoint(fx, fy, true);
     UpdateTabPositions();
     RebuildActionButtons();
     UpdateModalButtons();
