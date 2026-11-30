@@ -264,7 +264,7 @@ void GameLogic::SpawnWorkerAgent(int spawnNode, int targetPlot) {
         w.state = WorkerState::WALKING_TO_JOB;
         const auto& tp = mPlots[targetPlot];
         Vec2f doorTarget = MeowburgTheme::Inst().mEnabled
-            ? Vec2f{tp.pos.x + 128.0f, tp.pos.y + 188.0f}
+            ? MeowburgTheme::Inst().GetPlotDoorWorld(*this, targetPlot)
             : tp.doorPos;
         w.path = mRoad.FindRoadPath(w.pos, doorTarget);
     } else {
@@ -511,17 +511,17 @@ void GameLogic::UpdatePlots(float dt) {
 
         if (p.jobType != PlotJobType::NONE && p.arrivedWorkers > 0) {
             float spellMul = (mSpeedSpellTimer > 0.0f) ? 2.0f : 1.0f;
-            p.hammerPhase += dt * 7.5f * spellMul;
+            p.hammerPhase += dt * 7.8f * spellMul;
             p.dustTimer += dt;
-            if (p.dustTimer >= 0.22f) {
+            if (p.dustTimer >= 0.16f) {
                 p.dustTimer = 0.0f;
                 BoardDustPuff dp;
                 dp.x = p.pos.x + 88.0f + (float)(std::rand() % 80);
                 dp.y = p.doorPos.y - 10.0f - (float)(std::rand() % 28);
-                dp.vx = (float)((std::rand() % 30) - 15);
-                dp.vy = -18.0f - (float)(std::rand() % 16);
-                dp.duration = 0.65f;
-                dp.scale = 0.35f + 0.15f * (float)(std::rand() % 3);
+                dp.vx = (float)((std::rand() % 34) - 17);
+                dp.vy = -22.0f - (float)(std::rand() % 18);
+                dp.duration = 0.72f;
+                dp.scale = 0.42f + 0.16f * (float)(std::rand() % 3);
                 mDustPuffs.push_back(dp);
             }
             float speedMul = (1.0f + 0.35f * (float)std::max(0, p.arrivedWorkers - 1)) * spellMul;
@@ -552,6 +552,7 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         } else {
             p.graceTimer = 15.0f;
         }
+        p.starPopTimer = 0.75f;
         mTotalBuiltCount++;
     } else if (doneJob == PlotJobType::UPGRADE) {
         p.upgradeLevel = std::min(GetMaxUpgradeLevel(p), p.upgradeLevel + 1);
@@ -566,6 +567,7 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         } else {
             p.graceTimer = 15.0f;
         }
+        p.starPopTimer = 0.75f;
         mTotalRepairs++;
     } else if (doneJob == PlotJobType::DEMOLISH) {
         p.buildingType = 0;
@@ -605,7 +607,7 @@ void GameLogic::CompletePlotJob(PlotState& p) {
             a.targetPlotIdx = -1;
             a.state = WorkerState::WALKING_OUT;
             a.pos = MeowburgTheme::Inst().mEnabled
-                ? Vec2f{p.pos.x + 128.0f, p.pos.y + 188.0f}
+                ? MeowburgTheme::Inst().GetPlotDoorWorld(*this, p.index)
                 : p.doorPos;
             int edgeNode = mRoad.PickRandomSpawnNode();
             a.path = mRoad.FindRoadPath(a.pos, mRoad.mNodes.empty() ? a.pos : mRoad.mNodes[edgeNode]);
@@ -646,6 +648,10 @@ void GameLogic::UpdateAgents(float dt) {
             a.hammerTimer += dt;
             continue;
         }
+        if (a.kind == AgentKind::VILLAGER && a.idleTimer > 0.0f) {
+            a.idleTimer = std::max(0.0f, a.idleTimer - dt);
+            continue;
+        }
 
         if (a.pathIdx < (int)a.path.size()) {
             Vec2f tgt = a.path[a.pathIdx];
@@ -655,8 +661,15 @@ void GameLogic::UpdateAgents(float dt) {
             if (dist < 2.0f) {
                 a.pos = tgt;
                 a.pathIdx++;
+                if (a.kind == AgentKind::VILLAGER && a.pathIdx < (int)a.path.size() - 1 && (std::rand() % 6) == 0) {
+                    a.idleTimer = 0.40f + (float)(std::rand() % 5) * 0.10f;
+                }
             } else {
                 float wMul = (a.kind == AgentKind::WORKER && mSpeedSpellTimer > 0.0f) ? 2.0f : 1.0f;
+                if (a.kind == AgentKind::VILLAGER && MeowburgTheme::Inst().mEnabled &&
+                    MeowburgTheme::Inst().GetWeatherFactor(CatWeatherType::DRIZZLE) > 0.45f) {
+                    wMul *= 1.22f;
+                }
                 float step = std::min(dist, a.speed * wMul * dt);
                 a.pos.x += (dx / dist) * step;
                 a.pos.y += (dy / dist) * step;
@@ -665,8 +678,11 @@ void GameLogic::UpdateAgents(float dt) {
                 } else {
                     a.dir = (dy >= 0.0f) ? CharDir::BOTTOM : CharDir::TOP;
                 }
-                int maxF = (a.kind == AgentKind::WORKER) ? 12 : 8;
-                a.animFrame = std::fmod(a.animFrame + dt * (a.kind == AgentKind::WORKER ? 16.0f : 11.0f), (float)maxF);
+                if (a.kind == AgentKind::WORKER) {
+                    a.animFrame = std::fmod(a.animFrame + step * 0.14f, 12.0f);
+                } else {
+                    a.animFrame = std::fmod(a.animFrame + step * 0.125f, 4.0f);
+                }
             }
         } else {
             // Reached end of path

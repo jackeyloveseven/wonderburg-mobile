@@ -390,6 +390,32 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
     } else if (cmd == "aiforge") {
         StartCustomAILevel(7);
         return;
+    } else if (cmd.rfind("weather:", 0) == 0) {
+        int w = std::clamp(std::atoi(cmd.c_str() + 8), 0, 5);
+        MeowburgTheme::Inst().SetWeather((CatWeatherType)w, false);
+        MeowburgTheme::Inst().WarmupWeather(gl, 3.2f);
+    } else if (cmd.rfind("working:", 0) == 0) {
+        std::string rest = cmd.substr(8);
+        size_t col = rest.find(':');
+        int pi = std::atoi(rest.c_str());
+        float pct = (col != std::string::npos) ? (float)std::atof(rest.substr(col + 1).c_str()) : 66.0f;
+        if (pi >= 0 && pi < (int)gl.mPlots.size()) {
+            auto& tp = gl.mPlots[pi];
+            tp.isOwned = true;
+            tp.isForSale = false;
+            tp.jobType = PlotJobType::BUILD;
+            tp.targetBuildingType = 1;
+            tp.jobProgress = std::clamp(pct, 5.0f, 98.0f);
+            tp.arrivedWorkers = 1;
+            tp.hammerPhase = 1.25f;
+            BoardDustPuff dp;
+            dp.x = tp.pos.x + 118.0f;
+            dp.y = tp.pos.y + 158.0f;
+            dp.duration = 0.72f;
+            dp.scale = 0.65f;
+            dp.age = 0.15f;
+            gl.mDustPuffs.push_back(dp);
+        }
     } else if (cmd.rfind("zoom:", 0) == 0) {
         mBoard->SetZoomMode(std::atoi(cmd.c_str() + 5), true);
     } else if (cmd.rfind("pan:", 0) == 0) {

@@ -814,46 +814,89 @@ void Board::RebuildActionButtons() {
             }
         }
     }
-    if (IsWideLayout() && !mActionBtns.empty()) {
+    if (meow && !mActionBtns.empty()) {
+        int n = (int)mActionBtns.size();
+        if (IsWideLayout()) {
+            int areaL = 502;
+            int areaR = mWidth - 160;
+            int availW = std::max(200, areaR - areaL);
+            int gapW = 12;
+            int maxCardW = std::max(72, (availW - gapW * (n - 1)) / std::max(1, n));
+            int nw = std::clamp(maxCardW, 82, 126);
+            int nh = 124;
+            int cardY = 621;
+            if (n == 1 && mActionBtns[0].id == BTN_CANCEL_ORDER) {
+                int barW = std::clamp(availW - nw - 64, 200, 380);
+                int groupW = barW + 18 + nw;
+                int idealGX = mWidth / 2 - groupW / 2;
+                int gx = (idealGX >= areaL && idealGX + groupW <= areaR)
+                    ? idealGX
+                    : (areaL + (availW - groupW) / 2);
+                mActionBtns[0].btn->Resize(gx + barW + 18, cardY, nw, nh);
+                MeowburgTheme::Inst().mBottomDockCenterX = gx + groupW / 2;
+                MeowburgTheme::Inst().mBottomDockLeft = gx;
+                MeowburgTheme::Inst().mBottomDockWidth = groupW;
+            } else {
+                int totalW = n * nw + (n - 1) * gapW;
+                int idealX = mWidth / 2 - totalW / 2;
+                int startX = (idealX >= areaL && idealX + totalW <= areaR)
+                    ? idealX
+                    : (areaL + (availW - totalW) / 2);
+                int cx = startX;
+                for (auto& a : mActionBtns) {
+                    a.btn->Resize(cx, cardY, nw, nh);
+                    cx += nw + gapW;
+                }
+                MeowburgTheme::Inst().mBottomDockCenterX = startX + totalW / 2;
+                MeowburgTheme::Inst().mBottomDockLeft = startX;
+                MeowburgTheme::Inst().mBottomDockWidth = totalW;
+            }
+        } else {
+            int areaL = 208;
+            int areaR = 826;
+            int availW = areaR - areaL;
+            int gapW = 8;
+            int maxCardW = std::max(64, (availW - gapW * (n - 1)) / std::max(1, n));
+            int nw = std::clamp(maxCardW, 74, 110);
+            int nh = 112;
+            int cardY = 636;
+            int totalW = n * nw + (n - 1) * gapW;
+            int cx = areaL + (availW - totalW) / 2;
+            for (auto& a : mActionBtns) {
+                a.btn->Resize(cx, cardY, nw, nh);
+                cx += nw + gapW;
+            }
+            MeowburgTheme::Inst().mBottomDockCenterX = areaL + availW / 2;
+            MeowburgTheme::Inst().mBottomDockLeft = -1;
+            MeowburgTheme::Inst().mBottomDockWidth = 0;
+        }
+    } else if (meow) {
+        MeowburgTheme::Inst().mBottomDockCenterX = IsWideLayout() ? (mWidth / 2) : 517;
+        MeowburgTheme::Inst().mBottomDockLeft = -1;
+        MeowburgTheme::Inst().mBottomDockWidth = 0;
+    } else if (IsWideLayout() && !mActionBtns.empty()) {
         int areaL = 524;
         int areaR = mWidth - 160;
         int availW = std::max(200, areaR - areaL);
-        int gapW = meow ? 12 : 10;
-        if (meow) {
-            int n = (int)mActionBtns.size();
-            int maxCardW = std::max(72, (availW - gapW * (n - 1)) / std::max(1, n));
-            int nw = std::clamp(maxCardW, 82, 130);
-            int nh = 128;
-            if (n == 1 && mActionBtns[0].id == BTN_CANCEL_ORDER) {
-                mActionBtns[0].btn->Resize(areaR - nw - 8, 628, nw, nh);
-            } else {
-                int totalW = n * nw + (n - 1) * gapW;
-                int cx = areaL + (availW - totalW) / 2;
-                for (auto& a : mActionBtns) {
-                    a.btn->Resize(cx, 628, nw, nh);
-                    cx += nw + gapW;
-                }
-            }
-        } else {
-            float rawW = 0.0f;
-            for (size_t i = 0; i < mActionBtns.size(); ++i) {
-                rawW += (float)mActionBtns[i].btn->mWidth;
-            }
-            float maxScale = (availW - (float)gapW * (float)(mActionBtns.size() - 1)) / std::max(1.0f, rawW);
-            float btnScale = std::min(1.34f, maxScale);
-            int totalW = 0;
-            for (size_t i = 0; i < mActionBtns.size(); ++i) {
-                auto* b = mActionBtns[i].btn;
-                int nw = std::max(44, (int)std::round((float)b->mWidth * btnScale));
-                int nh = std::max(44, (int)std::round((float)b->mHeight * btnScale));
-                b->Resize(0, 636, nw, nh);
-                totalW += nw + (i + 1 < mActionBtns.size() ? gapW : 0);
-            }
-            int cx = areaL + (availW - totalW) / 2;
-            for (auto& a : mActionBtns) {
-                a.btn->mX = cx;
-                cx += a.btn->mWidth + gapW;
-            }
+        int gapW = 10;
+        float rawW = 0.0f;
+        for (size_t i = 0; i < mActionBtns.size(); ++i) {
+            rawW += (float)mActionBtns[i].btn->mWidth;
+        }
+        float maxScale = (availW - (float)gapW * (float)(mActionBtns.size() - 1)) / std::max(1.0f, rawW);
+        float btnScale = std::min(1.34f, maxScale);
+        int totalW = 0;
+        for (size_t i = 0; i < mActionBtns.size(); ++i) {
+            auto* b = mActionBtns[i].btn;
+            int nw = std::max(44, (int)std::round((float)b->mWidth * btnScale));
+            int nh = std::max(44, (int)std::round((float)b->mHeight * btnScale));
+            b->Resize(0, 636, nw, nh);
+            totalW += nw + (i + 1 < mActionBtns.size() ? gapW : 0);
+        }
+        int cx = areaL + (availW - totalW) / 2;
+        for (auto& a : mActionBtns) {
+            a.btn->mX = cx;
+            cx += a.btn->mWidth + gapW;
         }
     }
     UpdateLeftPanelInfo();
@@ -1639,14 +1682,15 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                 Sexy::Rect src = (a.iconCel >= 0)
                     ? a.icon->GetCelRect(a.iconCel)
                     : Sexy::Rect(0, 0, a.icon->mWidth, a.icon->mHeight);
-                int maxBoxW = bw - 28;
-                int maxBoxH = bh - 66;
+                bool hasSub = a.locked || !a.subLabel.empty();
+                int maxBoxW = bw - 26;
+                int maxBoxH = hasSub ? (bh - 66) : (bh - 48);
                 float sc = std::min((float)maxBoxW / std::max(1, src.mWidth),
                                     (float)maxBoxH / std::max(1, src.mHeight));
                 int dw = std::max(16, (int)std::round((float)src.mWidth * sc));
                 int dh = std::max(16, (int)std::round((float)src.mHeight * sc));
                 int ix = bx + (bw - dw) / 2;
-                int iy = by + 33 + (maxBoxH - dh) / 2;
+                int iy = by + 35 + (maxBoxH - dh) / 2;
                 if (a.locked) {
                     g->SetColorizeImages(true);
                     g->SetColor(Sexy::Color(180, 170, 155, 165));
@@ -1658,7 +1702,7 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             if (fntLbl && !a.titleLabel.empty()) {
                 g->SetFont(fntLbl);
                 g->SetColor(a.locked ? Sexy::Color(142, 122, 102, 255) : Sexy::Color(64, 36, 16, 255));
-                g->DrawFittedString(a.titleLabel, bx + 10, bw - 20, by + 30, 0, 2, 0.68f);
+                g->DrawFittedString(a.titleLabel, bx + 8, bw - 16, by + 27, 0, 2, 0.68f);
             }
             if (fntLbl) {
                 std::u16string sub = a.locked ? u"未解锁" : a.subLabel;
@@ -1668,7 +1712,7 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                         ? Sexy::Color(150, 128, 106, 255)
                         : (a.affordable ? Sexy::Color(162, 78, 14, 255) : Sexy::Color(198, 56, 36, 255));
                     g->SetColor(subCol);
-                    g->DrawFittedString(sub, bx + 10, bw - 20, by + bh - 20, 0, 2, 0.68f);
+                    g->DrawFittedString(sub, bx + 8, bw - 16, by + bh - 16, 0, 2, 0.68f);
                 }
             }
 
@@ -1699,15 +1743,15 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             delivText = u"正在绘制新猫屋蓝图...";
         }
         if (delivFrac >= 0.0f) {
-            int barZoneL = wide ? 536 : 340;
-            int barZoneR = wide ? (mWidth - 310) : 620;
-            if (wide && mActionBtns.size() == 1 && mActionBtns[0].id == BTN_CANCEL_ORDER && mActionBtns[0].btn) {
-                barZoneR = mActionBtns[0].btn->mX - 24;
+            int barZoneL = wide ? 506 : 210;
+            int barZoneR = wide ? (mWidth - 170) : 640;
+            if (mActionBtns.size() == 1 && mActionBtns[0].id == BTN_CANCEL_ORDER && mActionBtns[0].btn) {
+                barZoneR = mActionBtns[0].btn->mX - 18;
             }
-            int centerX = wide ? ((barZoneL + barZoneR) / 2) : 480;
-            int barW = wide ? std::clamp(barZoneR - barZoneL - 40, 220, 440) : 280;
-            int bx = centerX - barW / 2;
-            int by = 656;
+            int availBar = std::max(180, barZoneR - barZoneL);
+            int barW = wide ? std::clamp(availBar - 28, 200, 380) : 260;
+            int bx = barZoneL + (availBar - barW) / 2;
+            int by = wide ? 654 : 662;
             g->SetColor(Sexy::Color(112, 74, 42, 230));
             g->FillRect(Sexy::Rect(bx - 3, by - 3, barW + 6, 28));
             g->SetColor(Sexy::Color(252, 244, 226, 255));
@@ -1717,7 +1761,7 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             if (fntMeowBtn && !delivText.empty()) {
                 g->SetFont(fntMeowBtn);
                 g->SetColor(Sexy::Color(66, 38, 16, 255));
-                g->DrawFittedString(delivText, bx - 40, barW + 80, 718, 0, 4, 0.75f);
+                g->DrawFittedString(delivText, bx - 30, barW + 60, by + 60, 0, 4, 0.75f);
             }
         }
         return;
@@ -1892,8 +1936,10 @@ int Board::HitTestPlot(int x, int y) const {
         if (lx < 0 || lx >= 256 || ly < 0 || ly >= 256) continue;
 
         if (MeowburgTheme::Inst().mEnabled) {
+            PlotOrientation ori = MeowburgTheme::Inst().GetPlotOrientation(gl, idx);
+            int hitLx = ori.flipX ? (255 - lx) : lx;
             Sexy::Image* mImg = MeowburgTheme::Inst().GetPlotImage(res, p);
-            if (mImg && mImg->IsPixelOpaque(lx, ly, 0)) return idx;
+            if (mImg && mImg->IsPixelOpaque(hitLx, ly, 0)) return idx;
             continue;
         }
 
@@ -1980,6 +2026,9 @@ void Board::MouseMove(int x, int y) {
             } else if (lx >= 478 && lx <= 612) {
                 gl.mStatusHint = u"橘猫木匠: 空闲 " + AsciiU16(std::to_string(gl.mFreeWorkers)) + u" / " + AsciiU16(std::to_string(gl.mTotalWorkers));
                 return;
+            } else if (x >= mWidth - 316 && x <= mWidth - 158) {
+                gl.mStatusHint = u"天气: " + MeowburgTheme::Inst().GetWeatherLabel() + u" (点击切换)";
+                return;
             }
         }
     } else {
@@ -2052,6 +2101,14 @@ void Board::MouseDown(int x, int y, int btn) {
     if (gl.mTutorial.active && gl.mTutorial.waitingClick) {
         gl.PlaySfx("SOUND_UI_CLICK");
         gl.AdvanceTutorialClick();
+        return;
+    }
+
+    if (MeowburgTheme::Inst().mEnabled && IsWideLayout() &&
+        x >= mWidth - 316 && x <= mWidth - 158 && y >= 10 && y <= 60) {
+        MeowburgTheme::Inst().CycleWeather();
+        gl.PlaySfx("SOUND_UI_CLICK");
+        gl.mStatusHint = u"切换天气: " + MeowburgTheme::Inst().GetWeatherLabel();
         return;
     }
 

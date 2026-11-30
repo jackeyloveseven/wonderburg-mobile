@@ -24,12 +24,12 @@ static void DrawLightOutlineStr(Sexy::Graphics* g, const std::u16string& s, int 
 }
 
 static void DrawFlippedOrNormal(Sexy::Graphics* g, Sexy::Image* img, float cx, float cy,
-                                float scaleX, float scaleY, double rotRad = 0.0) {
+                                float scaleX, float scaleY, double rotRad = 0.0, const Sexy::Rect* src = nullptr) {
     if (!img) return;
     Sexy::Transform tr;
     tr.Scale(scaleX, scaleY);
     if (std::fabs(rotRad) > 0.001) tr.RotateRad((float)rotRad);
-    g->DrawImageTransformF(img, tr, cx, cy);
+    g->DrawImageTransformF(img, tr, cx, cy, src);
 }
 
 static void DrawSoftOvalShadow(Sexy::Graphics* g, float cx, float cy, float rx, float ry, int maxAlpha) {
@@ -50,10 +50,11 @@ static void DrawPill3Slice(Sexy::Graphics* g, Sexy::Image* img, const Sexy::Rect
     int dstCap = std::min(dst.mHeight / 2, dst.mWidth / 2);
     int dstMid = std::max(0, dst.mWidth - dstCap * 2);
     int srcMid = std::max(1, iw - srcCap * 2);
-    g->DrawImageStretched(img, Sexy::Rect(dst.mX, dst.mY, dstCap, dst.mHeight), Sexy::Rect(0, 0, srcCap, ih));
+    // 1px overlap on the middle slice avoids viewport-scale rounding slits between tiles
     if (dstMid > 0) {
-        g->DrawImageStretched(img, Sexy::Rect(dst.mX + dstCap, dst.mY, dstMid, dst.mHeight), Sexy::Rect(srcCap, 0, srcMid, ih));
+        g->DrawImageStretched(img, Sexy::Rect(dst.mX + dstCap - 1, dst.mY, dstMid + 2, dst.mHeight), Sexy::Rect(srcCap, 0, srcMid, ih));
     }
+    g->DrawImageStretched(img, Sexy::Rect(dst.mX, dst.mY, dstCap, dst.mHeight), Sexy::Rect(0, 0, srcCap, ih));
     g->DrawImageStretched(img, Sexy::Rect(dst.mX + dst.mWidth - dstCap, dst.mY, dstCap, dst.mHeight), Sexy::Rect(iw - srcCap, 0, srcCap, ih));
 }
 
@@ -118,6 +119,16 @@ int MeowburgTheme::LoadAssets(Sexy::ResourceManager* res) {
         {"IMAGE_MEOW_CAT_V1_BACK", "meowburg/cat_v1_back.png"},
         {"IMAGE_MEOW_CAT_V2_BACK", "meowburg/cat_v2_back.png"},
         {"IMAGE_MEOW_CAT_V3_BACK", "meowburg/cat_v3_back.png"},
+        {"IMAGE_MEOW_CAT_V1_SIDE_WALK", "meowburg/cat_v1_side_walk.png"},
+        {"IMAGE_MEOW_CAT_V2_SIDE_WALK", "meowburg/cat_v2_side_walk.png"},
+        {"IMAGE_MEOW_CAT_V3_SIDE_WALK", "meowburg/cat_v3_side_walk.png"},
+        {"IMAGE_MEOW_CAT_V1_FRONT_WALK", "meowburg/cat_v1_front_walk.png"},
+        {"IMAGE_MEOW_CAT_V2_FRONT_WALK", "meowburg/cat_v2_front_walk.png"},
+        {"IMAGE_MEOW_CAT_V3_FRONT_WALK", "meowburg/cat_v3_front_walk.png"},
+        {"IMAGE_MEOW_CAT_V1_BACK_WALK", "meowburg/cat_v1_back_walk.png"},
+        {"IMAGE_MEOW_CAT_V2_BACK_WALK", "meowburg/cat_v2_back_walk.png"},
+        {"IMAGE_MEOW_CAT_V3_BACK_WALK", "meowburg/cat_v3_back_walk.png"},
+        {"IMAGE_MEOW_CAT_WORKER_PAW", "meowburg/cat_worker_paw.png"},
         {"IMAGE_MEOW_SPIRIT_YARN", "meowburg/spirit_yarn.png"},
         {"IMAGE_MEOW_ROAD_STONE", "meowburg/road_stone.png"},
         {"IMAGE_MEOW_ROAD_SEG_BASE", "meowburg/road_seg_base.png"},
@@ -125,6 +136,12 @@ int MeowburgTheme::LoadAssets(Sexy::ResourceManager* res) {
         {"IMAGE_MEOW_ROAD_NODE_CAP", "meowburg/road_node_cap.png"},
         {"IMAGE_MEOW_ROAD_PAW", "meowburg/road_paw.png"},
         {"IMAGE_MEOW_COAST_SHORE", "meowburg/coast_shore.png"},
+        {"IMAGE_MEOW_WEATHER_CLOUD", "meowburg/weather_cloud.png"},
+        {"IMAGE_MEOW_WEATHER_PETAL", "meowburg/weather_petal.png"},
+        {"IMAGE_MEOW_WEATHER_LEAF", "meowburg/weather_leaf.png"},
+        {"IMAGE_MEOW_WEATHER_SNOW", "meowburg/weather_snow.png"},
+        {"IMAGE_MEOW_WEATHER_GLOW", "meowburg/weather_glow.png"},
+        {"IMAGE_MEOW_HOUSE_WARM_GLOW", "meowburg/house_warm_glow.png"},
         {"IMAGE_MEOW_PROP_TREE", "meowburg/prop_tree.png"},
         {"IMAGE_MEOW_TREE_1", "meowburg/tree_1.png"},
         {"IMAGE_MEOW_TREE_2", "meowburg/tree_2.png"},
@@ -132,6 +149,10 @@ int MeowburgTheme::LoadAssets(Sexy::ResourceManager* res) {
         {"IMAGE_MEOW_BUSH_1", "meowburg/bush_1.png"},
         {"IMAGE_MEOW_SIGN_SALE", "meowburg/sign_sale.png"},
         {"IMAGE_MEOW_LEAKY_CLOUD", "meowburg/icon_leaky_cloud.png"},
+        {"IMAGE_MEOW_FX_DUST_PUFF", "meowburg/fx_dust_puff.png"},
+        {"IMAGE_MEOW_FX_SPARKLE", "meowburg/fx_sparkle.png"},
+        {"IMAGE_MEOW_UI_DOCK_BG", "meowburg/ui_dock_bg.png"},
+        {"IMAGE_MEOW_UI_DOCK_TRIM", "meowburg/ui_dock_trim.png"},
         {"IMAGE_MEOW_ICON_WOOD", "meowburg/icon_wood_log.png"},
         {"IMAGE_MEOW_ICON_CATNIP", "meowburg/icon_catnip.png"},
         {"IMAGE_MEOW_ICON_COIN", "meowburg/icon_paw_coin.png"},
@@ -233,14 +254,302 @@ Sexy::Image* MeowburgTheme::GetPlotImage(Sexy::ResourceManager* res, const PlotS
     return GetHouseImage(res, bType);
 }
 
+PlotOrientation MeowburgTheme::GetPlotOrientation(const GameLogic& gl, int plotIdx) const {
+    PlotOrientation ori;
+    if (plotIdx < 0 || plotIdx >= (int)gl.mPlots.size()) return ori;
+    const auto& p = gl.mPlots[plotIdx];
+    int bType = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
+
+    // Unflipped doorway anchor per Meowburg building PNG (256x256 canvas)
+    int baseDoorX = 114;
+    int baseDoorY = 188;
+    int natSide = -1; // -1 = front-left door, +1 = front-right door, 0 = centered porch
+    if (bType == 0) {
+        baseDoorX = 128; baseDoorY = 184; natSide = 0;
+    } else if (bType == 1) {
+        baseDoorX = 112; baseDoorY = 188; natSide = -1;
+    } else if (bType == 2) {
+        baseDoorX = 144; baseDoorY = 184; natSide = +1;
+    } else if (bType == 3) {
+        baseDoorX = 116; baseDoorY = 188; natSide = -1;
+    } else if (bType == 4) {
+        baseDoorX = 116; baseDoorY = 188; natSide = -1;
+    } else if (bType == 5) {
+        baseDoorX = 124; baseDoorY = 186; natSide = 0;
+    } else if (bType == 6) {
+        baseDoorX = 114; baseDoorY = 188; natSide = -1;
+    } else if (bType >= 13 && bType <= 18) {
+        baseDoorX = 114; baseDoorY = 184; natSide = -1;
+    } else {
+        baseDoorX = 114; baseDoorY = 188; natSide = -1;
+    }
+
+    // Determine semantic town-street facing from nearby intersections / bends & neighbor courtyard rhythm
+    float cx = p.pos.x + 128.0f;
+    float cy = p.pos.y + 138.0f;
+    float bestPullD2 = 220.0f * 220.0f;
+    int desiredSign = ((plotIdx % 2) == 0) ? -1 : 1;
+    if (cx < 320.0f) desiredSign = 1;
+    else if (cx > 720.0f) desiredSign = -1;
+
+    for (int u = 0; u < (int)gl.mRoad.mNodes.size(); ++u) {
+        if (gl.mRoad.mAdj[u].size() < 2) continue;
+        Vec2f nd = gl.mRoad.mNodes[u];
+        float dx = nd.x - cx;
+        float dy = nd.y - cy;
+        float d2 = dx * dx + dy * dy;
+        if (std::fabs(dx) > 26.0f && d2 < bestPullD2) {
+            bestPullD2 = d2;
+            desiredSign = (dx >= 0.0f) ? 1 : -1;
+        }
+    }
+
+    if (natSide < 0) {
+        ori.flipX = (desiredSign > 0);
+    } else if (natSide > 0) {
+        ori.flipX = (desiredSign < 0);
+    } else {
+        ori.flipX = ((plotIdx % 2) == 1);
+    }
+    ori.doorRelX = ori.flipX ? (256 - baseDoorX) : baseDoorX;
+    ori.doorRelY = baseDoorY;
+    ori.doorSide = (natSide != 0) ? (ori.flipX ? -natSide : natSide) : (ori.flipX ? 1 : -1);
+    return ori;
+}
+
+Vec2f MeowburgTheme::GetPlotDoorWorld(const GameLogic& gl, int plotIdx) const {
+    if (plotIdx < 0 || plotIdx >= (int)gl.mPlots.size()) return {};
+    const auto& p = gl.mPlots[plotIdx];
+    PlotOrientation ori = GetPlotOrientation(gl, plotIdx);
+    return {p.pos.x + (float)ori.doorRelX, p.pos.y + (float)ori.doorRelY};
+}
+
+void MeowburgTheme::SetWeather(CatWeatherType w, bool keepAuto) {
+    if (mWeather != w) {
+        mPrevWeather = mWeather;
+        mWeather = w;
+        mWeatherBlend = 0.0f;
+    }
+    mWeatherAuto = keepAuto;
+    mWeatherCycleTimer = 26.0f;
+}
+
+void MeowburgTheme::CycleWeather() {
+    if (mWeatherAuto) {
+        mWeatherAuto = false;
+        SetWeather(CatWeatherType::SUNNY, false);
+        return;
+    }
+    int cur = (int)mWeather;
+    if (cur + 1 > (int)CatWeatherType::STARLIGHT) {
+        mWeatherAuto = true;
+        int ep = LevelConfig::GetEpisodeForLevel(GameLogic::Inst().mConfig.levelIdx);
+        CatWeatherType epDef = CatWeatherType::PETAL_BREEZE;
+        if (ep == 1) epDef = CatWeatherType::SUNNY;
+        else if (ep == 2) epDef = CatWeatherType::MAPLE_WIND;
+        else if (ep == 3) epDef = CatWeatherType::DRIZZLE;
+        else if (ep == 4) epDef = CatWeatherType::SNOWFALL;
+        else if (ep == 5) epDef = CatWeatherType::PETAL_BREEZE;
+        else if (ep == 6) epDef = CatWeatherType::STARLIGHT;
+        SetWeather(epDef, true);
+    } else {
+        SetWeather((CatWeatherType)(cur + 1), false);
+    }
+}
+
+void MeowburgTheme::WarmupWeather(const GameLogic& gl, float totalSec) {
+    int steps = std::clamp((int)std::round(totalSec / 0.12f), 1, 80);
+    for (int i = 0; i < steps; ++i) {
+        UpdateWeather(gl, 0.12f);
+    }
+}
+
+std::u16string MeowburgTheme::GetWeatherLabel() const {
+    switch (mWeather) {
+        case CatWeatherType::SUNNY:        return mWeatherAuto ? u"晴朗 · 自动" : u"晴朗暖阳";
+        case CatWeatherType::PETAL_BREEZE: return mWeatherAuto ? u"花雨 · 自动" : u"微风花雨";
+        case CatWeatherType::DRIZZLE:      return mWeatherAuto ? u"细雨 · 自动" : u"细雨微澜";
+        case CatWeatherType::MAPLE_WIND:   return mWeatherAuto ? u"落叶 · 自动" : u"金风落叶";
+        case CatWeatherType::SNOWFALL:     return mWeatherAuto ? u"飞雪 · 自动" : u"软雪纷飞";
+        case CatWeatherType::STARLIGHT:    return mWeatherAuto ? u"萤火 · 自动" : u"星萤夜话";
+        default:                           return u"晴朗暖阳";
+    }
+}
+
+float MeowburgTheme::GetWeatherFactor(CatWeatherType w) const {
+    float curW = (mWeather == w) ? mWeatherBlend : 0.0f;
+    float prevW = (mPrevWeather == w && mPrevWeather != mWeather) ? (1.0f - mWeatherBlend) : 0.0f;
+    return std::clamp(curW + prevW, 0.0f, 1.0f);
+}
+
 void MeowburgTheme::ResetLevelRuntime() {
     mBubbles.clear();
     mPawTrails.clear();
+    mWeatherParticles.clear();
+    mWeatherRipples.clear();
+    mClouds.clear();
     mAIButlerToast.clear();
     mAIButlerToastTimer = 0.0f;
     mButlerStepTimer = 0.25f;
     mBubbleSpawnTimer = 1.6f;
     mPawSpawnTimer = 0.0f;
+    mWorldAnimTime = 0.0f;
+    mBottomDockCenterX = -1;
+    mBottomDockLeft = -1;
+    mBottomDockWidth = 0;
+
+    for (int i = 0; i < 6; ++i) {
+        WeatherCloud c;
+        c.x = -240.0f + (float)i * 255.0f + (float)(std::rand() % 60);
+        c.y = -20.0f + (float)((i % 3) * 24 + (std::rand() % 14));
+        c.speed = 6.5f + (float)(i % 3) * 2.8f;
+        c.scale = 0.52f + (float)(i % 3) * 0.14f;
+        c.alpha = 188 + (i % 3) * 18;
+        mClouds.push_back(c);
+    }
+
+    const auto& gl = GameLogic::Inst();
+    int ep = LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx);
+    mActiveChapterTheme = ep;
+    CatWeatherType initW = CatWeatherType::PETAL_BREEZE;
+    if (ep == 1) initW = CatWeatherType::SUNNY;
+    else if (ep == 2) initW = CatWeatherType::MAPLE_WIND;
+    else if (ep == 3) initW = CatWeatherType::DRIZZLE;
+    else if (ep == 4) initW = CatWeatherType::SNOWFALL;
+    else if (ep == 5) initW = CatWeatherType::PETAL_BREEZE;
+    else if (ep == 6) initW = CatWeatherType::STARLIGHT;
+    mWeather = initW;
+    mPrevWeather = initW;
+    mWeatherAuto = true;
+    mWeatherBlend = 1.0f;
+    mWeatherCycleTimer = 26.0f;
+    WarmupWeather(gl, 3.2f);
+}
+
+void MeowburgTheme::UpdateWeather(const GameLogic& gl, float dt) {
+    mWorldAnimTime += dt;
+    if (mWeatherBlend < 1.0f) {
+        mWeatherBlend = std::min(1.0f, mWeatherBlend + dt * 0.65f);
+    }
+    if (mWeatherAuto) {
+        mWeatherCycleTimer -= dt;
+        if (mWeatherCycleTimer <= 0.0f) {
+            int ep = LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx);
+            CatWeatherType a = CatWeatherType::SUNNY;
+            CatWeatherType b = CatWeatherType::PETAL_BREEZE;
+            if (ep == 1) { a = CatWeatherType::SUNNY; b = CatWeatherType::DRIZZLE; }
+            else if (ep == 2) { a = CatWeatherType::MAPLE_WIND; b = CatWeatherType::SUNNY; }
+            else if (ep == 3) { a = CatWeatherType::DRIZZLE; b = CatWeatherType::MAPLE_WIND; }
+            else if (ep == 4) { a = CatWeatherType::SNOWFALL; b = CatWeatherType::SUNNY; }
+            else if (ep == 5) { a = CatWeatherType::PETAL_BREEZE; b = CatWeatherType::DRIZZLE; }
+            else if (ep == 6) { a = CatWeatherType::STARLIGHT; b = CatWeatherType::SUNNY; }
+            SetWeather((mWeather == a) ? b : a, true);
+        }
+    }
+
+    float cloudMul = (mWeather == CatWeatherType::MAPLE_WIND || mWeather == CatWeatherType::DRIZZLE) ? 1.55f : 1.0f;
+    for (auto& c : mClouds) {
+        c.x += c.speed * cloudMul * dt;
+        if (c.x > 1340.0f) {
+            c.x = -320.0f;
+            c.y = -22.0f + (float)(std::rand() % 64);
+        }
+    }
+
+    // Integrate existing weather particles
+    for (int i = (int)mWeatherParticles.size() - 1; i >= 0; --i) {
+        auto& pt = mWeatherParticles[i];
+        pt.life += dt;
+        pt.phase += dt * 2.6f;
+        if (pt.kind == (int)CatWeatherType::STARLIGHT) {
+            pt.x += (pt.vx + std::sin(pt.phase) * 14.0f) * dt;
+            pt.y += (pt.vy + std::cos(pt.phase * 0.8f) * 10.0f) * dt;
+        } else if (pt.kind == (int)CatWeatherType::DRIZZLE) {
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+        } else {
+            pt.x += (pt.vx + std::sin(pt.phase) * 18.0f) * dt;
+            pt.y += pt.vy * dt;
+            pt.rot += (double)pt.rotSpeed * dt;
+        }
+        if (pt.life >= pt.maxLife || pt.y > 670.0f || pt.x < -360.0f || pt.x > 1420.0f) {
+            if (pt.kind == (int)CatWeatherType::DRIZZLE && pt.y > 140.0f && mWeatherRipples.size() < 20 && (std::rand() % 3 == 0)) {
+                mWeatherRipples.push_back({pt.x, std::clamp(pt.y - 10.0f, 150.0f, 620.0f), 0.0f, 0.55f});
+            }
+            mWeatherParticles.erase(mWeatherParticles.begin() + i);
+        }
+    }
+    for (int i = (int)mWeatherRipples.size() - 1; i >= 0; --i) {
+        mWeatherRipples[i].age += dt;
+        if (mWeatherRipples[i].age >= mWeatherRipples[i].maxAge) {
+            mWeatherRipples.erase(mWeatherRipples.begin() + i);
+        }
+    }
+
+    // Spawn new particles matched to active weather (gracefully fade outgoing weather particles)
+    int activeKindCount = 0;
+    for (auto& pt : mWeatherParticles) {
+        if (pt.kind == (int)mWeather) {
+            ++activeKindCount;
+        } else if (pt.maxLife - pt.life > 0.5f) {
+            pt.life = pt.maxLife - 0.5f;
+        }
+    }
+
+    int desired = 18;
+    if (mWeather == CatWeatherType::DRIZZLE) desired = 42;
+    else if (mWeather == CatWeatherType::SNOWFALL) desired = 38;
+    else if (mWeather == CatWeatherType::MAPLE_WIND) desired = 24;
+    else if (mWeather == CatWeatherType::PETAL_BREEZE) desired = 22;
+    else if (mWeather == CatWeatherType::STARLIGHT) desired = 24;
+    else desired = 10; // sunny gentle floating dandelion motes
+
+    int spawnCap = 6;
+    while (activeKindCount < desired && spawnCap-- > 0) {
+        ++activeKindCount;
+        WeatherParticle wp;
+        wp.kind = (int)mWeather;
+        wp.phase = (float)(std::rand() % 628) * 0.01f;
+        wp.rot = (double)(std::rand() % 628) * 0.01;
+        wp.rotSpeed = ((float)(std::rand() % 200) - 100.0f) * 0.012f;
+        if (mWeather == CatWeatherType::DRIZZLE) {
+            wp.x = -220.0f + (float)(std::rand() % 1560);
+            wp.y = -40.0f + (float)(std::rand() % 120);
+            wp.vx = -95.0f;
+            wp.vy = 420.0f + (float)(std::rand() % 110);
+            wp.size = 0.7f + (float)(std::rand() % 6) * 0.08f;
+            wp.maxLife = 2.0f;
+        } else if (mWeather == CatWeatherType::SNOWFALL) {
+            wp.x = -240.0f + (float)(std::rand() % 1540);
+            wp.y = -36.0f + (float)(std::rand() % 120);
+            wp.vx = -12.0f + (float)(std::rand() % 24);
+            wp.vy = 34.0f + (float)(std::rand() % 28);
+            wp.size = 0.36f + (float)(std::rand() % 6) * 0.08f;
+            wp.maxLife = 12.0f;
+        } else if (mWeather == CatWeatherType::MAPLE_WIND) {
+            wp.x = -260.0f + (float)(std::rand() % 1300);
+            wp.y = -32.0f + (float)(std::rand() % 180);
+            wp.vx = 48.0f + (float)(std::rand() % 42);
+            wp.vy = 36.0f + (float)(std::rand() % 24);
+            wp.size = 0.56f + (float)(std::rand() % 5) * 0.08f;
+            wp.maxLife = 10.0f;
+        } else if (mWeather == CatWeatherType::STARLIGHT) {
+            wp.x = -120.0f + (float)(std::rand() % 1260);
+            wp.y = 140.0f + (float)(std::rand() % 430);
+            wp.vx = -8.0f + (float)(std::rand() % 17);
+            wp.vy = -6.0f + (float)(std::rand() % 13);
+            wp.size = 0.32f + (float)(std::rand() % 5) * 0.08f;
+            wp.maxLife = 6.5f + (float)(std::rand() % 4);
+        } else {
+            wp.x = -220.0f + (float)(std::rand() % 1460);
+            wp.y = -30.0f + (float)(std::rand() % 180);
+            wp.vx = 24.0f + (float)(std::rand() % 26);
+            wp.vy = 22.0f + (float)(std::rand() % 18);
+            wp.size = 0.45f + (float)(std::rand() % 5) * 0.07f;
+            wp.maxLife = 10.5f;
+        }
+        mWeatherParticles.push_back(wp);
+    }
 }
 
 void MeowburgTheme::OnCatTapped(float x, float y, int variant) {
@@ -261,6 +570,8 @@ void MeowburgTheme::OnCatTapped(float x, float y, int variant) {
 
 void MeowburgTheme::Update(GameLogic& gl, float dt) {
     if (!mEnabled || gl.mPaused || gl.mOutcome != LevelOutcome::PLAYING) return;
+
+    UpdateWeather(gl, dt);
 
     if (mAIButlerToastTimer > 0.0f) {
         mAIButlerToastTimer = std::max(0.0f, mAIButlerToastTimer - dt);
@@ -591,6 +902,7 @@ void MeowburgTheme::DrawCatWorker(Sexy::Graphics* g, Sexy::ResourceManager* res,
     Sexy::Image* body = res->GetImage("IMAGE_MEOW_CAT_BODY");
     Sexy::Image* tail = res->GetImage("IMAGE_MEOW_CAT_TAIL");
     Sexy::Image* mallet = res->GetImage("IMAGE_MEOW_CAT_MALLET");
+    Sexy::Image* paw = res->GetImage("IMAGE_MEOW_CAT_WORKER_PAW");
     if (!head || !body || !tail || !mallet) {
         if (Sexy::Image* wk = res->GetImage("IMAGE_MEOW_CAT_WORKER")) {
             float scX = flipLeft ? -0.68f : 0.68f;
@@ -599,60 +911,210 @@ void MeowburgTheme::DrawCatWorker(Sexy::Graphics* g, Sexy::ResourceManager* res,
         return;
     }
 
-    DrawSoftOvalShadow(g, cx, cy, 17.0f, 4.0f, 46);
+    float walkBounce = working ? std::fabs(std::sin(phase * 1.4f)) * 2.4f : std::fabs(std::sin(phase * 1.3f)) * 5.2f;
+    DrawSoftOvalShadow(g, cx, cy, 17.5f - walkBounce * 0.35f, 4.0f, 44);
 
-    float s = 0.66f;
+    float s = 0.65f;
     float dir = flipLeft ? -1.0f : 1.0f;
-    float walkBounce = working ? std::fabs(std::sin(phase * 1.4f)) * 2.5f : std::fabs(std::sin(phase)) * 4.5f;
+    float sq = working ? std::sin(phase * 2.8f) * 0.045f : std::cos(phase * 2.6f) * 0.075f;
+    float sx = s * (1.0f + sq * 0.65f);
+    float sy = s * (1.0f - sq);
     float baseY = cy - hopY - walkBounce;
 
-    double tailRot = std::sin(phase * 1.7f) * 0.28 * dir;
-    double headRot = std::sin(phase * 0.9f) * 0.08;
-    double malletRot = working ? (std::sin(phase * 2.2f) * 0.85 * dir) : (std::sin(phase) * 0.14 * dir);
+    double tailRot = std::sin(phase * 1.9f) * 0.34 * dir;
+    double headRot = (working ? -0.05 : 0.0) * dir + std::sin(phase * 1.1f) * 0.09;
+    double malletRot = working ? (std::sin(phase * 2.4f) * 0.92 * dir) : (std::sin(phase * 1.3f) * 0.18 * dir);
 
-    DrawFlippedOrNormal(g, tail, cx - 16.0f * dir, baseY - 30.0f, s * dir, s, tailRot);
-    DrawFlippedOrNormal(g, body, cx, baseY - 28.0f, s * dir, s, 0.0);
-    DrawFlippedOrNormal(g, head, cx + 1.0f * dir, baseY - 54.0f, s * dir, s, headRot);
-    DrawFlippedOrNormal(g, mallet, cx + 23.0f * dir, baseY - 35.0f, s * dir, s, malletRot);
+    // Animated alternating paws beneath torso for true bouncy walking stride
+    if (paw) {
+        if (!working) {
+            float lOff = std::sin(phase * 1.3f) * 7.5f * dir;
+            float rOff = -lOff;
+            float lLift = std::max(0.0f, std::cos(phase * 1.3f)) * 5.5f;
+            float rLift = std::max(0.0f, -std::cos(phase * 1.3f)) * 5.5f;
+            DrawFlippedOrNormal(g, paw, cx - 7.0f * dir + rOff, cy - 6.0f - rLift, 0.50f * dir, 0.50f);
+            DrawFlippedOrNormal(g, paw, cx + 6.0f * dir + lOff, cy - 5.0f - lLift, 0.52f * dir, 0.52f);
+        } else {
+            DrawFlippedOrNormal(g, paw, cx - 7.0f * dir, cy - 5.0f, 0.50f * dir, 0.50f);
+            DrawFlippedOrNormal(g, paw, cx + 7.0f * dir, cy - 5.0f, 0.50f * dir, 0.50f);
+        }
+    }
+
+    DrawFlippedOrNormal(g, tail, cx - 16.0f * dir, baseY - 29.0f, sx * dir, sy, tailRot);
+    DrawFlippedOrNormal(g, body, cx, baseY - 27.0f, sx * dir, sy, std::sin(phase * 1.3f) * (working ? 0.02 : 0.055));
+    DrawFlippedOrNormal(g, head, cx + (working ? 2.5f : 1.0f) * dir, baseY - 52.0f, sx * dir, sy, headRot);
+    DrawFlippedOrNormal(g, mallet, cx + 22.0f * dir, baseY - 34.0f, s * dir, s, malletRot);
 }
 
-void MeowburgTheme::DrawChapterBackdrop(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& gl) const {
+void MeowburgTheme::DrawChapterBackdrop(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& gl, float animTime) const {
     if (Sexy::Image* bg = res->GetImage("IMAGE_MEOW_BG_MEADOW")) {
         g->DrawImageStretched(bg, Sexy::Rect(-360, -48, 1744, 752),
                               Sexy::Rect(0, 0, bg->mWidth, bg->mHeight));
     }
 
-    int ep = LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx);
-    switch (ep) {
-        case 1: { // Ch2 Coastal Cove with smooth hand-painted watercolor shoreline sprite
-            if (Sexy::Image* shore = res->GetImage("IMAGE_MEOW_COAST_SHORE")) {
-                g->DrawImageStretched(shore, Sexy::Rect(-360, 566, 1744, 144),
-                                      Sexy::Rect(0, 0, shore->mWidth, shore->mHeight));
-            }
-            break;
+    const int ep = LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx);
+    const float fRain = GetWeatherFactor(CatWeatherType::DRIZZLE);
+    const float fSnow = GetWeatherFactor(CatWeatherType::SNOWFALL);
+    const float fStar = GetWeatherFactor(CatWeatherType::STARLIGHT);
+    const float fMaple = GetWeatherFactor(CatWeatherType::MAPLE_WIND);
+
+    // 1. Dynamic upper sky band tint reacting to chapter & live weather
+    int skyR = 196, skyG = 228, skyB = 248, skyA = 56;
+    if (ep == 2) { skyR = 252; skyG = 210; skyB = 152; skyA = 76; }
+    else if (ep == 3) { skyR = 236; skyG = 178; skyB = 148; skyA = 72; }
+    else if (ep == 4) { skyR = 220; skyG = 236; skyB = 252; skyA = 90; }
+    else if (ep == 6) { skyR = 112; skyG = 118; skyB = 198; skyA = 92; }
+
+    skyR = (int)(skyR * (1.0f - fRain * 0.45f) + 124 * (fRain * 0.45f));
+    skyG = (int)(skyG * (1.0f - fRain * 0.45f) + 154 * (fRain * 0.45f));
+    skyB = (int)(skyB * (1.0f - fRain * 0.45f) + 188 * (fRain * 0.45f));
+
+    skyR = (int)(skyR * (1.0f - fStar * 0.72f) + 48 * (fStar * 0.72f));
+    skyG = (int)(skyG * (1.0f - fStar * 0.72f) + 56 * (fStar * 0.72f));
+    skyB = (int)(skyB * (1.0f - fStar * 0.72f) + 122 * (fStar * 0.72f));
+    skyA = std::min(190, skyA + (int)(fStar * 115.0f + fRain * 52.0f + fSnow * 45.0f));
+
+    g->SetColor(Sexy::Color(skyR, skyG, skyB, skyA));
+    g->FillRect(Sexy::Rect(-360, -56, 1744, 172));
+
+    // Twinkling stars in upper sky during Starlight weather
+    if (fStar > 0.12f) {
+        for (int s = 0; s < 16; ++s) {
+            float sx = -240.0f + (float)((s * 173 + 39) % 1460);
+            float sy = -28.0f + (float)((s * 47 + 11) % 108);
+            float tw = 0.45f + 0.55f * std::sin(animTime * (2.6f + (s % 4) * 0.7f) + s);
+            int sa = (int)(fStar * tw * 235.0f);
+            g->SetColor(Sexy::Color(255, 246, 186, sa));
+            g->FillRect(Sexy::Rect((int)sx - 1, (int)sy - 1, 3, 3));
         }
-        case 2: // Ch3 Autumn Maple Meadow
-            g->SetColor(Sexy::Color(236, 168, 72, 34));
-            g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
-            break;
-        case 3: // Ch4 Dusk Timberland
-            g->SetColor(Sexy::Color(222, 132, 108, 30));
-            g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
-            break;
-        case 4: // Ch5 Winter Frost Meadow
-            g->SetColor(Sexy::Color(236, 246, 255, 78));
-            g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
-            break;
-        case 5: // Ch6 Tropical Sunlit Orchard
-            g->SetColor(Sexy::Color(118, 212, 92, 26));
-            g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
-            break;
-        case 6: // Ch7 Starlight Kingdom
-            g->SetColor(Sexy::Color(148, 136, 214, 34));
-            g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
-            break;
-        default:
-            break;
+    }
+
+    // 2. Smooth season / weather lawn wash (subtle pastel harmony, low contrast)
+    if (ep == 1) {
+        if (Sexy::Image* shore = res->GetImage("IMAGE_MEOW_COAST_SHORE")) {
+            float waveDx = std::sin(animTime * 1.15f) * 14.0f;
+            float waveDy = std::cos(animTime * 1.55f) * 3.5f;
+            g->DrawImageStretched(shore, Sexy::Rect(-376 + (int)waveDx, 562 + (int)waveDy, 1776, 148),
+                                  Sexy::Rect(0, 0, shore->mWidth, shore->mHeight));
+        }
+    } else if (ep == 2 || fMaple > 0.15f) {
+        int a = std::max(ep == 2 ? 26 : 0, (int)(fMaple * 30.0f));
+        g->SetColor(Sexy::Color(246, 186, 108, a));
+        g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
+    } else if (ep == 3) {
+        g->SetColor(Sexy::Color(232, 168, 138, 22));
+        g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
+    } else if (ep == 5) {
+        g->SetColor(Sexy::Color(156, 224, 134, 18));
+        g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
+    }
+
+    if (fSnow > 0.05f || ep == 4) {
+        int a = std::max(ep == 4 ? 32 : 0, (int)(fSnow * 52.0f));
+        g->SetColor(Sexy::Color(238, 248, 255, a));
+        g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
+    }
+    if (fRain > 0.05f) {
+        g->SetColor(Sexy::Color(76, 106, 138, (int)(fRain * 54.0f)));
+        g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
+    }
+    if (fStar > 0.05f) {
+        g->SetColor(Sexy::Color(44, 48, 104, (int)(fStar * 92.0f)));
+        g->FillRect(Sexy::Rect(-360, -48, 1744, 752));
+    }
+
+    // 3. Drifting fluffy Party-Animals marshmallow clouds & soft feather-edged meadow cloud shadows
+    if (Sexy::Image* cloudImg = res->GetImage("IMAGE_MEOW_WEATHER_CLOUD")) {
+        g->SetColorizeImages(true);
+        for (const auto& c : mClouds) {
+            // Soft feathered cloud shadow gliding across the meadow (uses cloud sprite silhouette, zero hard rects!)
+            int shA = (int)((1.0f - fStar * 0.7f) * 24.0f);
+            if (shA > 3) {
+                g->SetColor(Sexy::Color(36, 66, 26, shA));
+                DrawFlippedOrNormal(g, cloudImg, c.x + 28.0f, c.y + 240.0f, c.scale * 1.05f, c.scale * 0.42f);
+            }
+
+            int ca = (int)((float)c.alpha * (1.0f - fStar * 0.55f));
+            if (fRain > 0.2f) {
+                g->SetColor(Sexy::Color(210, 222, 236, std::min(240, ca + 20)));
+            } else if (ep == 2 || ep == 3) {
+                g->SetColor(Sexy::Color(255, 236, 214, ca));
+            } else {
+                g->SetColor(Sexy::Color(255, 255, 255, ca));
+            }
+            DrawFlippedOrNormal(g, cloudImg, c.x, c.y, c.scale, c.scale);
+        }
+        g->SetColorizeImages(false);
+    }
+
+    // 4. Gentle soft feathered warm sun-glow in sunny / petal / maple weather (zero hard FillRect streaks!)
+    float fSun = std::max(GetWeatherFactor(CatWeatherType::SUNNY), GetWeatherFactor(CatWeatherType::PETAL_BREEZE));
+    if (fSun > 0.15f) {
+        if (Sexy::Image* glow = res->GetImage("IMAGE_MEOW_WEATHER_GLOW")) {
+            g->SetColorizeImages(true);
+            for (int r = 0; r < 3; ++r) {
+                int rayA = (int)(fSun * (28.0f + 8.0f * std::sin(animTime * 0.85f + r)));
+                float rx = 180.0f + (float)r * 310.0f + std::sin(animTime * 0.4f + r) * 28.0f;
+                g->SetColor(Sexy::Color(255, 248, 198, rayA));
+                DrawFlippedOrNormal(g, glow, rx, 130.0f, 3.6f, 5.8f, -0.32);
+            }
+            g->SetColorizeImages(false);
+        }
+    }
+}
+
+void MeowburgTheme::DrawWeatherOverlay(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& /*gl*/, float animTime) const {
+    Sexy::Image* petalImg = res->GetImage("IMAGE_MEOW_WEATHER_PETAL");
+    Sexy::Image* leafImg = res->GetImage("IMAGE_MEOW_WEATHER_LEAF");
+    Sexy::Image* snowImg = res->GetImage("IMAGE_MEOW_WEATHER_SNOW");
+    Sexy::Image* glowImg = res->GetImage("IMAGE_MEOW_WEATHER_GLOW");
+
+    for (const auto& wp : mWeatherParticles) {
+        float fadeIn = std::clamp(wp.life / 0.45f, 0.0f, 1.0f);
+        float fadeOut = std::clamp((wp.maxLife - wp.life) / 0.65f, 0.0f, 1.0f);
+        float vis = std::min(fadeIn, fadeOut);
+        if (vis <= 0.02f) continue;
+
+        if (wp.kind == (int)CatWeatherType::DRIZZLE) {
+            int ra = (int)(vis * 165.0f * wp.size);
+            if (snowImg) {
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(214, 238, 255, ra));
+                DrawFlippedOrNormal(g, snowImg, wp.x, wp.y, 0.14f * wp.size, 0.92f * wp.size, 0.22);
+                g->SetColorizeImages(false);
+            } else {
+                g->SetColor(Sexy::Color(214, 236, 255, ra));
+                g->FillRect(Sexy::Rect((int)wp.x, (int)wp.y, 2, 12));
+            }
+        } else if (wp.kind == (int)CatWeatherType::STARLIGHT && glowImg) {
+            float pulse = 0.55f + 0.45f * std::sin(animTime * 4.2f + wp.phase);
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 232, 138, (int)(vis * pulse * 220.0f)));
+            DrawFlippedOrNormal(g, glowImg, wp.x, wp.y, wp.size * 0.72f, wp.size * 0.72f);
+            g->SetColorizeImages(false);
+        } else if (wp.kind == (int)CatWeatherType::SNOWFALL && snowImg) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 255, 255, (int)(vis * 215.0f)));
+            DrawFlippedOrNormal(g, snowImg, wp.x, wp.y, wp.size * 0.75f, wp.size * 0.75f);
+            g->SetColorizeImages(false);
+        } else if (wp.kind == (int)CatWeatherType::MAPLE_WIND && leafImg) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 255, 255, (int)(vis * 220.0f)));
+            DrawFlippedOrNormal(g, leafImg, wp.x, wp.y, wp.size * 0.75f, wp.size * 0.75f, wp.rot);
+            g->SetColorizeImages(false);
+        } else if (wp.kind == (int)CatWeatherType::PETAL_BREEZE && petalImg) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 245, 248, (int)(vis * 215.0f)));
+            DrawFlippedOrNormal(g, petalImg, wp.x, wp.y, wp.size * 0.70f, wp.size * 0.70f, wp.rot);
+            g->SetColorizeImages(false);
+        } else if (glowImg) {
+            // Soft sunny floating golden pollen / dandelion glints
+            float pulse = 0.5f + 0.5f * std::sin(animTime * 2.5f + wp.phase);
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 252, 224, (int)(vis * pulse * 125.0f)));
+            DrawFlippedOrNormal(g, glowImg, wp.x, wp.y, wp.size * 0.42f, wp.size * 0.42f);
+            g->SetColorizeImages(false);
+        }
     }
 }
 
@@ -670,7 +1132,6 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
         if (len < 1.0f) return;
         double ang = std::atan2(dy, dx);
         int n = std::max(1, (int)std::ceil(len / stepLen));
-        // Slight overlap (1.16x) prevents visible hairlines across tilted edge seams
         float segScaleX = ((len / (float)n) * 1.16f) / std::max(1.0f, (float)tex->mWidth);
         for (int k = 0; k < n; ++k) {
             float t = ((float)k + 0.5f) / (float)n;
@@ -678,7 +1139,6 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
         }
     };
 
-    // Collect off-screen continuation strips for degree-1 boundary road nodes so streets run cleanly off-canvas
     std::vector<std::pair<Vec2f, Vec2f>> edgeExts;
     for (int u = 0; u < (int)gl.mRoad.mNodes.size(); ++u) {
         if (gl.mRoad.mAdj[u].size() == 1) {
@@ -696,7 +1156,7 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
     }
 
     if (segBase && segCobble) {
-        // 1. Continuous earthy road shoulder across entire RoadGraph + border extensions (NEVER erased by plots!)
+        // 1. Continuous earthy road shoulder across entire RoadGraph + border extensions
         for (int u = 0; u < (int)gl.mRoad.mNodes.size(); ++u) {
             for (int v : gl.mRoad.mAdj[u]) {
                 if (u < v) drawEdgeStrip(segBase, gl.mRoad.mNodes[u], gl.mRoad.mNodes[v], 48.0f, 0.78f);
@@ -705,20 +1165,20 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
         for (const auto& ex : edgeExts) {
             drawEdgeStrip(segBase, ex.first, ex.second, 48.0f, 0.78f);
         }
-        // 2. Crisp narrow cobblestone driveways connecting each plot's front porch straight onto main road
-        for (const auto& p : gl.mPlots) {
-            Vec2f doorEntry{p.pos.x + 128.0f, p.pos.y + 188.0f};
+        // 2. Crisp narrow cobblestone driveways connecting each plot's ORIENTED front doorway directly onto main road
+        for (int i = 0; i < (int)gl.mPlots.size(); ++i) {
+            Vec2f doorEntry = GetPlotDoorWorld(gl, i);
             RoadProjection rp = gl.mRoad.ProjectPointToRoad(doorEntry);
             if (rp.distSq < 1e12f) {
                 float d = std::sqrt(rp.distSq);
-                if (d > 6.0f) {
-                    drawEdgeStrip(segBase, doorEntry, rp.point, 26.0f, 0.38f);
-                    drawEdgeStrip(segCobble, doorEntry, rp.point, 24.0f, 0.40f);
+                if (d > 4.0f) {
+                    drawEdgeStrip(segBase, doorEntry, rp.point, 24.0f, 0.36f);
+                    drawEdgeStrip(segCobble, doorEntry, rp.point, 22.0f, 0.38f);
                 }
-                if (nodeCap) DrawFlippedOrNormal(g, nodeCap, doorEntry.x, doorEntry.y, 0.42f, 0.36f);
+                if (nodeCap) DrawFlippedOrNormal(g, nodeCap, doorEntry.x, doorEntry.y, 0.36f, 0.28f);
             }
         }
-        // 3. Continuous top cobblestone street surface + border extensions + circular junction caps
+        // 3. Continuous top cobblestone street surface + border extensions + junction caps
         for (int u = 0; u < (int)gl.mRoad.mNodes.size(); ++u) {
             for (int v : gl.mRoad.mAdj[u]) {
                 if (u < v) drawEdgeStrip(segCobble, gl.mRoad.mNodes[u], gl.mRoad.mNodes[v], 44.0f, 0.74f);
@@ -729,7 +1189,6 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
         }
         if (nodeCap) {
             for (int u = 0; u < (int)gl.mRoad.mNodes.size(); ++u) {
-                // Only cap interior joints/bends; boundary spawns smoothly extend off-canvas
                 if (gl.mRoad.mAdj[u].size() >= 2) {
                     DrawFlippedOrNormal(g, nodeCap, gl.mRoad.mNodes[u].x, gl.mRoad.mNodes[u].y, 0.82f, 0.82f);
                 }
@@ -743,7 +1202,22 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
         }
     }
 
-    // 4. Soft fading paw print trail stamped on cobblestones behind walking cats & workers
+    // Rain puddle ripple rings during Drizzle (soft oval bokeh, no sharp box borders)
+    if (!mWeatherRipples.empty()) {
+        if (Sexy::Image* snowRip = res->GetImage("IMAGE_MEOW_WEATHER_SNOW")) {
+            g->SetColorizeImages(true);
+            for (const auto& rp : mWeatherRipples) {
+                float t = std::clamp(rp.age / std::max(0.01f, rp.maxAge), 0.0f, 1.0f);
+                int ra = (int)((1.0f - t) * 115.0f);
+                if (ra <= 4) continue;
+                g->SetColor(Sexy::Color(220, 242, 255, ra));
+                DrawFlippedOrNormal(g, snowRip, rp.x, rp.y, 0.35f + t * 0.65f, 0.14f + t * 0.22f);
+            }
+            g->SetColorizeImages(false);
+        }
+    }
+
+    // Soft fading paw print trail stamped on cobblestones
     if (pawImg && !mPawTrails.empty()) {
         g->SetColorizeImages(true);
         for (const auto& pt : mPawTrails) {
@@ -757,73 +1231,95 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
     }
 }
 
-void MeowburgTheme::DrawBuildingUpgrades(Sexy::Graphics* g, Sexy::ResourceManager* /*res*/, const PlotState& p, float animTime) const {
+void MeowburgTheme::DrawBuildingUpgrades(Sexy::Graphics* g, Sexy::ResourceManager* /*res*/,
+                                         const PlotState& p, const PlotOrientation& ori, float animTime) const {
     if (!p.isOwned || p.buildingType < 1 || p.buildingType > 6 || p.upgradeLevel <= 0) return;
     int px = (int)std::round(p.pos.x);
     int py = (int)std::round(p.pos.y);
+    auto mx = [&](int rel) -> int { return ori.flipX ? (256 - rel) : rel; };
 
-    // 1★: Blooming garden pot beside front-left doorway
+    // 1★: Blooming garden pot beside oriented front doorway
     if (p.upgradeLevel >= 1) {
+        int fx = px + mx(88) - 5;
         g->SetColor(Sexy::Color(186, 112, 74, 245));
-        g->FillRect(Sexy::Rect(px + 84, py + 177, 10, 7));
+        g->FillRect(Sexy::Rect(fx + 1, py + 177, 10, 7));
         g->SetColor(Sexy::Color(92, 168, 86, 245));
-        g->FillRect(Sexy::Rect(px + 82, py + 170, 14, 8));
+        g->FillRect(Sexy::Rect(fx - 1, py + 170, 14, 8));
         g->SetColor(Sexy::Color(255, 134, 152, 255));
-        g->FillRect(Sexy::Rect(px + 85, py + 169, 4, 4));
+        g->FillRect(Sexy::Rect(fx + 2, py + 169, 4, 4));
         g->SetColor(Sexy::Color(255, 214, 92, 255));
-        g->FillRect(Sexy::Rect(px + 90, py + 171, 4, 4));
+        g->FillRect(Sexy::Rect(fx + 7, py + 171, 4, 4));
     }
     // 2★: Glowing golden porch lantern with gentle flicker
     if (p.upgradeLevel >= 2) {
+        int lx = px + mx(158) - 7;
         int glowA = 80 + (int)(std::sin(animTime * 5.0f + p.index) * 32.0f);
         g->SetColor(Sexy::Color(255, 224, 102, glowA));
-        g->FillRect(Sexy::Rect(px + 157, py + 157, 14, 14));
+        g->FillRect(Sexy::Rect(lx, py + 157, 14, 14));
         g->SetColor(Sexy::Color(255, 238, 136, 255));
-        g->FillRect(Sexy::Rect(px + 161, py + 161, 6, 7));
+        g->FillRect(Sexy::Rect(lx + 4, py + 161, 6, 7));
     }
-    // 3★: Sunlit shrub planter on front-right edge
+    // 3★: Sunlit shrub planter on outer opposite front edge
     if (p.upgradeLevel >= 3) {
+        int sx = px + mx(164) - 5;
         g->SetColor(Sexy::Color(186, 112, 74, 245));
-        g->FillRect(Sexy::Rect(px + 160, py + 177, 10, 7));
+        g->FillRect(Sexy::Rect(sx + 1, py + 177, 10, 7));
         g->SetColor(Sexy::Color(96, 174, 92, 245));
-        g->FillRect(Sexy::Rect(px + 158, py + 170, 14, 8));
+        g->FillRect(Sexy::Rect(sx - 1, py + 170, 14, 8));
         g->SetColor(Sexy::Color(255, 164, 118, 255));
-        g->FillRect(Sexy::Rect(px + 162, py + 169, 5, 4));
+        g->FillRect(Sexy::Rect(sx + 3, py + 169, 5, 4));
     }
 }
 
-void MeowburgTheme::DrawCatVillager(Sexy::Graphics* g, Sexy::ResourceManager* res, const CharacterAgent& a) const {
+void MeowburgTheme::DrawCatVillager(Sexy::Graphics* g, Sexy::ResourceManager* res, const CharacterAgent& a, float animTime) const {
     int vIdx = 1 + (a.variant % 3);
-    char vid[48];
+    char stripId[48];
     if (a.dir == CharDir::BOTTOM) {
-        std::snprintf(vid, sizeof(vid), "IMAGE_MEOW_CAT_V%d_FRONT", vIdx);
+        std::snprintf(stripId, sizeof(stripId), "IMAGE_MEOW_CAT_V%d_FRONT_WALK", vIdx);
     } else if (a.dir == CharDir::TOP) {
-        std::snprintf(vid, sizeof(vid), "IMAGE_MEOW_CAT_V%d_BACK", vIdx);
+        std::snprintf(stripId, sizeof(stripId), "IMAGE_MEOW_CAT_V%d_BACK_WALK", vIdx);
     } else {
-        std::snprintf(vid, sizeof(vid), "IMAGE_MEOW_CAT_V%d", vIdx);
+        std::snprintf(stripId, sizeof(stripId), "IMAGE_MEOW_CAT_V%d_SIDE_WALK", vIdx);
     }
-    Sexy::Image* vImg = res->GetImage(vid);
-    if (!vImg) {
-        std::snprintf(vid, sizeof(vid), "IMAGE_MEOW_CAT_V%d", vIdx);
-        vImg = res->GetImage(vid);
-    }
-    if (!vImg) return;
+    Sexy::Image* strip = res->GetImage(stripId);
+    if (strip && strip->mWidth >= 512) {
+        bool pausing = (a.idleTimer > 0.0f);
+        int cel = pausing ? 1 : (((int)std::floor(a.animFrame)) % 4);
+        Sexy::Rect src(cel * 128, 0, 128, 128);
+        float p = a.animFrame * 1.5707963f; // 1 full gait cycle across 4 cels
+        float jumpArc = (a.jumpTimer > 0.0f) ? (std::sin((a.jumpTimer / 0.45f) * 3.1415926f) * 16.0f) : 0.0f;
+        float hop = jumpArc + (pausing ? 0.0f : std::fabs(std::sin(p)) * 4.2f);
+        float sq = pausing
+            ? (std::sin(animTime * 4.5f + a.id) * 0.045f)
+            : (std::cos(p * 2.0f) * 0.072f);
 
-    float hop = (a.jumpTimer > 0.0f)
-        ? (std::sin((a.jumpTimer / 0.45f) * 3.1415926f) * 15.0f)
-        : (std::fabs(std::sin(a.animFrame * 0.72f)) * 3.5f);
-    DrawSoftOvalShadow(g, a.pos.x, a.pos.y, 13.0f, 3.0f, 44);
-    float sc = 0.62f;
-    float scX = (a.dir == CharDir::LEFT) ? -sc : sc;
-    double rock = std::sin(a.animFrame * 0.72f) * 0.055;
-    DrawFlippedOrNormal(g, vImg, a.pos.x, a.pos.y - 23.0f - hop, scX, sc, rock);
+        DrawSoftOvalShadow(g, a.pos.x, a.pos.y, 13.5f - hop * 0.28f, 3.2f, 44);
+        float sc = 0.55f;
+        float sy = sc * (1.0f - sq);
+        float sxMag = sc * (1.0f + sq * 0.72f);
+        float scX = (a.dir == CharDir::LEFT) ? -sxMag : sxMag;
+        double rock = pausing
+            ? (std::sin(animTime * 3.2f + a.id) * 0.045)
+            : (std::sin(p) * 0.075);
+        DrawFlippedOrNormal(g, strip, a.pos.x, a.pos.y - 23.0f - hop, scX, sy, rock, &src);
+        return;
+    }
+
+    // Legacy fallback if strip failed
+    char vid[48];
+    std::snprintf(vid, sizeof(vid), "IMAGE_MEOW_CAT_V%d", vIdx);
+    if (Sexy::Image* vImg = res->GetImage(vid)) {
+        float hop = (a.jumpTimer > 0.0f) ? (std::sin((a.jumpTimer / 0.45f) * 3.1415926f) * 15.0f) : 0.0f;
+        DrawSoftOvalShadow(g, a.pos.x, a.pos.y, 13.0f, 3.0f, 44);
+        DrawFlippedOrNormal(g, vImg, a.pos.x, a.pos.y - 23.0f - hop, (a.dir == CharDir::LEFT) ? -0.62f : 0.62f, 0.62f);
+    }
 }
 
 void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, float animTime) {
     if (!res) return;
     auto& gl = GameLogic::Inst();
 
-    DrawChapterBackdrop(g, res, gl);
+    DrawChapterBackdrop(g, res, gl, animTime);
     DrawRoadNetwork(g, res, gl);
 
     // Chapter static props & border trees placed safely outside compact plots & street clearance
@@ -855,15 +1351,15 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
     for (const auto& mp : gl.mConfig.staticProps) {
         if (mp.x < -80 || mp.x > 1104 || mp.y < 142 || mp.y > 590) continue;
         if (clearForTree((float)mp.x, (float)mp.y)) {
-            trees.push_back({(float)mp.x, (float)mp.y, 0.76f, std::abs(mp.propIndex) % 4});
+            trees.push_back({(float)mp.x, (float)mp.y, 0.72f, std::abs(mp.propIndex) % 4});
         }
     }
 
     const TreeProp candidates[] = {
-        {-76, 170, 0.86f, 0}, {1096, 174, 0.86f, 1}, {-64, 470, 0.84f, 2}, {1088, 486, 0.86f, 0},
-        {64, 152, 0.76f, 1},  {960, 156, 0.78f, 2},  {950, 548, 0.80f, 0}, {68, 538, 0.76f, 1},
-        {512, 148, 0.70f, 3}, {268, 562, 0.72f, 3},  {778, 558, 0.74f, 2}, {968, 338, 0.74f, 3},
-        {178, 286, 0.70f, 3}, {844, 286, 0.70f, 2}
+        {-76, 170, 0.84f, 0}, {1096, 174, 0.84f, 1}, {-64, 470, 0.82f, 2}, {1088, 486, 0.84f, 0},
+        {64, 152, 0.72f, 1},  {960, 156, 0.74f, 2},  {950, 548, 0.76f, 0}, {68, 538, 0.72f, 1},
+        {512, 148, 0.68f, 3}, {268, 562, 0.68f, 3},  {778, 558, 0.70f, 2}, {968, 338, 0.70f, 3},
+        {172, 574, 0.72f, 3}, {854, 574, 0.72f, 3},  {512, 576, 0.70f, 3},
     };
     for (const auto& c : candidates) {
         if (clearForTree(c.x, c.y)) trees.push_back(c);
@@ -892,11 +1388,21 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
         res->GetImage("IMAGE_MEOW_BUSH_1")
     };
     Sexy::Image* glowImg = res->GetImage("IMAGE_MEOW_PLOT_GLOW");
+    Sexy::Image* warmGlowImg = res->GetImage("IMAGE_MEOW_HOUSE_WARM_GLOW");
     Sexy::Image* signImg = res->GetImage("IMAGE_MEOW_SIGN_SALE");
     Sexy::Image* yarnImg = res->GetImage("IMAGE_MEOW_SPIRIT_YARN");
     Sexy::Image* cloudImg = res->GetImage("IMAGE_MEOW_LEAKY_CLOUD");
+    Sexy::Image* dustImg = res->GetImage("IMAGE_MEOW_FX_DUST_PUFF");
+    Sexy::Image* sparkImg = res->GetImage("IMAGE_MEOW_FX_SPARKLE");
     Sexy::Image* coinImg = res->GetImage("IMAGE_MEOW_ICON_COIN");
     Sexy::Image* pillImg = res->GetImage("IMAGE_MEOW_PILL_HUD");
+
+    const float windBoost = std::max(GetWeatherFactor(CatWeatherType::MAPLE_WIND), GetWeatherFactor(CatWeatherType::DRIZZLE));
+    const float warmWindowFactor = std::clamp(
+        std::max({GetWeatherFactor(CatWeatherType::STARLIGHT),
+                  GetWeatherFactor(CatWeatherType::SNOWFALL) * 0.85f,
+                  GetWeatherFactor(CatWeatherType::DRIZZLE) * 0.72f}),
+        0.0f, 1.0f);
 
     for (const auto& it : items) {
         if (it.kind == 2) {
@@ -905,14 +1411,20 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             if (!tImg) tImg = res->GetImage("IMAGE_MEOW_PROP_TREE");
             if (tImg) {
                 float yOff = (t.kind == 3) ? 26.0f : 56.0f;
-                DrawFlippedOrNormal(g, tImg, t.x, t.y - yOff * t.sc, t.sc, t.sc);
+                double sway = std::sin(animTime * (1.5f + windBoost * 1.4f) + t.x * 0.025f) * (0.022 + windBoost * 0.035);
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 255, 255, 232));
+                DrawFlippedOrNormal(g, tImg, t.x, t.y - yOff * t.sc, t.sc, t.sc, sway);
+                g->SetColorizeImages(false);
             }
         } else if (it.kind == 0) {
             const auto& p = gl.mPlots[it.idx];
+            const PlotOrientation ori = GetPlotOrientation(gl, it.idx);
+            const Vec2f doorW = {p.pos.x + (float)ori.doorRelX, p.pos.y + (float)ori.doorRelY};
+            const float faceScaleX = ori.flipX ? -1.0f : 1.0f;
             int px = (int)p.pos.x;
             int py = (int)p.pos.y;
 
-            // Soft feathered isometric golden glow tightly around compact plot pad
             if ((p.hoverAlpha > 0.02f || p.selectAlpha > 0.02f) && glowImg) {
                 float a = std::clamp(std::max(p.hoverAlpha * 0.75f, p.selectAlpha), 0.0f, 1.0f);
                 float pulse = 0.92f + 0.08f * std::sin(animTime * 4.5f);
@@ -922,34 +1434,138 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 g->SetColorizeImages(false);
             }
 
+            // Compute Party-Animals squash & bounce transform anchored on ground baseline (py + 192)
+            float jobFrac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
+            float hammerImpact = (p.jobType != PlotJobType::NONE && p.arrivedWorkers > 0)
+                ? std::pow(std::max(0.0f, std::sin(p.hammerPhase * 1.3f)), 4.0f)
+                : 0.0f;
+            float popBounce = 0.0f;
+            if (p.starPopTimer > 0.0f && p.jobType == PlotJobType::NONE) {
+                float pt = std::clamp(1.0f - p.starPopTimer / 0.75f, 0.0f, 1.0f);
+                popBounce = std::exp(-4.5f * pt) * std::sin(pt * 15.0f) * 0.16f;
+            }
+            float bScaleX = 1.0f + hammerImpact * 0.068f - popBounce * 0.65f;
+            float bScaleY = 1.0f - hammerImpact * 0.088f + popBounce;
+            auto drawAnchored = [&](Sexy::Image* img, float sx, float sy, const Sexy::Rect* src = nullptr) {
+                if (!img) return;
+                float cyOff = src ? ((float)src->mY + (float)src->mHeight * 0.5f - 192.0f) : (128.0f - 192.0f);
+                DrawFlippedOrNormal(g, img, (float)px + 128.0f, (float)py + 192.0f + cyOff * sy, faceScaleX * sx, sy, 0.0, src);
+            };
+
             if (p.jobType == PlotJobType::BUILD) {
-                if (Sexy::Image* scaf = res->GetImage("IMAGE_MEOW_PLOT_SCAFFOLD")) g->DrawImage(scaf, px, py);
-                if (p.jobProgress >= 50.0f) {
+                if (Sexy::Image* emp = res->GetImage("IMAGE_MEOW_PLOT_EMPTY")) {
+                    drawAnchored(emp, 1.0f, 1.0f);
+                }
+                if (p.arrivedWorkers == 0) {
+                    // Waiting for carpenter cat: pulsing blueprint preview silhouette above plot
                     if (Sexy::Image* h = GetHouseImage(res, p.targetBuildingType)) {
-                        float blend = std::clamp((p.jobProgress - 50.0f) / 50.0f, 0.0f, 1.0f);
+                        int bpAlpha = 68 + (int)(26.0f * (0.5f + 0.5f * std::sin(animTime * 4.5f)));
+                        float bob = std::sin(animTime * 3.8f) * 2.5f;
                         g->SetColorizeImages(true);
-                        g->SetColor(Sexy::Color(255, 255, 255, (int)(blend * 255.0f)));
-                        g->DrawImage(h, px, py);
+                        g->SetColor(Sexy::Color(255, 248, 224, bpAlpha));
+                        DrawFlippedOrNormal(g, h, (float)px + 128.0f, (float)py + 126.0f + bob, faceScaleX * 0.94f, 0.94f);
                         g->SetColorizeImages(false);
+                    }
+                } else {
+                    // Stage A (0..45%): Wooden scaffolding grows up from base and bounces with every mallet blow
+                    // Stage B (16..92%): Target house rises clearly from foundation while scaffold gently fades out
+                    float scafGrow = std::clamp(0.42f + jobFrac * 1.45f, 0.42f, 1.0f);
+                    float scafAlpha = (jobFrac <= 0.45f) ? 1.0f : std::clamp(1.0f - (jobFrac - 0.45f) / 0.50f, 0.0f, 1.0f);
+                    if (jobFrac >= 0.16f) {
+                        if (Sexy::Image* h = GetHouseImage(res, p.targetBuildingType)) {
+                            Sexy::Rect ob = h->GetOpaqueBounds(0);
+                            int fullH = std::max(40, ob.mHeight);
+                            int botY = ob.mY + ob.mHeight;
+                            float reveal = std::clamp((jobFrac - 0.16f) / 0.76f, 0.0f, 1.0f);
+                            int visH = std::max(14, (int)std::round((float)fullH * reveal));
+                            int srcY = botY - visH;
+                            Sexy::Rect rSrc(0, srcY, h->mWidth, visH);
+                            drawAnchored(h, bScaleX, bScaleY, &rSrc);
+                        }
+                    }
+                    if (scafAlpha > 0.04f) {
+                        if (Sexy::Image* scaf = res->GetImage("IMAGE_MEOW_PLOT_SCAFFOLD")) {
+                            g->SetColorizeImages(true);
+                            g->SetColor(Sexy::Color(255, 255, 255, (int)(scafAlpha * 255.0f)));
+                            drawAnchored(scaf, bScaleX, bScaleY * scafGrow);
+                            g->SetColorizeImages(false);
+                        }
                     }
                 }
             } else {
                 if (Sexy::Image* pImg = GetPlotImage(res, p)) {
+                    float dShrink = (p.jobType == PlotJobType::DEMOLISH) ? (1.0f - jobFrac * 0.52f) : 1.0f;
+                    int dAlpha = (p.jobType == PlotJobType::DEMOLISH) ? std::max(70, (int)((1.0f - jobFrac * 0.72f) * 255.0f)) : 255;
                     if (!p.isOwned && p.buildingType > 0) {
                         g->SetColorizeImages(true);
                         g->SetColor(Sexy::Color(225, 220, 210, 238));
-                        g->DrawImage(pImg, px, py);
+                        drawAnchored(pImg, bScaleX, bScaleY);
+                        g->SetColorizeImages(false);
+                    } else if (dAlpha < 255) {
+                        g->SetColorizeImages(true);
+                        g->SetColor(Sexy::Color(255, 255, 255, dAlpha));
+                        drawAnchored(pImg, bScaleX * (1.0f + jobFrac * 0.14f), bScaleY * dShrink);
                         g->SetColorizeImages(false);
                     } else {
-                        g->DrawImage(pImg, px, py);
+                        drawAnchored(pImg, bScaleX, bScaleY);
                     }
                 }
             }
 
-            DrawBuildingUpgrades(g, res, p, animTime);
+            // Hammer-impact & Upgrade sparkles + Completion pop starbursts
+            if (sparkImg) {
+                if (p.jobType != PlotJobType::NONE && p.arrivedWorkers > 0) {
+                    if (hammerImpact > 0.25f) {
+                        g->SetColorizeImages(true);
+                        g->SetColor(Sexy::Color(255, 244, 156, (int)(hammerImpact * 235.0f)));
+                        float s1 = 0.42f + hammerImpact * 0.42f;
+                        DrawFlippedOrNormal(g, sparkImg, doorW.x - (ori.doorSide >= 0 ? 12.0f : -12.0f), doorW.y - 24.0f, s1, s1, p.hammerPhase);
+                        DrawFlippedOrNormal(g, sparkImg, doorW.x + (ori.doorSide >= 0 ? 10.0f : -10.0f), doorW.y - 42.0f, s1 * 0.75f, s1 * 0.75f, -p.hammerPhase);
+                        g->SetColorizeImages(false);
+                    }
+                    if (p.jobType == PlotJobType::UPGRADE) {
+                        g->SetColorizeImages(true);
+                        for (int k = 0; k < 3; ++k) {
+                            float ph = std::fmod(animTime * 1.4f + (float)k * 0.33f, 1.0f);
+                            float ox = std::sin(ph * 6.283f + k) * 34.0f;
+                            float oy = (float)py + 186.0f - ph * 110.0f;
+                            int sa = (int)(std::sin(ph * 3.14159f) * 230.0f);
+                            g->SetColor(Sexy::Color(255, 240, 128, sa));
+                            DrawFlippedOrNormal(g, sparkImg, (float)px + 128.0f + ox, oy, 0.45f, 0.45f, animTime * 3.0f);
+                        }
+                        g->SetColorizeImages(false);
+                    }
+                } else if (p.starPopTimer > 0.0f) {
+                    float pt = std::clamp(1.0f - p.starPopTimer / 0.75f, 0.0f, 1.0f);
+                    int sa = (int)((1.0f - pt) * 245.0f);
+                    g->SetColorizeImages(true);
+                    g->SetColor(Sexy::Color(255, 246, 148, sa));
+                    for (int k = 0; k < 4; ++k) {
+                        float ang = k * 1.5708f + 0.5f;
+                        float rad = 18.0f + pt * 46.0f;
+                        DrawFlippedOrNormal(g, sparkImg, (float)px + 128.0f + std::cos(ang) * rad,
+                                            (float)py + 122.0f + std::sin(ang) * rad * 0.65f - pt * 18.0f,
+                                            0.55f - pt * 0.2f, 0.55f - pt * 0.2f, pt * 3.0f);
+                    }
+                    g->SetColorizeImages(false);
+                }
+            }
 
+            // Warm cozy window & lantern halo during rain / snow / evening
+            if (warmWindowFactor > 0.08f && warmGlowImg && p.buildingType > 0 && p.jobType == PlotJobType::NONE && !p.isBroken) {
+                float flk = 0.85f + 0.15f * std::sin(animTime * 3.8f + it.idx * 1.3f);
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 234, 154, (int)(warmWindowFactor * flk * 165.0f)));
+                DrawFlippedOrNormal(g, warmGlowImg, doorW.x, doorW.y - 24.0f, 0.85f, 0.78f);
+                g->SetColorizeImages(false);
+            }
+
+            DrawBuildingUpgrades(g, res, p, ori, animTime);
+
+            // For-Sale / 待购 sign always parked opposite the oriented front door so it never blocks steps!
             if ((p.isForSale || !p.isOwned) && signImg) {
-                int sx = px + 144, sy = py + 150;
+                int sx = px + ((ori.doorSide > 0) ? 68 : 146);
+                int sy = py + 150;
                 g->DrawImageStretched(signImg, Sexy::Rect(sx, sy, 44, 46),
                                       Sexy::Rect(0, 0, signImg->mWidth, signImg->mHeight));
                 if (Sexy::ImageFont* fntTxt = res->GetFont("FONT_MEOW_TXT")) {
@@ -974,21 +1590,22 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 }
             }
 
-            // Broken leaky raincloud
             if (p.isBroken && cloudImg) {
                 float bob = std::sin(animTime * 4.5f + it.idx) * 4.0f;
                 g->DrawImageF(cloudImg, (float)px + 100.0f, (float)py + 30.0f + bob);
             }
 
-            // Cursed bouncing pastel yarn spirit
             if (p.isCursed && yarnImg) {
                 float bob = std::fabs(std::sin(animTime * 5.0f + it.idx)) * 12.0f;
                 g->DrawImageF(yarnImg, (float)px + 94.0f, (float)py + 54.0f - bob);
             }
 
-            // Orange Carpenter Cat working ON THE GROUND beside front doormat
+            // Orange Carpenter Cat standing neatly outside the porch edge so the rising house stays clearly framed
             if (p.jobType != PlotJobType::NONE && p.arrivedWorkers > 0) {
-                DrawCatWorker(g, res, p.pos.x + 112.0f, p.pos.y + 188.0f, true, p.hammerPhase * 1.3f, false);
+                float wPosX = (float)px + ((ori.doorSide >= 0) ? 174.0f : 82.0f);
+                float wPosY = doorW.y + 4.0f;
+                bool wFlip = (wPosX > (float)px + 128.0f);
+                DrawCatWorker(g, res, wPosX, wPosY, true, p.hammerPhase * 1.3f, wFlip);
             }
         } else {
             const auto& a = gl.mAgents[it.idx];
@@ -996,10 +1613,13 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 if (a.state == WorkerState::WORKING) continue;
                 DrawCatWorker(g, res, a.pos.x, a.pos.y, false, a.animFrame * 0.8f, a.dir == CharDir::LEFT);
             } else {
-                DrawCatVillager(g, res, a);
+                DrawCatVillager(g, res, a, animTime);
             }
         }
     }
+
+    // World weather particles (rain, petals, maple leaves, snow, fireflies) drifting naturally across the village
+    DrawWeatherOverlay(g, res, gl, animTime);
 
     // Plot overlay UI pass (after all plots/cats so foreground lawns never clip progress bars or offer pills)
     Sexy::ImageFont* fntMeowTxt = res->GetFont("FONT_MEOW_TXT");
@@ -1018,7 +1638,7 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             g->DrawString(offerStr, ox + (tw - fntMeowTxt->StringWidth(offerStr)) / 2, oy + 20);
         }
         if (p.jobType != PlotJobType::NONE) {
-            int bx = px + 68, by = py + 202, bw = 120, bh = 12;
+            int bx = px + 68, by = py + 200, bw = 120, bh = 11;
             float frac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
             g->SetColor(Sexy::Color(68, 40, 18, 220));
             g->FillRect(Sexy::Rect(bx - 2, by - 2, bw + 4, bh + 4));
@@ -1033,10 +1653,10 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                       : (p.jobType == PlotJobType::REPAIR ? u"修补屋顶中"
                       : (p.jobType == PlotJobType::DEMOLISH ? u"拆建清理中" : u"建造施工中")));
                 int stw = fntMeowTxt->StringWidth(stLbl);
-                int tagW = std::max(108, stw + 26);
-                int tagH = 24;
-                int tagX = bx + (bw - tagW) / 2;
-                int tagY = by - tagH - 3;
+                int tagW = std::max(118, stw + 34);
+                int tagH = 28;
+                int tagX = px + 128 - tagW / 2;
+                int tagY = py + 18;
                 if (pillImg) {
                     DrawPill3Slice(g, pillImg, Sexy::Rect(tagX, tagY, tagW, tagH));
                 } else {
@@ -1047,18 +1667,27 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 }
                 g->SetFont(fntMeowTxt);
                 g->SetColor(Sexy::Color(66, 38, 16, 255));
-                g->DrawString(stLbl, tagX + (tagW - stw) / 2, tagY + 17);
+                g->DrawString(stLbl, tagX + (tagW - stw) / 2, tagY + 19);
             }
         }
     }
 
-    // Sawdust puffs
+    // Smooth puffy cartoon sawdust clouds (zero square pixels!)
     for (const auto& dp : gl.mDustPuffs) {
         float t = std::clamp(dp.age / std::max(0.01f, dp.duration), 0.0f, 1.0f);
-        int alpha = (int)((1.0f - t) * 150.0f);
-        int r = (int)(7.0f + t * 9.0f);
-        g->SetColor(Sexy::Color(248, 238, 218, alpha));
-        g->FillRect(Sexy::Rect((int)dp.x - r, (int)dp.y - r / 2, r * 2, r));
+        int alpha = (int)((1.0f - t) * 205.0f);
+        if (alpha <= 4) continue;
+        if (dustImg) {
+            float sc = dp.scale * (0.65f + t * 0.85f);
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 252, 242, alpha));
+            DrawFlippedOrNormal(g, dustImg, dp.x, dp.y, sc, sc, (double)(dp.x * 0.04f + t * 0.6f));
+            g->SetColorizeImages(false);
+        } else {
+            int r = (int)(7.0f + t * 9.0f);
+            g->SetColor(Sexy::Color(248, 238, 218, alpha));
+            g->FillRect(Sexy::Rect((int)dp.x - r, (int)dp.y - r / 2, r * 2, r));
+        }
     }
 
     // Floating golden paw coins

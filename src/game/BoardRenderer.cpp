@@ -695,6 +695,52 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
             g->SetColor(Sexy::Color(148, 68, 16, 255));
             g->DrawString(MeowburgTheme::Inst().mCustomLevelTitle, px + 16, 41);
         }
+
+        const int cw = Sexy::Graphics::sCanvasW;
+        if (cw >= 1180) {
+            int wpx = cw - 476;
+            int wpy = 10, wpw = 158, wph = 50;
+            if (pill) DrawHorizontalPill(g, pill, Sexy::Rect(wpx, wpy, wpw, wph));
+            const auto& mt = MeowburgTheme::Inst();
+            int icx = wpx + 22, icy = wpy + wph / 2;
+            switch (mt.mWeather) {
+                case CatWeatherType::SUNNY:
+                    if (Sexy::Image* glw = GetImg(mRes, "IMAGE_MEOW_WEATHER_GLOW")) {
+                        g->DrawImageStretched(glw, Sexy::Rect(icx - 13, icy - 13, 26, 26), Sexy::Rect(0, 0, glw->mWidth, glw->mHeight));
+                    }
+                    break;
+                case CatWeatherType::PETAL_BREEZE:
+                    if (Sexy::Image* pt = GetImg(mRes, "IMAGE_MEOW_WEATHER_PETAL")) {
+                        g->DrawImageStretched(pt, Sexy::Rect(icx - 11, icy - 11, 22, 22), Sexy::Rect(0, 0, pt->mWidth, pt->mHeight));
+                    }
+                    break;
+                case CatWeatherType::DRIZZLE:
+                    if (Sexy::Image* cld = GetImg(mRes, "IMAGE_MEOW_LEAKY_CLOUD")) {
+                        g->DrawImageStretched(cld, Sexy::Rect(icx - 12, icy - 11, 24, 22), Sexy::Rect(0, 0, cld->mWidth, cld->mHeight));
+                    }
+                    break;
+                case CatWeatherType::MAPLE_WIND:
+                    if (Sexy::Image* lf = GetImg(mRes, "IMAGE_MEOW_WEATHER_LEAF")) {
+                        g->DrawImageStretched(lf, Sexy::Rect(icx - 11, icy - 11, 22, 22), Sexy::Rect(0, 0, lf->mWidth, lf->mHeight));
+                    }
+                    break;
+                case CatWeatherType::SNOWFALL:
+                    if (Sexy::Image* cld = GetImg(mRes, "IMAGE_MEOW_WEATHER_CLOUD")) {
+                        g->DrawImageStretched(cld, Sexy::Rect(icx - 12, icy - 8, 24, 14), Sexy::Rect(0, 0, cld->mWidth, cld->mHeight));
+                    }
+                    break;
+                case CatWeatherType::STARLIGHT:
+                    if (Sexy::Image* st = GetImg(mRes, "IMAGE_MEOW_WEATHER_GLOW")) {
+                        g->DrawImageStretched(st, Sexy::Rect(icx - 12, icy - 12, 24, 24), Sexy::Rect(0, 0, st->mWidth, st->mHeight));
+                    }
+                    break;
+            }
+            if (fntTxt) {
+                g->SetFont(fntTxt);
+                g->SetColor(Sexy::Color(72, 42, 18, 255));
+                g->DrawFittedString(mt.GetWeatherLabel(), wpx + 38, wpw - 48, wpy + wph / 2 + 6, 0, 2, 0.72f);
+            }
+        }
         return;
     }
 
@@ -823,43 +869,128 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
         const bool meow = MeowburgTheme::Inst().mEnabled;
 
         if (meow) {
-            // Warm cream stitched-journal paper wings & bottom dock (100% cohesive Meowburg UI, ZERO medieval assets)
-            g->SetColor(Sexy::Color(246, 235, 212, 255));
-            g->FillRect(Sexy::Rect(0, 0, lW, 768));
-            g->FillRect(Sexy::Rect(rX, 0, 148, 768));
-            g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
+            // Cozy woven-linen Party-Animals toybox wings & bottom dock + carved caramel-maple rim
+            if (Sexy::Image* dockBg = GetImg(mRes, "IMAGE_MEOW_UI_DOCK_BG")) {
+                g->DrawImageStretched(dockBg, Sexy::Rect(0, 0, lW, 384), Sexy::Rect(0, 0, 148, dockBg->mHeight));
+                g->DrawImageStretched(dockBg, Sexy::Rect(0, 384, lW, 384), Sexy::Rect(0, 0, 148, dockBg->mHeight));
+                g->DrawImageStretched(dockBg, Sexy::Rect(rX, 0, 148, 384), Sexy::Rect(364, 0, 148, dockBg->mHeight));
+                g->DrawImageStretched(dockBg, Sexy::Rect(rX, 384, 148, 384), Sexy::Rect(364, 0, 148, dockBg->mHeight));
+                // Seamless horizontal tile across bottom dock [lW .. rX]
+                for (int tx = lW; tx < rX; tx += 512) {
+                    int segW = std::min(512, rX - tx);
+                    g->DrawImageStretched(dockBg, Sexy::Rect(tx, hudY, segW, 768 - hudY),
+                                          Sexy::Rect(0, 0, segW, dockBg->mHeight));
+                }
+            } else {
+                g->SetColor(Sexy::Color(246, 235, 212, 255));
+                g->FillRect(Sexy::Rect(0, 0, lW, 768));
+                g->FillRect(Sexy::Rect(rX, 0, 148, 768));
+                g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
+            }
 
-            g->SetColor(Sexy::Color(186, 142, 98, 185));
+            // Soft drop shadow cast by wooden console shelf onto grass rim
+            g->SetColor(Sexy::Color(44, 62, 28, 38));
+            g->FillRect(Sexy::Rect(lW, hudY - 6, rX - lW, 6));
+
+            g->SetColor(Sexy::Color(186, 142, 98, 175));
             for (int sy = 14; sy < 754; sy += 18) {
                 g->FillRect(Sexy::Rect(8, sy, 2, 9));
-                g->FillRect(Sexy::Rect(lW - 10, sy, 2, 9));
-                g->FillRect(Sexy::Rect(rX + 8, sy, 2, 9));
+                g->FillRect(Sexy::Rect(lW - 12, sy, 2, 9));
+                g->FillRect(Sexy::Rect(rX + 10, sy, 2, 9));
                 g->FillRect(Sexy::Rect(cw - 10, sy, 2, 9));
             }
             for (int sx = lW + 16; sx < rX - 16; sx += 20) {
-                g->FillRect(Sexy::Rect(sx, 758, 10, 2));
+                g->FillRect(Sexy::Rect(sx, 757, 10, 2));
             }
-            g->SetColor(Sexy::Color(156, 112, 72, 235));
-            g->FillRect(Sexy::Rect(lW - 2, 0, 2, 768));
-            g->FillRect(Sexy::Rect(rX, 0, 2, 768));
-            g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 2));
+
+            // Warm caramel-wood trim separating wings & bottom console
+            g->SetColor(Sexy::Color(188, 134, 82, 245));
+            g->FillRect(Sexy::Rect(lW - 6, 0, 6, 768));
+            g->FillRect(Sexy::Rect(rX, 0, 6, 768));
+            g->SetColor(Sexy::Color(112, 72, 42, 235));
+            g->FillRect(Sexy::Rect(lW - 7, 0, 1, 768));
+            g->FillRect(Sexy::Rect(lW - 1, 0, 1, 768));
+            g->FillRect(Sexy::Rect(rX, 0, 1, 768));
+            g->FillRect(Sexy::Rect(rX + 6, 0, 1, 768));
+
+            if (Sexy::Image* trim = GetImg(mRes, "IMAGE_MEOW_UI_DOCK_TRIM")) {
+                for (int tx = lW - 4; tx < rX + 4; tx += 256) {
+                    int segW = std::min(256, (rX + 4) - tx);
+                    g->DrawImageStretched(trim, Sexy::Rect(tx, hudY - 3, segW, 11),
+                                          Sexy::Rect(0, 0, segW, trim->mHeight));
+                }
+            } else {
+                g->SetColor(Sexy::Color(156, 112, 72, 235));
+                g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 4));
+            }
+
+            // Recessed soft biscuit coaster tray cradling active centered action buttons
+            const auto& mtDock = MeowburgTheme::Inst();
+            if (mtDock.mBottomDockLeft >= 0 && mtDock.mBottomDockWidth > 0) {
+                int trayL = std::max(lW + 346, mtDock.mBottomDockLeft - 14);
+                int trayR = std::min(rX - 8, mtDock.mBottomDockLeft + mtDock.mBottomDockWidth + 14);
+                if (trayR > trayL + 40) {
+                    Sexy::Rect trayRect(trayL, hudY + 9, trayR - trayL, 749 - hudY);
+                    if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
+                        g->SetColorizeImages(true);
+                        g->SetColor(Sexy::Color(240, 224, 196, 195));
+                        DrawNineSlice(g, pCream, trayRect, 22);
+                        g->SetColorizeImages(false);
+                    }
+                }
+            }
 
             // Left Cream Journal Card (Goals or Item Info)
-            Sexy::Rect cardR(lW + 8, hudY + 8, 358, 752 - hudY);
+            Sexy::Rect cardR(lW + 8, hudY + 9, 336, 749 - hudY);
             if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
                 DrawNineSlice(g, pCream, cardR, 24);
             }
             Sexy::ImageFont* fntBtn = GetFnt(mRes, "FONT_MEOW_BTN");
             Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_MEOW_TXT");
 
+            if (gl.mActiveTab == BottomTab::GOALS && mtDock.mBottomDockWidth == 0) {
+                // Cozy Town Almanac & Live Weather Dashboard filling the right dock smoothly when on Goals tab
+                Sexy::Rect almanacR(lW + 354, hudY + 9, rX - (lW + 362), 749 - hudY);
+                if (almanacR.mWidth >= 220) {
+                    if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
+                        g->SetColorizeImages(true);
+                        g->SetColor(Sexy::Color(252, 245, 232, 235));
+                        DrawNineSlice(g, pCream, almanacR, 24);
+                        g->SetColorizeImages(false);
+                    }
+                    int ax = almanacR.mX + 20, ay = almanacR.mY + 34;
+                    if (fntBtn) {
+                        g->SetFont(fntBtn);
+                        g->SetColor(Sexy::Color(86, 52, 22, 255));
+                        g->DrawFittedString(u"喵镇今日手账 · " + mtDock.GetWeatherLabel(), ax, almanacR.mWidth - 40, ay, -1, 2, 0.80f);
+                    }
+                    if (fntTxt) {
+                        g->SetFont(fntTxt);
+                        int owned = 0, totalPlots = (int)gl.mPlots.size();
+                        for (const auto& pp : gl.mPlots) if (pp.isOwned && pp.buildingType > 0) ++owned;
+                        std::u16string statLine = u"已建成猫屋 " + AsciiU16(std::to_string(owned)) +
+                                                  u" 座（全镇共 " + AsciiU16(std::to_string(totalPlots)) +
+                                                  u" 块地皮）  ·  橘猫木匠空闲 " + AsciiU16(std::to_string(gl.mFreeWorkers)) +
+                                                  u"/" + AsciiU16(std::to_string(gl.mTotalWorkers)) +
+                                                  u"  ·  累计收租 $" + gl.FormatMoney(gl.mTotalRentCollected);
+                        g->SetColor(Sexy::Color(112, 72, 36, 255));
+                        g->DrawFittedString(statLine, ax, almanacR.mWidth - 40, ay + 34, -1, 2, 0.72f);
+
+                        std::u16string tipLine = u"小贴士：点击草地或猫屋规划建设；随时轻触右上角天气胶囊体验 6 种动态天气喵~";
+                        g->SetColor(Sexy::Color(146, 94, 48, 255));
+                        g->DrawFittedString(tipLine, ax, almanacR.mWidth - 40, ay + 66, -1, 2, 0.70f);
+                    }
+                }
+            }
+
             if (gl.mActiveTab == BottomTab::GOALS) {
                 if (fntBtn) {
                     g->SetFont(fntBtn);
                     g->SetColor(Sexy::Color(66, 38, 16, 255));
-                    g->DrawString(u"本关筑梦目标", cardR.mX + 18, cardR.mY + 34);
+                    g->DrawString(u"本关筑梦目标", cardR.mX + 16, cardR.mY + 34);
                 }
                 // Cozy Rent Progress Badge on top-right of Goals card
-                int rx = cardR.mX + 190, ry = cardR.mY + 14, rw = 150, rh = 26;
+                int rx = cardR.mX + 178, ry = cardR.mY + 14, rw = 142, rh = 26;
                 g->SetColor(Sexy::Color(238, 224, 196, 255));
                 g->FillRect(Sexy::Rect(rx, ry, rw, rh));
                 g->SetColor(Sexy::Color(112, 202, 86, 220));
@@ -995,10 +1126,11 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 }
             }
             if (!hint.empty() && fntTxt) {
-                int areaL = 524;
-                int areaW = std::max(200, (cw - 160) - areaL);
+                int targetCx = (MeowburgTheme::Inst().mBottomDockCenterX > 0)
+                    ? MeowburgTheme::Inst().mBottomDockCenterX
+                    : (cw / 2);
                 int pw = std::clamp(fntTxt->StringWidth(hint) + 42, 132, 460);
-                int px = areaL + (areaW - pw) / 2;
+                int px = std::clamp(targetCx - pw / 2, lW + 16, rX - 16 - pw);
                 int py = 564;
                 if (Sexy::Image* pill = GetImg(mRes, "IMAGE_MEOW_PILL_HUD")) {
                     DrawHorizontalPill(g, pill, Sexy::Rect(px, py, pw, 38));
