@@ -15,9 +15,10 @@ struct SoundBuffer {
 
 struct ActiveVoice {
     int bufferIdx = -1;
-    size_t cursor = 0;
+    double cursor = 0.0;
     float volume = 1.0f;
     bool loop = false;
+    float pitch = 1.0f;
 };
 
 class SoundManager {
@@ -40,7 +41,8 @@ public:
     void Shutdown();
 
     int LoadSound(const std::string& id, const std::string& logicalPath);
-    void PlaySound(int soundId, float volume = 1.0f);
+    void PlaySound(int soundId, float volume = 1.0f, float pitch = 1.0f);
+    void PlaySoundJitter(int soundId, float volume = 1.0f, float jitter = 0.08f);
     void PlayMusic(const std::string& logicalPath, bool loop = true);
     void StopMusic();
 

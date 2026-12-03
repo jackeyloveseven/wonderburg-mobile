@@ -15,6 +15,7 @@ public:
     Sexy::ButtonWidget* mProfileBtn = nullptr;                                  // ID 6
     Sexy::ButtonWidget* mThemeBtn = nullptr;                                    // ID 7
     Sexy::ButtonWidget* mAiQuickBtn = nullptr;                                  // ID 8 (Meowburg AI Quick Town)
+    Sexy::ButtonWidget* mUpdateBtn = nullptr;                                   // ID 9 (Manual OTA update check)
 
     // Working Options Modal (IDs 21..24)
     bool mShowOptionsModal = false;

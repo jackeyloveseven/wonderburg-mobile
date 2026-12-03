@@ -6,6 +6,9 @@
 #include "EffectsMgr.h"
 #include "ProfileMgr.h"
 #include <SDL.h>
+#if defined(__ANDROID__)
+#include <jni.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -99,6 +102,7 @@ MainScreen::~MainScreen() {
     delete mProfileBtn;
     delete mThemeBtn;
     delete mAiQuickBtn;
+    delete mUpdateBtn;
     delete mOptMusicBtn;
     delete mOptSfxBtn;
     delete mOptSpeedBtn;
@@ -189,6 +193,9 @@ void MainScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mAiQuickBtn = new Sexy::ButtonWidget(8, this);
     wm->AddWidget(mAiQuickBtn);
 
+    mUpdateBtn = new Sexy::ButtonWidget(9, this);
+    wm->AddWidget(mUpdateBtn);
+
     mOptMusicBtn = new Sexy::ButtonWidget(21, this);
     mOptSfxBtn   = new Sexy::ButtonWidget(22, this);
     mOptSpeedBtn = new Sexy::ButtonWidget(23, this);
@@ -209,6 +216,7 @@ void MainScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
     if (mProfileBtn) wm->RemoveWidget(mProfileBtn);
     if (mThemeBtn) wm->RemoveWidget(mThemeBtn);
     if (mAiQuickBtn) wm->RemoveWidget(mAiQuickBtn);
+    if (mUpdateBtn) wm->RemoveWidget(mUpdateBtn);
     if (mOptMusicBtn) wm->RemoveWidget(mOptMusicBtn);
     if (mOptSfxBtn) wm->RemoveWidget(mOptSfxBtn);
     if (mOptSpeedBtn) wm->RemoveWidget(mOptSpeedBtn);
@@ -295,7 +303,16 @@ void MainScreen::LayoutWidgets() {
 
         styleMeowBtn(mThemeBtn, "CREAM", fTxt, u"切换：经典奇迹版");
         mThemeBtn->Resize(mWidth - 252, 20, 224, 48);
+        styleMeowBtn(mUpdateBtn, "CREAM", fTxt, u"检查更新");
+#if defined(__ANDROID__)
+        mThemeBtn->mVisible = false;
+        mUpdateBtn->Resize(mWidth - 188, 20, 160, 48);
+        mUpdateBtn->mVisible = !hideMain;
+#else
         mThemeBtn->mVisible = !hideMain;
+        mUpdateBtn->Resize(mWidth - 420, 20, 156, 48);
+        mUpdateBtn->mVisible = !hideMain;
+#endif
 
         // Options modal buttons
         int mw = 480, mh = 410;
@@ -339,6 +356,7 @@ void MainScreen::LayoutWidgets() {
         }
         ApplyButtonColors(mLabelAlpha);
         if (mAiQuickBtn) mAiQuickBtn->mVisible = false;
+        if (mUpdateBtn) mUpdateBtn->mVisible = false;
 
         mProfileBtn->SetFont(btnFont);
         mProfileBtn->mLabel = (db.GetArrayLen(0x2d9) > 4 && labels) ? labels[4] : u"更换";
@@ -1073,6 +1091,23 @@ void MainScreen::ButtonDepress(int id) {
         mApp->ShowMapScreen();
     } else if (id == 8) {
         mApp->StartCustomAILevel(-1);
+    } else if (id == 9) {
+#if defined(__ANDROID__)
+        JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
+        if (env) {
+            jclass cls = env->FindClass("com/wonderburg/mobile/WonderburgActivity");
+            if (cls) {
+                jmethodID mid = env->GetStaticMethodID(cls, "requestManualOtaCheck", "()V");
+                if (mid) env->CallStaticVoidMethod(cls, mid);
+                env->DeleteLocalRef(cls);
+            }
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+#else
+        if (!mApp->mHeadless) {
+            SDL_OpenURL("https://github.com/jackeyloveseven/wonderburg-mobile/releases/latest");
+        }
+#endif
     } else if (id == 2) {
         mShowOptionsModal = true;
         LayoutWidgets();

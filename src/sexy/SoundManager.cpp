@@ -1,6 +1,7 @@
 #include "SoundManager.h"
 #include "FileIO.h"
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 extern "C" {
@@ -47,6 +48,40 @@ bool SoundManager::DecodeOggToStereo44100(const std::string& logicalPath, std::v
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(logicalPath, bytes) || bytes.empty()) return false;
 
+    if (bytes.size() >= 12 && std::memcmp(bytes.data(), "RIFF", 4) == 0) {
+        SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
+        if (!rw) return false;
+        SDL_AudioSpec spec{};
+        Uint8* wavBuf = nullptr;
+        Uint32 wavLen = 0;
+        if (!SDL_LoadWAV_RW(rw, 1, &spec, &wavBuf, &wavLen) || !wavBuf || wavLen == 0) {
+            if (wavBuf) SDL_FreeWAV(wavBuf);
+            return false;
+        }
+        SDL_AudioCVT cvt{};
+        if (SDL_BuildAudioCVT(&cvt, spec.format, spec.channels, spec.freq, AUDIO_S16SYS, 2, 44100) < 0) {
+            SDL_FreeWAV(wavBuf);
+            return false;
+        }
+        if (cvt.needed) {
+            cvt.len = static_cast<int>(wavLen);
+            std::vector<uint8_t> tmp(static_cast<size_t>(wavLen) * static_cast<size_t>(std::max(1, cvt.len_mult)));
+            std::memcpy(tmp.data(), wavBuf, wavLen);
+            cvt.buf = tmp.data();
+            SDL_FreeWAV(wavBuf);
+            if (SDL_ConvertAudio(&cvt) < 0) return false;
+            size_t cnt = static_cast<size_t>(cvt.len_cvt) / sizeof(int16_t);
+            outSamples.resize(cnt);
+            std::memcpy(outSamples.data(), tmp.data(), cnt * sizeof(int16_t));
+        } else {
+            size_t cnt = static_cast<size_t>(wavLen) / sizeof(int16_t);
+            outSamples.resize(cnt);
+            std::memcpy(outSamples.data(), wavBuf, cnt * sizeof(int16_t));
+            SDL_FreeWAV(wavBuf);
+        }
+        return !outSamples.empty();
+    }
+
     int channels = 0;
     int rate = 0;
     short* decoded = nullptr;
@@ -89,12 +124,19 @@ int SoundManager::LoadSound(const std::string& id, const std::string& logicalPat
     return idx;
 }
 
-void SoundManager::PlaySound(int soundId, float volume) {
+void SoundManager::PlaySound(int soundId, float volume, float pitch) {
     if (mHeadless || mDevice == 0) return;
     std::lock_guard<std::mutex> lock(mMutex);
     if (soundId < 0 || soundId >= static_cast<int>(mBuffers.size())) return;
     if (mBuffers[soundId].samples.empty()) return;
-    mVoices.push_back({soundId, 0, volume * mSfxVolume, false});
+    float p = std::clamp(pitch, 0.5f, 2.0f);
+    mVoices.push_back({soundId, 0.0, volume * mSfxVolume, false, p});
+}
+
+void SoundManager::PlaySoundJitter(int soundId, float volume, float jitter) {
+    float r = (static_cast<float>(std::rand() % 2001) / 1000.0f) - 1.0f;
+    float p = 1.0f + r * std::clamp(jitter, 0.0f, 0.4f);
+    PlaySound(soundId, volume, p);
 }
 
 void SoundManager::PlayMusic(const std::string& logicalPath, bool loop) {
@@ -116,7 +158,7 @@ void SoundManager::PlayMusic(const std::string& logicalPath, bool loop) {
     } else {
         mBuffers[mMusicBufferIdx].samples = std::move(pcm);
     }
-    mVoices.push_back({mMusicBufferIdx, 0, mMusicVolume, loop});
+    mVoices.push_back({mMusicBufferIdx, 0.0, mMusicVolume, loop, 1.0f});
 }
 
 void SoundManager::StopMusic() {
@@ -163,16 +205,24 @@ void SoundManager::MixAudio(int16_t* out, int frameCount) {
             mVoices.erase(mVoices.begin() + vi);
             continue;
         }
+        double step = std::clamp(static_cast<double>(v.pitch), 0.5, 2.0);
+        double dTotal = static_cast<double>(totalFrames);
         for (int f = 0; f < frameCount; ++f) {
-            if (v.cursor >= totalFrames) {
-                if (v.loop) v.cursor = 0;
+            if (v.cursor >= dTotal) {
+                if (v.loop) v.cursor -= dTotal;
                 else break;
             }
-            acc[f * 2] += static_cast<int32_t>(buf[v.cursor * 2] * v.volume);
-            acc[f * 2 + 1] += static_cast<int32_t>(buf[v.cursor * 2 + 1] * v.volume);
-            ++v.cursor;
+            size_t i0 = static_cast<size_t>(v.cursor);
+            if (i0 >= totalFrames) i0 = totalFrames - 1;
+            size_t i1 = std::min(i0 + 1, totalFrames - 1);
+            float frac = static_cast<float>(v.cursor - static_cast<double>(i0));
+            float l = static_cast<float>(buf[i0 * 2]) + (static_cast<float>(buf[i1 * 2]) - static_cast<float>(buf[i0 * 2])) * frac;
+            float r = static_cast<float>(buf[i0 * 2 + 1]) + (static_cast<float>(buf[i1 * 2 + 1]) - static_cast<float>(buf[i0 * 2 + 1])) * frac;
+            acc[f * 2] += static_cast<int32_t>(l * v.volume);
+            acc[f * 2 + 1] += static_cast<int32_t>(r * v.volume);
+            v.cursor += step;
         }
-        if (v.cursor >= totalFrames && !v.loop) {
+        if (v.cursor >= dTotal && !v.loop) {
             mVoices.erase(mVoices.begin() + vi);
         } else {
             ++vi;

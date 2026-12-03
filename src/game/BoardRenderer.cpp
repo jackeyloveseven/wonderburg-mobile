@@ -631,42 +631,65 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
         Sexy::Image* pill = GetImg(mRes, "IMAGE_MEOW_PILL_HUD");
         Sexy::ImageFont* fntBtn = GetFnt(mRes, "FONT_MEOW_BTN");
         Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_MEOW_TXT");
+        const auto& mtTop = MeowburgTheme::Inst();
+        const float hudNight = std::clamp(std::max(mtTop.GetWeatherFactor(CatWeatherType::STARLIGHT),
+            (LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx) == 6) ? 0.55f : 0.0f), 0.0f, 1.0f);
+        auto lerpCol = [&](Sexy::Color a, Sexy::Color b, float t) -> Sexy::Color {
+            return Sexy::Color(
+                std::clamp((int)std::round(a.mRed + (b.mRed - a.mRed) * t), 0, 255),
+                std::clamp((int)std::round(a.mGreen + (b.mGreen - a.mGreen) * t), 0, 255),
+                std::clamp((int)std::round(a.mBlue + (b.mBlue - a.mBlue) * t), 0, 255),
+                std::clamp((int)std::round(a.mAlpha + (b.mAlpha - a.mAlpha) * t), 0, 255));
+        };
+        auto drawPillBg = [&](const Sexy::Rect& r) {
+            if (pill) {
+                if (hudNight > 0.02f) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(58, 76, 118, 245), hudNight));
+                }
+                DrawHorizontalPill(g, pill, r);
+                g->SetColorizeImages(false);
+            } else {
+                g->SetColor(lerpCol(Sexy::Color(252, 244, 226, 245), Sexy::Color(48, 64, 102, 242), hudNight));
+                g->FillRect(r);
+            }
+        };
 
         auto drawPill = [&](int x, int y, int w, int h, Sexy::Image* ic, const std::u16string& txt, float barFrac = -1.0f, Sexy::Color barCol = Sexy::Color::White) {
-            if (pill) {
-                DrawHorizontalPill(g, pill, Sexy::Rect(x, y, w, h));
-            } else {
-                g->SetColor(Sexy::Color(252, 244, 226, 245));
-                g->FillRect(Sexy::Rect(x, y, w, h));
-            }
+            drawPillBg(Sexy::Rect(x, y, w, h));
             int tx = x + 14;
             if (ic) {
                 g->DrawImageStretched(ic, Sexy::Rect(x + 12, y + (h - 32) / 2, 32, 32),
                                       Sexy::Rect(0, 0, ic->mWidth, ic->mHeight));
                 tx = x + 48;
             } else if (barFrac >= 0.0f) {
-                // Cozy hand-drawn pocket-watch icon for the countdown timer pill
+                // Cozy pocket-watch icon for countdown timer pill
                 int cx = x + 28, cy = y + h / 2 - 1;
-                g->SetColor(Sexy::Color(124, 78, 38, 255));
+                g->SetColor(lerpCol(Sexy::Color(124, 78, 38, 255), Sexy::Color(214, 178, 108, 255), hudNight));
                 g->FillRect(Sexy::Rect(cx - 11, cy - 11, 22, 22));
-                g->SetColor(Sexy::Color(255, 248, 232, 255));
+                g->SetColor(lerpCol(Sexy::Color(255, 248, 232, 255), Sexy::Color(36, 48, 82, 255), hudNight));
                 g->FillRect(Sexy::Rect(cx - 8, cy - 8, 16, 16));
-                g->SetColor(Sexy::Color(124, 78, 38, 255));
+                g->SetColor(lerpCol(Sexy::Color(124, 78, 38, 255), Sexy::Color(254, 242, 206, 255), hudNight));
                 g->FillRect(Sexy::Rect(cx - 1, cy - 6, 2, 7));
                 g->FillRect(Sexy::Rect(cx - 1, cy - 1, 6, 2));
                 tx = x + 46;
             }
             if (fntBtn) {
                 g->SetFont(fntBtn);
-                g->SetColor(Sexy::Color(66, 38, 16, 255));
+                g->SetColor(lerpCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(254, 246, 224, 255), hudNight));
                 g->DrawFittedString(txt, tx, x + w - tx - 12, y + h / 2 + 7, 0, 2, 0.72f);
             }
             if (barFrac >= 0.0f) {
                 int bw = w - 32;
-                g->SetColor(Sexy::Color(196, 174, 146, 180));
+                int fw = std::max(2, (int)(bw * barFrac));
+                g->SetColor(lerpCol(Sexy::Color(150, 116, 78, 88), Sexy::Color(30, 44, 74, 175), hudNight));
                 g->FillRect(Sexy::Rect(x + 16, y + h - 10, bw, 4));
                 g->SetColor(barCol);
-                g->FillRect(Sexy::Rect(x + 16, y + h - 10, std::max(2, (int)(bw * barFrac)), 4));
+                g->FillRect(Sexy::Rect(x + 16, y + h - 10, fw, 4));
+                if (fw > 4) {
+                    g->SetColor(Sexy::Color(255, 255, 244, 58));
+                    g->FillRect(Sexy::Rect(x + 17, y + h - 10, fw - 2, 1));
+                }
             }
         };
 
@@ -674,8 +697,8 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
         char tBuf[24];
         std::snprintf(tBuf, sizeof(tBuf), "%02d:%02d", rem / 60, rem % 60);
         float remFrac = std::clamp((float)rem / std::max(1.0f, (float)gl.mConfig.levelTimeSec), 0.0f, 1.0f);
-        Sexy::Color tCol = (remFrac > 0.45f) ? Sexy::Color(86, 192, 74, 255)
-                         : (remFrac > 0.20f ? Sexy::Color(238, 168, 42, 255) : Sexy::Color(218, 68, 48, 255));
+        Sexy::Color tCol = (remFrac > 0.45f) ? Sexy::Color(104, 186, 108, 230)
+                         : (remFrac > 0.20f ? Sexy::Color(232, 174, 72, 230) : Sexy::Color(216, 92, 76, 230));
 
         int px = 0;
         drawPill(px, 10, 142, 50, nullptr, AsciiU16(tBuf), remFrac, tCol);
@@ -690,9 +713,9 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
 
         if (MeowburgTheme::Inst().mIsCustomAILevel && fntTxt && !MeowburgTheme::Inst().mCustomLevelTitle.empty()) {
             int tw = fntTxt->StringWidth(MeowburgTheme::Inst().mCustomLevelTitle) + 32;
-            if (pill) DrawHorizontalPill(g, pill, Sexy::Rect(px, 12, tw, 46));
+            drawPillBg(Sexy::Rect(px, 12, tw, 46));
             g->SetFont(fntTxt);
-            g->SetColor(Sexy::Color(148, 68, 16, 255));
+            g->SetColor(lerpCol(Sexy::Color(148, 68, 16, 255), Sexy::Color(252, 214, 128, 255), hudNight));
             g->DrawString(MeowburgTheme::Inst().mCustomLevelTitle, px + 16, 41);
         }
 
@@ -700,7 +723,7 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
         if (cw >= 1180) {
             int wpx = cw - 476;
             int wpy = 10, wpw = 158, wph = 50;
-            if (pill) DrawHorizontalPill(g, pill, Sexy::Rect(wpx, wpy, wpw, wph));
+            drawPillBg(Sexy::Rect(wpx, wpy, wpw, wph));
             const auto& mt = MeowburgTheme::Inst();
             int icx = wpx + 22, icy = wpy + wph / 2;
             switch (mt.mWeather) {
@@ -737,7 +760,7 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
             }
             if (fntTxt) {
                 g->SetFont(fntTxt);
-                g->SetColor(Sexy::Color(72, 42, 18, 255));
+                g->SetColor(lerpCol(Sexy::Color(72, 42, 18, 255), Sexy::Color(254, 246, 224, 255), hudNight));
                 g->DrawFittedString(mt.GetWeatherLabel(), wpx + 38, wpw - 48, wpy + wph / 2 + 6, 0, 2, 0.72f);
             }
         }
@@ -869,8 +892,23 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
         const bool meow = MeowburgTheme::Inst().mEnabled;
 
         if (meow) {
-            // Cozy woven-linen Party-Animals toybox wings & bottom dock + carved caramel-maple rim
+            const auto& mtDock = MeowburgTheme::Inst();
+            const float hudNight = std::clamp(std::max(mtDock.GetWeatherFactor(CatWeatherType::STARLIGHT),
+                (LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx) == 6) ? 0.55f : 0.0f), 0.0f, 1.0f);
+            auto lerpCol = [&](Sexy::Color a, Sexy::Color b, float t) -> Sexy::Color {
+                return Sexy::Color(
+                    std::clamp((int)std::round(a.mRed + (b.mRed - a.mRed) * t), 0, 255),
+                    std::clamp((int)std::round(a.mGreen + (b.mGreen - a.mGreen) * t), 0, 255),
+                    std::clamp((int)std::round(a.mBlue + (b.mBlue - a.mBlue) * t), 0, 255),
+                    std::clamp((int)std::round(a.mAlpha + (b.mAlpha - a.mAlpha) * t), 0, 255));
+            };
+
+            // Cozy woven-linen Party-Animals toybox wings & bottom dock shifting smoothly to deep moonlit indigo at night
             if (Sexy::Image* dockBg = GetImg(mRes, "IMAGE_MEOW_UI_DOCK_BG")) {
+                if (hudNight > 0.02f) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(44, 58, 92, 255), hudNight));
+                }
                 g->DrawImageStretched(dockBg, Sexy::Rect(0, 0, lW, 384), Sexy::Rect(0, 0, 148, dockBg->mHeight));
                 g->DrawImageStretched(dockBg, Sexy::Rect(0, 384, lW, 384), Sexy::Rect(0, 0, 148, dockBg->mHeight));
                 g->DrawImageStretched(dockBg, Sexy::Rect(rX, 0, 148, 384), Sexy::Rect(364, 0, 148, dockBg->mHeight));
@@ -881,18 +919,19 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     g->DrawImageStretched(dockBg, Sexy::Rect(tx, hudY, segW, 768 - hudY),
                                           Sexy::Rect(0, 0, segW, dockBg->mHeight));
                 }
+                g->SetColorizeImages(false);
             } else {
-                g->SetColor(Sexy::Color(246, 235, 212, 255));
+                g->SetColor(lerpCol(Sexy::Color(246, 235, 212, 255), Sexy::Color(36, 48, 78, 255), hudNight));
                 g->FillRect(Sexy::Rect(0, 0, lW, 768));
                 g->FillRect(Sexy::Rect(rX, 0, 148, 768));
                 g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
             }
 
             // Soft drop shadow cast by wooden console shelf onto grass rim
-            g->SetColor(Sexy::Color(44, 62, 28, 38));
+            g->SetColor(lerpCol(Sexy::Color(44, 62, 28, 38), Sexy::Color(8, 12, 28, 75), hudNight));
             g->FillRect(Sexy::Rect(lW, hudY - 6, rX - lW, 6));
 
-            g->SetColor(Sexy::Color(186, 142, 98, 175));
+            g->SetColor(lerpCol(Sexy::Color(186, 142, 98, 175), Sexy::Color(198, 162, 98, 175), hudNight));
             for (int sy = 14; sy < 754; sy += 18) {
                 g->FillRect(Sexy::Rect(8, sy, 2, 9));
                 g->FillRect(Sexy::Rect(lW - 12, sy, 2, 9));
@@ -903,29 +942,33 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 g->FillRect(Sexy::Rect(sx, 757, 10, 2));
             }
 
-            // Warm caramel-wood trim separating wings & bottom console
-            g->SetColor(Sexy::Color(188, 134, 82, 245));
+            // Warm caramel-wood trim separating wings & bottom console (antique bronze/navy at night)
+            g->SetColor(lerpCol(Sexy::Color(188, 134, 82, 245), Sexy::Color(76, 94, 136, 245), hudNight));
             g->FillRect(Sexy::Rect(lW - 6, 0, 6, 768));
             g->FillRect(Sexy::Rect(rX, 0, 6, 768));
-            g->SetColor(Sexy::Color(112, 72, 42, 235));
+            g->SetColor(lerpCol(Sexy::Color(112, 72, 42, 235), Sexy::Color(26, 36, 64, 245), hudNight));
             g->FillRect(Sexy::Rect(lW - 7, 0, 1, 768));
             g->FillRect(Sexy::Rect(lW - 1, 0, 1, 768));
             g->FillRect(Sexy::Rect(rX, 0, 1, 768));
             g->FillRect(Sexy::Rect(rX + 6, 0, 1, 768));
 
             if (Sexy::Image* trim = GetImg(mRes, "IMAGE_MEOW_UI_DOCK_TRIM")) {
+                if (hudNight > 0.02f) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(102, 122, 168, 255), hudNight));
+                }
                 for (int tx = lW - 4; tx < rX + 4; tx += 256) {
                     int segW = std::min(256, (rX + 4) - tx);
                     g->DrawImageStretched(trim, Sexy::Rect(tx, hudY - 3, segW, 11),
                                           Sexy::Rect(0, 0, segW, trim->mHeight));
                 }
+                g->SetColorizeImages(false);
             } else {
-                g->SetColor(Sexy::Color(156, 112, 72, 235));
+                g->SetColor(lerpCol(Sexy::Color(156, 112, 72, 235), Sexy::Color(68, 86, 126, 235), hudNight));
                 g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 4));
             }
 
             // Recessed soft biscuit coaster tray cradling active centered action buttons
-            const auto& mtDock = MeowburgTheme::Inst();
             if (mtDock.mBottomDockLeft >= 0 && mtDock.mBottomDockWidth > 0) {
                 int trayL = std::max(lW + 346, mtDock.mBottomDockLeft - 14);
                 int trayR = std::min(rX - 8, mtDock.mBottomDockLeft + mtDock.mBottomDockWidth + 14);
@@ -933,17 +976,22 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     Sexy::Rect trayRect(trayL, hudY + 9, trayR - trayL, 749 - hudY);
                     if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
                         g->SetColorizeImages(true);
-                        g->SetColor(Sexy::Color(240, 224, 196, 195));
+                        g->SetColor(lerpCol(Sexy::Color(240, 224, 196, 195), Sexy::Color(34, 48, 82, 238), hudNight));
                         DrawNineSlice(g, pCream, trayRect, 22);
                         g->SetColorizeImages(false);
                     }
                 }
             }
 
-            // Left Cream Journal Card (Goals or Item Info)
+            // Left Journal Card (Goals or Item Info)
             Sexy::Rect cardR(lW + 8, hudY + 9, 336, 749 - hudY);
             if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
+                if (hudNight > 0.02f) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(34, 48, 82, 238), hudNight));
+                }
                 DrawNineSlice(g, pCream, cardR, 24);
+                g->SetColorizeImages(false);
             }
             Sexy::ImageFont* fntBtn = GetFnt(mRes, "FONT_MEOW_BTN");
             Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_MEOW_TXT");
@@ -954,14 +1002,14 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 if (almanacR.mWidth >= 220) {
                     if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
                         g->SetColorizeImages(true);
-                        g->SetColor(Sexy::Color(252, 245, 232, 235));
+                        g->SetColor(lerpCol(Sexy::Color(252, 245, 232, 235), Sexy::Color(34, 48, 82, 238), hudNight));
                         DrawNineSlice(g, pCream, almanacR, 24);
                         g->SetColorizeImages(false);
                     }
                     int ax = almanacR.mX + 20, ay = almanacR.mY + 34;
                     if (fntBtn) {
                         g->SetFont(fntBtn);
-                        g->SetColor(Sexy::Color(86, 52, 22, 255));
+                        g->SetColor(lerpCol(Sexy::Color(86, 52, 22, 255), Sexy::Color(255, 248, 228, 255), hudNight));
                         g->DrawFittedString(u"喵镇今日手账 · " + mtDock.GetWeatherLabel(), ax, almanacR.mWidth - 40, ay, -1, 2, 0.80f);
                     }
                     if (fntTxt) {
@@ -973,11 +1021,11 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                                                   u" 块地皮）  ·  橘猫木匠空闲 " + AsciiU16(std::to_string(gl.mFreeWorkers)) +
                                                   u"/" + AsciiU16(std::to_string(gl.mTotalWorkers)) +
                                                   u"  ·  累计收租 $" + gl.FormatMoney(gl.mTotalRentCollected);
-                        g->SetColor(Sexy::Color(112, 72, 36, 255));
+                        g->SetColor(lerpCol(Sexy::Color(112, 72, 36, 255), Sexy::Color(236, 242, 255, 255), hudNight));
                         g->DrawFittedString(statLine, ax, almanacR.mWidth - 40, ay + 34, -1, 2, 0.72f);
 
                         std::u16string tipLine = u"小贴士：点击草地或猫屋规划建设；随时轻触右上角天气胶囊体验 6 种动态天气喵~";
-                        g->SetColor(Sexy::Color(146, 94, 48, 255));
+                        g->SetColor(lerpCol(Sexy::Color(146, 94, 48, 255), Sexy::Color(246, 210, 128, 255), hudNight));
                         g->DrawFittedString(tipLine, ax, almanacR.mWidth - 40, ay + 66, -1, 2, 0.70f);
                     }
                 }
@@ -986,18 +1034,18 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
             if (gl.mActiveTab == BottomTab::GOALS) {
                 if (fntBtn) {
                     g->SetFont(fntBtn);
-                    g->SetColor(Sexy::Color(66, 38, 16, 255));
+                    g->SetColor(lerpCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(255, 248, 228, 255), hudNight));
                     g->DrawString(u"本关筑梦目标", cardR.mX + 16, cardR.mY + 34);
                 }
                 // Cozy Rent Progress Badge on top-right of Goals card
                 int rx = cardR.mX + 178, ry = cardR.mY + 14, rw = 142, rh = 26;
-                g->SetColor(Sexy::Color(238, 224, 196, 255));
+                g->SetColor(lerpCol(Sexy::Color(238, 224, 196, 255), Sexy::Color(48, 66, 108, 255), hudNight));
                 g->FillRect(Sexy::Rect(rx, ry, rw, rh));
                 g->SetColor(Sexy::Color(112, 202, 86, 220));
                 g->FillRect(Sexy::Rect(rx, ry + rh - 5, (int)(rw * std::clamp(gl.mRentProgress, 0.0f, 1.0f)), 5));
                 if (fntTxt) {
                     g->SetFont(fntTxt);
-                    g->SetColor(Sexy::Color(138, 68, 16, 255));
+                    g->SetColor(lerpCol(Sexy::Color(138, 68, 16, 255), Sexy::Color(246, 210, 128, 255), hudNight));
                     std::u16string rStr = u"收租 +$" + gl.FormatMoney(gl.mRentIncomePerCycle);
                     g->DrawFittedString(rStr, rx + 6, rw - 12, ry + 18, 0, 2, 0.72f);
                 }
@@ -1015,9 +1063,11 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     if (goal.hidden) continue;
                     // Hand-drawn style rounded check badge
                     int cbx = cardR.mX + 18, cby = gy - (cbSz == 16 ? 13 : 16);
-                    g->SetColor(goal.completed ? Sexy::Color(86, 188, 72, 255) : Sexy::Color(226, 208, 178, 255));
+                    g->SetColor(goal.completed
+                        ? Sexy::Color(86, 188, 72, 255)
+                        : lerpCol(Sexy::Color(226, 208, 178, 255), Sexy::Color(58, 76, 118, 255), hudNight));
                     g->FillRect(Sexy::Rect(cbx, cby, cbSz, cbSz));
-                    g->SetColor(Sexy::Color(124, 84, 48, 220));
+                    g->SetColor(lerpCol(Sexy::Color(124, 84, 48, 220), Sexy::Color(168, 186, 224, 220), hudNight));
                     g->DrawRect(Sexy::Rect(cbx, cby, cbSz, cbSz));
                     if (goal.completed) {
                         g->SetColor(Sexy::Color::White);
@@ -1029,7 +1079,9 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     if (fntTxt) {
                         g->SetFont(fntTxt);
                         std::u16string line = gl.FormatGoalText(goal);
-                        g->SetColor(goal.completed ? Sexy::Color(44, 128, 46, 255) : Sexy::Color(72, 42, 18, 255));
+                        g->SetColor(goal.completed
+                            ? lerpCol(Sexy::Color(44, 128, 46, 255), Sexy::Color(138, 232, 134, 255), hudNight)
+                            : lerpCol(Sexy::Color(72, 42, 18, 255), Sexy::Color(236, 242, 255, 255), hudNight));
                         g->DrawFittedString(line, cbx + cbSz + 8, cardR.mWidth - (cbSz + 42), gy, -1, 2, 0.68f);
                     }
                     gy += stepY;
@@ -1039,14 +1091,14 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 int iy = cardR.mY + 32;
                 if (fntBtn && !info.title.empty()) {
                     g->SetFont(fntBtn);
-                    g->SetColor(Sexy::Color(66, 38, 16, 255));
+                    g->SetColor(lerpCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(255, 248, 228, 255), hudNight));
                     g->DrawFittedString(info.title, cardR.mX + 18, cardR.mWidth - 36, iy, -1, 2, 0.72f);
                     iy += 28;
                 }
                 if (fntTxt) {
                     g->SetFont(fntTxt);
                     for (const auto& line : info.descLines) {
-                        g->SetColor(Sexy::Color(102, 66, 36, 255));
+                        g->SetColor(lerpCol(Sexy::Color(102, 66, 36, 255), Sexy::Color(236, 242, 255, 255), hudNight));
                         g->DrawFittedString(line, cardR.mX + 18, cardR.mWidth - 36, iy, -1, 2, 0.72f);
                         iy += 24;
                     }
@@ -1055,7 +1107,9 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                             g->DrawImageStretched(ic, Sexy::Rect(cardR.mX + 18, iy - 19, 24, 24),
                                                   Sexy::Rect(0, 0, ic->mWidth, ic->mHeight));
                         }
-                        g->SetColor(row.met ? Sexy::Color(44, 128, 46, 255) : Sexy::Color(198, 56, 36, 255));
+                        g->SetColor(row.met
+                            ? lerpCol(Sexy::Color(44, 128, 46, 255), Sexy::Color(138, 232, 134, 255), hudNight)
+                            : lerpCol(Sexy::Color(198, 56, 36, 255), Sexy::Color(255, 132, 118, 255), hudNight));
                         g->DrawFittedString(row.text + (row.met ? u"" : u" (不足)"),
                                             cardR.mX + 48, cardR.mWidth - 66, iy, -1, 2, 0.70f);
                         iy += 26;
@@ -1063,13 +1117,18 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 }
             }
 
-            // Right-Wing Stitched Preview Frame centered at (cw - 74, 240) — hidden during modals!
+            // Right-Wing Preview Frame centered at (cw - 74, 240) — hidden during modals!
             if (!gl.mPaused && gl.mOutcome == LevelOutcome::PLAYING) {
                 int avCx = cw - 74;
                 int avCy = 242;
                 if (Sexy::Image* slot = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
+                    if (hudNight > 0.02f) {
+                        g->SetColorizeImages(true);
+                        g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(56, 74, 116, 255), hudNight));
+                    }
                     g->DrawImageStretched(slot, Sexy::Rect(avCx - 62, avCy - 66, 124, 134),
                                           Sexy::Rect(0, 0, slot->mWidth, slot->mHeight));
+                    g->SetColorizeImages(false);
                 }
                 Sexy::Image* previewSpr = nullptr;
                 std::u16string previewCap = u"大橘镇长";
@@ -1105,7 +1164,7 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 }
                 if (fntTxt && !previewCap.empty()) {
                     g->SetFont(fntTxt);
-                    g->SetColor(Sexy::Color(98, 56, 24, 255));
+                    g->SetColor(lerpCol(Sexy::Color(98, 56, 24, 255), Sexy::Color(246, 232, 202, 255), hudNight));
                     g->DrawFittedString(previewCap, avCx - 54, 108, avCy + 52, 0, 2, 0.68f);
                 }
             }
@@ -1133,10 +1192,15 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 int px = std::clamp(targetCx - pw / 2, lW + 16, rX - 16 - pw);
                 int py = 564;
                 if (Sexy::Image* pill = GetImg(mRes, "IMAGE_MEOW_PILL_HUD")) {
+                    if (hudNight > 0.02f) {
+                        g->SetColorizeImages(true);
+                        g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(58, 76, 118, 245), hudNight));
+                    }
                     DrawHorizontalPill(g, pill, Sexy::Rect(px, py, pw, 38));
+                    g->SetColorizeImages(false);
                 }
                 g->SetFont(fntTxt);
-                g->SetColor(Sexy::Color(66, 38, 16, 255));
+                g->SetColor(lerpCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(254, 246, 224, 255), hudNight));
                 g->DrawFittedString(hint, px + 16, pw - 32, py + 25, 0, 2, 0.72f);
             }
 

@@ -59,10 +59,16 @@ void WonderburgApp::OnInitDone() {
     EffectsMgr::Inst().Init(&mResourceMgr);
     Renderer::Inst().Init(&mResourceMgr);
 
+#if defined(__ANDROID__)
+    MeowburgTheme::Inst().mEnabled = true;
+    prof.mMeowburgTheme = true;
+#else
     if (mThemeArg == -1) MeowburgTheme::Inst().mEnabled = false;
     else if (mThemeArg == 1) MeowburgTheme::Inst().mEnabled = true;
     else MeowburgTheme::Inst().mEnabled = prof.mMeowburgTheme;
+#endif
     MeowburgTheme::Inst().LoadAssets(&mResourceMgr);
+    MeowburgTheme::Inst().LoadSounds(&mSoundMgr);
 
     if (mStartScreen == "map") {
         ShowMapScreen();

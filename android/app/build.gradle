@@ -11,8 +11,8 @@ android {
         applicationId "com.wonderburg.mobile"
         minSdk 23
         targetSdk 34
-        versionCode 160
-        versionName "1.6.0"
+        versionCode 170
+        versionName "1.7.0"
 
         externalNativeBuild {
             cmake {
@@ -42,6 +42,10 @@ android {
         main {
             assets.srcDirs = ['../../assets']
         }
+    }
+
+    aaptOptions {
+        ignoreAssetsPattern "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!<dir>Episodes:!<dir>Comics:!<dir>Buildings:!<dir>Interface:!<dir>Effects:!<dir>GameInterface:!<dir>Characters:!<dir>Map:!<dir>Splash:!<dir>Animations:!<dir>Dialogs:!<dir>Avatars"
     }
 
     externalNativeBuild {

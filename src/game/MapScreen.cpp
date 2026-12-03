@@ -212,7 +212,11 @@ void MapScreen::LayoutWidgets() {
 
         styleBtn(mThemeBtn, "CREAM", fTxt, u"切换：经典奇迹版");
         mThemeBtn->Resize(mWidth - 226, 18, 198, 52);
+#if defined(__ANDROID__)
+        mThemeBtn->mVisible = false;
+#else
         mThemeBtn->mVisible = true;
+#endif
 
         int dw = 186, dh = 54;
         styleBtn(mDialogYesBtn, "GREEN", fBtn, u"开始重玩");

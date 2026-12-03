@@ -554,11 +554,20 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         }
         p.starPopTimer = 0.75f;
         mTotalBuiltCount++;
+        if (MeowburgTheme::Inst().mEnabled) {
+            MeowburgTheme::Inst().SpawnJuiceBurst(p.pos.x + 128.0f, p.pos.y + 120.0f, 2, 7);
+            MeowburgTheme::Inst().SpawnJuiceBurst(p.pos.x + 128.0f, p.pos.y + 138.0f, 0, 6);
+            MeowburgTheme::Inst().PlayCozySfx(MeowburgTheme::Inst().mSfxBuildPop, 0.85f, 0.05f);
+        }
     } else if (doneJob == PlotJobType::UPGRADE) {
         p.upgradeLevel = std::min(GetMaxUpgradeLevel(p), p.upgradeLevel + 1);
         if (p.upgradeLevel >= 4) p.hasPermit = false;
         p.starPopTimer = 0.75f;
         mTotalUpgrades++;
+        if (MeowburgTheme::Inst().mEnabled) {
+            MeowburgTheme::Inst().SpawnJuiceBurst(p.pos.x + 128.0f, p.pos.y + 120.0f, 2, 6);
+            MeowburgTheme::Inst().PlayCozySfx(MeowburgTheme::Inst().mSfxBuildPop, 0.85f, 0.06f);
+        }
     } else if (doneJob == PlotJobType::REPAIR) {
         p.isBroken = false;
         p.repairCount++;
@@ -569,6 +578,10 @@ void GameLogic::CompletePlotJob(PlotState& p) {
         }
         p.starPopTimer = 0.75f;
         mTotalRepairs++;
+        if (MeowburgTheme::Inst().mEnabled) {
+            MeowburgTheme::Inst().SpawnJuiceBurst(p.pos.x + 128.0f, p.pos.y + 120.0f, 2, 5);
+            MeowburgTheme::Inst().PlayCozySfx(MeowburgTheme::Inst().mSfxBuildPop, 0.80f, 0.06f);
+        }
     } else if (doneJob == PlotJobType::DEMOLISH) {
         p.buildingType = 0;
         p.upgradeLevel = 0;
@@ -799,7 +812,11 @@ void GameLogic::UpdateRentCycle(float dt) {
         if (collected > 0) {
             mMoney += collected;
             mTotalRentCollected += collected;
-            PlaySfx(mEuphoriaSpellTimer > 0.0f ? "SOUND_GAME_GET_RENT_PREMIUM" : "SOUND_GAME_GET_RENT");
+            if (MeowburgTheme::Inst().mEnabled && MeowburgTheme::Inst().mSfxCoin >= 0) {
+                MeowburgTheme::Inst().PlayCozySfx(MeowburgTheme::Inst().mSfxCoin, 0.78f, 0.06f);
+            } else {
+                PlaySfx(mEuphoriaSpellTimer > 0.0f ? "SOUND_GAME_GET_RENT_PREMIUM" : "SOUND_GAME_GET_RENT");
+            }
         }
     }
 }

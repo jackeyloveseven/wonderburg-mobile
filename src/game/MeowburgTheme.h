@@ -2,6 +2,7 @@
 #include "game/GameLogic.h"
 #include "sexy/Graphics.h"
 #include "sexy/ResourceManager.h"
+#include "sexy/SoundManager.h"
 #include <string>
 #include <vector>
 
@@ -20,6 +21,17 @@ struct CatPawTrail {
     float y = 0.0f;
     double rot = 0.0;
     float age = 0.0f;
+};
+
+struct JuiceParticle {
+    float x = 0.0f;
+    float y = 0.0f;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float age = 0.0f;
+    float maxAge = 0.7f;
+    float size = 1.0f;
+    int kind = 0; // 0=woodchip, 1=coin, 2=sparkle
 };
 
 enum class CatWeatherType {
@@ -79,6 +91,7 @@ public:
     float mButlerStepTimer = 0.0f;
     float mBubbleSpawnTimer = 2.0f;
     float mPawSpawnTimer = 0.0f;
+    float mBonkCooldown = 0.0f;
     int mAISeedCounter = 1;
     int mBottomDockCenterX = -1; // Live horizontal center of active bottom action cards
     int mBottomDockLeft = 0;     // Left X of active bottom action button group (or -1 if empty)
@@ -95,13 +108,25 @@ public:
 
     std::vector<CatBubble> mBubbles;
     std::vector<CatPawTrail> mPawTrails;
+    std::vector<JuiceParticle> mJuiceParticles;
     std::vector<WeatherParticle> mWeatherParticles;
     std::vector<WeatherRipple> mWeatherRipples;
     std::vector<WeatherCloud> mClouds;
 
+    Sexy::SoundManager* mSoundMgr = nullptr;
+    int mSfxMeow = -1;
+    int mSfxYip = -1;
+    int mSfxBonk = -1;
+    int mSfxCoin = -1;
+    int mSfxBuildPop = -1;
+    int mSfxUiPop = -1;
+
     static MeowburgTheme& Inst();
 
     int LoadAssets(Sexy::ResourceManager* res);
+    void LoadSounds(Sexy::SoundManager* sm);
+    void PlayCozySfx(int sfxId, float vol = 0.9f, float jitter = 0.08f) const;
+    void SpawnJuiceBurst(float x, float y, int kind, int count);
     void ApplyCatEconomyNames(EconomyConfig& econ) const;
     std::u16string LocalizeTutorialText(int step, const std::u16string& orig) const;
     Sexy::Image* GetHouseImage(Sexy::ResourceManager* res, int bldgType) const;
