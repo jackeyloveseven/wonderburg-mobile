@@ -1,5 +1,6 @@
 #include "MetaDB.h"
 #include "sexy/FileIO.h"
+#include <algorithm>
 #include <cstring>
 
 namespace Game {
@@ -166,7 +167,25 @@ const Sexy::FRect& MetaDB::GetFRect(int idx) const {
 
 int MetaDB::GetArrayLen(int sliceIdx) const {
     if (sliceIdx < 0 || sliceIdx >= static_cast<int>(mSlices.size())) return 0;
-    return static_cast<int>(mSlices[sliceIdx].count);
+    const auto& s = mSlices[sliceIdx];
+    // Clamp the declared count to what the backing pool actually holds, so callers that
+    // do `assign(ptr, ptr + GetArrayLen(i))` can never read past the end of the pool.
+    size_t cap = 0;
+    switch (s.type) {
+        case 1: cap = mInts.size(); break;
+        case 2: cap = mFloats.size(); break;
+        case 3: cap = mDoubles.size(); break;
+        case 4: cap = mBytes.size(); break;
+        case 5: cap = mStrings.size(); break;
+        case 6: cap = mPoints.size(); break;
+        case 7: cap = mFPoints.size(); break;
+        case 8: cap = mRects.size(); break;
+        case 9: cap = mFRects.size(); break;
+        default: return 0;
+    }
+    if (s.start >= cap) return 0;
+    size_t avail = cap - s.start;
+    return static_cast<int>(std::min<size_t>(s.count, avail));
 }
 const int32_t* MetaDB::GetIntArray(int sliceIdx) const {
     if (sliceIdx < 0 || sliceIdx >= static_cast<int>(mSlices.size())) return nullptr;
