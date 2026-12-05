@@ -141,16 +141,22 @@ void SoundManager::PlaySoundJitter(int soundId, float volume, float jitter) {
 
 void SoundManager::PlayMusic(const std::string& logicalPath, bool loop) {
     if (mCurrentMusicPath == logicalPath) return;
-    mCurrentMusicPath = logicalPath;
-    if (mHeadless || mDevice == 0) return;
+    if (mHeadless || mDevice == 0) {
+        mCurrentMusicPath = logicalPath;
+        return;
+    }
 
     std::vector<int16_t> pcm;
-    if (!DecodeOggToStereo44100(logicalPath, pcm)) return;
+    if (!DecodeOggToStereo44100(logicalPath, pcm) || pcm.empty()) return;
+    // Only commit the new track once it decoded: a failed decode used to leave
+    // mCurrentMusicPath pointing at a song that was never actually queued, so the
+    // next PlayMusic(same path) short-circuited and the music stayed silent forever.
+    mCurrentMusicPath = logicalPath;
 
     std::lock_guard<std::mutex> lock(mMutex);
     // Remove existing music voices
     mVoices.erase(std::remove_if(mVoices.begin(), mVoices.end(),
-        [this](const ActiveVoice& v) { return v.bufferIdx == mMusicBufferIdx && mMusicBufferIdx >= 0; }),
+        [this](const ActiveVoice& v) { return mMusicBufferIdx >= 0 && v.bufferIdx == mMusicBufferIdx; }),
         mVoices.end());
     if (mMusicBufferIdx < 0) {
         mMusicBufferIdx = static_cast<int>(mBuffers.size());
