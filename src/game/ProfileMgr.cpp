@@ -54,6 +54,7 @@ void ProfileMgr::SetChapterProgress(int chapter) {
 }
 
 void ProfileMgr::Load(bool headless) {
+    mHeadless = headless;
     std::memset(mLevelStatus, 0, sizeof(mLevelStatus));
     mPlayerName = u"喵镇长";
     mMeowburgTheme = true;
@@ -93,7 +94,7 @@ void ProfileMgr::Load(bool headless) {
 }
 
 void ProfileMgr::Save(bool headless) {
-    if (headless) return;
+    if (headless || mHeadless) return;
     char* pref = SDL_GetPrefPath("Wonderburg", "WonderburgMobile");
     if (!pref) return;
     std::string path = std::string(pref) + "profile.dat";
