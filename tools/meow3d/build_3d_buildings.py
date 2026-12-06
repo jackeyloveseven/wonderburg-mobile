@@ -212,6 +212,75 @@ def retint_quaternius_house(meshes, wall_rgb, roof_rgb, wood_rgb, stone_rgb, gla
         for p in obj.data.polygons: p.use_smooth = True
 
 
+def retint_kaykit_atlas(meshes, atlas_path):
+    """Swap a KayKit building's shared atlas texture.
+
+    Every KayKit hexagon building uses ONE material slot ('hexagons_medieval') and takes
+    all of its colour from a 15KB atlas, so per-slot retinting is impossible. The pack
+    ships the same geometry in five colour families (blue/green/red/yellow/neutral), which
+    means the clean way to move a building into the warm palette is to point its image
+    texture node at the yellow family atlas instead of the blue one.
+    """
+    if not os.path.exists(atlas_path):
+        print("  ATLAS MISSING:", atlas_path)
+        return
+    # check_existing MUST be False: all five KayKit colour families ship an atlas called
+    # 'hexagons_medieval.png', so reusing an existing datablock silently hands back the
+    # blue image that the glTF importer just loaded.
+    img = bpy.data.images.load(atlas_path, check_existing=False)
+    img.name = "atlas_" + os.path.basename(os.path.dirname(atlas_path))
+    for obj in meshes:
+        if obj.type != "MESH":
+            continue
+        for mat in obj.data.materials:
+            if not mat or not mat.use_nodes:
+                continue
+            for node in mat.node_tree.nodes:
+                if node.type == "TEX_IMAGE":
+                    node.image = img
+
+
+def retint_kaykit_roof(meshes, roof_rgb, wall_rgb=None, wood_rgb=None, stone_rgb=None):
+    """Reassign KayKit building materials by slot name.
+
+    KayKit packs ship one shared atlas per colour family (blue/green/red/yellow), so the
+    church arrives with a cold blue roof. Swapping the slots keeps the geometry while
+    pulling the building into the warm palette the rest of the town uses.
+    """
+    mats = {}
+    if roof_rgb:
+        mats["roof"] = make_tactile_mat("KKRoof", roof_rgb, roughness=0.40, sss=0.16, coat=0.16,
+                                        ph_pack="clay_roof_tiles", tex_scale=2.8,
+                                        tex_tint_mix=0.18, normal_str=0.30, ao_dark=0.56)
+    if wall_rgb:
+        mats["wall"] = make_tactile_mat("KKWall", wall_rgb, roughness=0.54, sss=0.16,
+                                        ph_pack="clay_plaster", tex_scale=2.4,
+                                        tex_tint_mix=0.18, normal_str=0.24, ao_dark=0.58)
+    if wood_rgb:
+        mats["wood"] = make_tactile_mat("KKWood", wood_rgb, roughness=0.52, sss=0.10,
+                                        ph_pack="brown_planks_04", tex_scale=2.6,
+                                        tex_tint_mix=0.22, normal_str=0.25, ao_dark=0.58)
+    if stone_rgb:
+        mats["stone"] = make_tactile_mat("KKStone", stone_rgb, roughness=0.62, sss=0.06,
+                                         ph_pack="cobblestone_02", tex_scale=2.4,
+                                         tex_tint_mix=0.22, normal_str=0.28, ao_dark=0.58)
+    for obj in meshes:
+        if obj.type != "MESH":
+            continue
+        for i, mat in enumerate(list(obj.data.materials)):
+            mn = (mat.name if mat else "").lower()
+            if "roof" in mn and "roof" in mats:
+                obj.data.materials[i] = mats["roof"]
+            elif any(k in mn for k in ("wall", "plaster", "beige", "cream")) and "wall" in mats:
+                obj.data.materials[i] = mats["wall"]
+            elif any(k in mn for k in ("wood", "plank", "beam", "door", "timber")) and "wood" in mats:
+                obj.data.materials[i] = mats["wood"]
+            elif any(k in mn for k in ("stone", "brick", "rock", "foundation")) and "stone" in mats:
+                obj.data.materials[i] = mats["stone"]
+        for p in obj.data.polygons:
+            p.use_smooth = True
+
+
 def upgrade_kaykit_meshes(meshes, sat=1.22, val=1.02, ph_pack="clay_plaster"):
     for obj in meshes:
         if obj.type != "MESH": continue
@@ -558,15 +627,19 @@ def build_shop_garden(scene, root, common):
 
 
 def build_shop_temple(scene, root, common):
-    h, ms = import_gltf_pack("quaternius/medieval_village_pack/Bell_Tower.glb",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.45, 0.45, 0.46))
-    # Magic tower used to be cold violet (wall 238/224/250, roof 98/84/178), which put it
-    # ~200 degrees away from the warm-orange palette the other nine buildings share and
-    # dropped its measured saturation to 0.06 -- it read as an untextured grey model next
-    # to the houses. Keep the "arcane" identity via a warm gold/amber roof instead.
-    retint_quaternius_house(ms, wall_rgb=(246, 232, 208), roof_rgb=(214, 138, 52),
-                            wood_rgb=(176, 120, 68), stone_rgb=(226, 206, 176),
-                            glass_mat=common["glass_warm"], bell_mat=common["gold"])
+    # Was Bell_Tower, whose projected aspect measured 0.62 (2.94 wide vs 4.76 tall) -- the
+    # narrowest of all 27 candidate models, which is why its sprite had to be shrunk to
+    # 97px wide to fit a 150px height. church_blue measures 0.94 and carries a proper
+    # nave + spire silhouette, so it holds the same "landmark" role at a usable aspect.
+    h, ms = import_gltf_pack("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/blue/building_church_blue.gltf",
+                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.95, 0.95, 1.00))
+    # The source art is cold blue; retint to the warm palette the other nine share so the
+    # landmark reads as "special" through silhouette rather than a clashing hue.
+    # Swap the atlas BEFORE upgrading: upgrade_cc0_textured_mat rebuilds the shader graph
+    # around the current image node, so replacing it afterwards gets overwritten.
+    retint_kaykit_atlas(ms, os.path.join(CC0_DIR,
+        "kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/yellow/hexagons_medieval.png"))
+    upgrade_kaykit_meshes(ms, sat=1.10, val=1.04, ph_pack="clay_plaster")
     _, (px, py, zmax) = mesh_bounds_and_peak(ms)
     add_box(root, "Base", (0, 0, 0.04), (1.16, 1.16, 0.08), common["plinth"], bevel=0.03, rot_deg=(0, 0, -32))
     roof_m = make_tactile_mat("TRoof", (206, 128, 46), roughness=0.38, sss=0.14, coat=0.16, ph_pack="clay_roof_tiles")
@@ -579,8 +652,12 @@ def build_shop_temple(scene, root, common):
 
 
 def build_shop_special(scene, root, common):
-    h, ms = import_gltf_pack("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/yellow/building_market_yellow.gltf",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.86, 0.86, 0.90))
+    # Was building_market_yellow: a flat stall with a projected aspect of 2.24, which
+    # forced its sprite down to 88px tall while its neighbours sat at 150. Swapped to
+    # tavern_yellow (aspect 1.27, measured from the source mesh) so it reads as a real
+    # two-storey building instead of a ground-level booth.
+    h, ms = import_gltf_pack("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/yellow/building_tavern_yellow.gltf",
+                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.92, 0.92, 0.96))
     upgrade_kaykit_meshes(ms, sat=1.24, val=1.02, ph_pack="clay_plaster")
     _, (px, py, zmax) = mesh_bounds_and_peak(ms)
     roof_m = make_tactile_mat("BakRoof", (236, 102, 118), roughness=0.42, sss=0.20, ph_pack="clay_roof_tiles")

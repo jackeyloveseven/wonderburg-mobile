@@ -31,6 +31,10 @@ TARGET_H = 150
 TARGET_H_RANGE = (128, 168)   # clamp after height normalisation
 MAX_W = 150                   # allow the wide shop models to keep their height
 
+# Buildings whose source art ships with cold (blue/violet) hues that clash with the
+# warm-orange town palette. Their cold pixels get rotated to 32 degrees.
+COLD_HUE_FIX = {"shop_temple", "house_2", "house_6", "shop_garden"}
+
 
 def strip_baked_shadow(canvas):
     """Remove the flat elliptical shadow that postprocess used to bake into every
@@ -47,6 +51,60 @@ def strip_baked_shadow(canvas):
     # Anything below the solid ground line is the baked ellipse; drop it.
     arr[ground + 1:, :, 3] = 0.0
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+
+
+def shift_cold_hues(canvas, target_hue=32.0, sat_boost=1.12, hue_window=(100.0, 275.0)):
+    """Rotate cold (blue/violet) hues toward the warm palette.
+
+    KayKit's five colour families all ship a byte-identical atlas, so the blue roof on
+    building_church_blue comes from where the model's UVs land in that shared atlas --
+    swapping the image cannot change it. This repaints the rendered pixels instead:
+    anything in the cold hue window gets rotated to target_hue while keeping its
+    lightness, which preserves all the shading and detail.
+    """
+    arr = np.array(canvas, dtype=np.float32)
+    rgb = arr[:, :, :3] / 255.0
+    mx = rgb.max(axis=2)
+    mn = rgb.min(axis=2)
+    delta = mx - mn
+    sat = np.where(mx > 1e-6, delta / np.maximum(mx, 1e-6), 0.0)
+    # hue in degrees
+    r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+    hue = np.zeros_like(mx)
+    nz = delta > 1e-6
+    idx = nz & (mx == r)
+    hue[idx] = (60.0 * ((g[idx] - b[idx]) / delta[idx])) % 360.0
+    idx = nz & (mx == g)
+    hue[idx] = 60.0 * ((b[idx] - r[idx]) / delta[idx]) + 120.0
+    idx = nz & (mx == b)
+    hue[idx] = 60.0 * ((r[idx] - g[idx]) / delta[idx]) + 240.0
+
+    lo, hi = hue_window
+    mask = nz & (hue >= lo) & (hue <= hi) & (sat > 0.10)
+    if not mask.any():
+        return canvas
+
+    # HSL round-trip for the masked pixels only.
+    out = arr.copy()
+    hh = hue[mask] / 360.0
+    ss = np.clip(sat[mask] * sat_boost, 0.0, 1.0)
+    ll = ((mx[mask] + mn[mask]) * 0.5)
+    nh = np.full_like(hh, target_hue / 360.0)
+    # hsl -> rgb
+    q = np.where(ll < 0.5, ll * (1.0 + ss), ll + ss - ll * ss)
+    p = 2.0 * ll - q
+    def _h2c(t):
+        t = np.mod(t, 1.0)
+        return np.where(t < 1.0 / 6.0, p + (q - p) * 6.0 * t,
+               np.where(t < 0.5, q,
+               np.where(t < 2.0 / 3.0, p + (q - p) * (2.0 / 3.0 - t) * 6.0, p)))
+    nr = _h2c(nh + 1.0 / 3.0)
+    ng = _h2c(nh)
+    nb = _h2c(nh - 1.0 / 3.0)
+    out[:, :, 0][mask] = np.clip(nr * 255.0, 0, 255)
+    out[:, :, 1][mask] = np.clip(ng * 255.0, 0, 255)
+    out[:, :, 2][mask] = np.clip(nb * 255.0, 0, 255)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
 
 
 def add_outline(canvas, width=1, darken=0.92):
@@ -171,6 +229,8 @@ def process_one(name, max_w, max_h, base_y, has_glow):
         # No baked shadow: it was a stretched template shared by all 10 sprites and sat
         # below the real ground line. The engine draws soft_shadow.png instead.
         canvas = strip_baked_shadow(canvas)
+        if name in COLD_HUE_FIX:
+            canvas = shift_cold_hues(canvas)
         canvas = add_outline(canvas, width=1, darken=0.92)
 
     out_day = os.path.join(ASSETS_DIR, f"{name}.png")
@@ -198,6 +258,8 @@ if __name__ == "__main__":
         if only and nm not in only:
             continue
         process_one(nm, mw, mh, by, hg)
+
+
 
 
 
