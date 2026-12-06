@@ -2011,7 +2011,6 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
     Sexy::Image* glowImg = res->GetImage("IMAGE_MEOW_PLOT_GLOW");
     Sexy::Image* warmGlowImg = res->GetImage("IMAGE_MEOW_HOUSE_WARM_GLOW");
     Sexy::Image* fxGlowImg = res->GetImage("IMAGE_MEOW_WEATHER_GLOW");
-    Sexy::Image* signImg = res->GetImage("IMAGE_MEOW_SIGN_SALE");
     Sexy::Image* yarnImg = res->GetImage("IMAGE_MEOW_SPIRIT_YARN");
     Sexy::Image* cloudImg = res->GetImage("IMAGE_MEOW_LEAKY_CLOUD");
     Sexy::Image* dustImg = res->GetImage("IMAGE_MEOW_FX_DUST_PUFF");
@@ -2160,12 +2159,20 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                     }
                 } else {
                     float scafGrow = std::clamp(0.72f + jobFrac * 0.75f, 0.72f, 1.0f);
-                    float scafAlpha = (jobFrac <= 0.72f) ? 1.0f : std::clamp(1.0f - (jobFrac - 0.72f) / 0.24f, 0.0f, 1.0f);
+                    // Fade the scaffolding out in step with the reveal, not after it.
+                    // Previously it held full opacity until 0.72 and then vanished by
+                    // 0.96, so the scaffold covered ~77% of the rising house for the
+                    // first 2.5s and the growth was effectively invisible.
+                    float scafAlpha = (jobFrac <= 0.30f) ? 1.0f
+                        : std::clamp(1.0f - (jobFrac - 0.30f) / 0.60f, 0.0f, 1.0f);
                     if (jobFrac >= 0.16f) {
                         if (Sexy::Image* h = GetHouseImage(res, p.targetBuildingType)) {
                             Sexy::Rect ob = h->GetOpaqueBounds(0);
                             int topY = std::min(ob.mY, 150);
-                            int botY = 200;
+                            // Every building sprite's opaque content ends at y=203, but
+                            // this used to stop at 200, so the last 3px of foundation
+                            // popped in the instant the job completed.
+                            int botY = 204;
                             int fullH = std::max(40, botY - topY);
                             float reveal = std::clamp((jobFrac - 0.16f) / 0.74f, 0.0f, 1.0f);
                             int visH = std::max(14, (int)std::round((float)fullH * reveal));
@@ -2279,33 +2286,10 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
 
             DrawBuildingUpgrades(g, res, p, ori, animTime);
 
-            // For-Sale / 待购 sign always parked opposite the oriented front door so it never blocks steps!
-            if ((p.isForSale || !p.isOwned) && signImg) {
-                int sx = px + ((ori.doorSide > 0) ? 68 : 146);
-                int sy = py + 150;
-                int sr = std::clamp((int)(ambR * 0.70f + 255.0f * 0.30f), 130, 255);
-                int sg = std::clamp((int)(ambG * 0.70f + 250.0f * 0.30f), 134, 255);
-                int sb = std::clamp((int)(ambB * 0.70f + 255.0f * 0.30f), 152, 255);
-                g->SetColorizeImages(true);
-                g->SetColor(Sexy::Color(sr, sg, sb, 255));
-                g->DrawImageStretched(signImg, Sexy::Rect(sx, sy, 44, 46),
-                                      Sexy::Rect(0, 0, signImg->mWidth, signImg->mHeight));
-                g->SetColorizeImages(false);
-                if (Sexy::ImageFont* fntTxt = res->GetFont("FONT_MEOW_TXT")) {
-                    std::u16string tag = !p.isOwned ? u"待购" : u"出售";
-                    int stw = fntTxt->StringWidth(tag);
-                    int br = (int)((!p.isOwned ? 255 : 255) * (1.0f - fNightW * 0.22f));
-                    int bgc = (int)((!p.isOwned ? 246 : 220) * (1.0f - fNightW * 0.22f));
-                    int bb = (int)((!p.isOwned ? 214 : 128) * (1.0f - fNightW * 0.16f));
-                    g->SetColor(Sexy::Color(br, bgc, bb, 244));
-                    g->FillRect(Sexy::Rect(sx, sy + 24, 44, 22));
-                    g->SetColor(Sexy::Color(120, 74, 34, 235));
-                    g->DrawRect(Sexy::Rect(sx, sy + 24, 44, 22));
-                    g->SetFont(fntTxt);
-                    g->SetColor(!p.isOwned ? Sexy::Color(74, 42, 16, 255) : Sexy::Color(168, 52, 18, 255));
-                    g->DrawString(tag, sx + (44 - stw) / 2, sy + 41);
-                }
-            }
+            // For-Sale / 待购 signs are drawn in a dedicated overlay pass further down
+            // (after every plot sprite). Drawing them inside the Y-sorted loop meant a
+            // southern plot's sprite could paint over a northern plot's sign -- 58 such
+            // overlaps across the 39 levels.
 
             // Upgrade stars neatly tucked along front garden rim
             if (p.isOwned && p.buildingType > 0 && p.upgradeLevel > 0 && p.jobType == PlotJobType::NONE) {
@@ -2364,6 +2348,49 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             std::clamp((int)std::round(dayC.mAlpha + (nightC.mAlpha - dayC.mAlpha) * k), 0, 255));
     };
     const Sexy::Color pillNightTint = lerpColU8(Sexy::Color(255, 255, 255, 255), Sexy::Color(58, 76, 118, 238), fNightW);
+    // For-Sale / 待购 signs, drawn here so no building sprite can cover them.
+    // Text labels are capped so late levels (11-13 unowned plots) don't carpet the map
+    // with tags; the wooden board itself is still shown for every for-sale plot.
+    {
+        Sexy::Image* signImg = res->GetImage("IMAGE_MEOW_SIGN_SALE");
+        Sexy::ImageFont* fntSign = res->GetFont("FONT_MEOW_TXT");
+        constexpr int kMaxSignText = 8;
+        int signTextShown = 0;
+        for (size_t i = 0; i < gl.mPlots.size(); ++i) {
+            const auto& p = gl.mPlots[i];
+            if (!(p.isForSale || !p.isOwned) || !signImg) continue;
+            const PlotOrientation ori = GetPlotOrientation(gl, i);
+            int px = (int)std::round(p.pos.x);
+            int py = (int)std::round(p.pos.y);
+            int sx = px + ((ori.doorSide > 0) ? 68 : 146);
+            // An empty plot's lawn art only spans py+141..py+198, so lift the board on
+            // bare grass instead of planting it in the middle of the lawn.
+            int sy = py + ((p.buildingType == 0) ? 118 : 150);
+            int sr = std::clamp((int)(ambR * 0.70f + 255.0f * 0.30f), 130, 255);
+            int sg = std::clamp((int)(ambG * 0.70f + 250.0f * 0.30f), 134, 255);
+            int sb = std::clamp((int)(ambB * 0.70f + 255.0f * 0.30f), 152, 255);
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(sr, sg, sb, 255));
+            g->DrawImageStretched(signImg, Sexy::Rect(sx, sy, 44, 46),
+                                  Sexy::Rect(0, 0, signImg->mWidth, signImg->mHeight));
+            g->SetColorizeImages(false);
+            if (fntSign && signTextShown < kMaxSignText) {
+                ++signTextShown;
+                std::u16string tag = !p.isOwned ? u"待购" : u"出售";
+                int stw = fntSign->StringWidth(tag);
+                int br = (int)(255 * (1.0f - fNightW * 0.22f));
+                int bgc = (int)((!p.isOwned ? 246 : 220) * (1.0f - fNightW * 0.22f));
+                int bb = (int)((!p.isOwned ? 214 : 128) * (1.0f - fNightW * 0.16f));
+                g->SetColor(Sexy::Color(br, bgc, bb, 244));
+                g->FillRect(Sexy::Rect(sx, sy + 24, 44, 22));
+                g->SetColor(Sexy::Color(120, 74, 34, 235));
+                g->DrawRect(Sexy::Rect(sx, sy + 24, 44, 22));
+                g->SetFont(fntSign);
+                g->SetColor(!p.isOwned ? Sexy::Color(74, 42, 16, 255) : Sexy::Color(168, 52, 18, 255));
+                g->DrawString(tag, sx + (44 - stw) / 2, sy + 41);
+            }
+        }
+    }
     for (size_t i = 0; i < gl.mPlots.size(); ++i) {
         const auto& p = gl.mPlots[i];
         int px = (int)std::round(p.pos.x);
@@ -2384,7 +2411,9 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             g->DrawString(offerStr, ox + (tw - fntMeowTxt->StringWidth(offerStr)) / 2, oy + 20);
         }
         if (p.jobType != PlotJobType::NONE) {
-            int bx = px + 128 - 56, by = py + 199, bw = 112, bh = 12;
+            // Sit the bar below the building's soft shadow (ends py+212) instead of at
+            // py+199, where it overlapped the porch and foundation.
+            int bx = px + 128 - 56, by = py + 214, bw = 112, bh = 12;
             float frac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
             if (pillImg) {
                 g->SetColorizeImages(true);
@@ -2420,7 +2449,17 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 int tagW = std::max(118, stw + 34);
                 int tagH = 28;
                 int tagX = px + 128 - tagW / 2;
-                int tagY = std::max(-54, py + 18);
+                // Anchor the label above the tallest thing this plot will show. The
+                // scaffold's own top moves 37px as it grows and a finished temple reaches
+                // py+31, so a fixed py+18 both floated 52px off the scaffold early on and
+                // covered the spire later. Use the target building's measured content top.
+                static const int kSpriteTopRel[19] = {
+                    141, 70, 64, 62, 60, 40, 85, 96, 90, 31, 96, 90, 96, 90, 96, 90, 96, 90, 96};
+                int bTypeForTag = (p.jobType == PlotJobType::BUILD) ? p.targetBuildingType : p.buildingType;
+                int topRel = (bTypeForTag >= 0 && bTypeForTag < 19) ? kSpriteTopRel[bTypeForTag] : 61;
+                // Never let the label sink below the scaffold's final top (py+61).
+                topRel = std::min(topRel, 61);
+                int tagY = py + topRel - tagH - 8;
                 if (pillImg) {
                     g->SetColorizeImages(true);
                     g->SetColor(pillNightTint);
