@@ -589,7 +589,11 @@ void MapScreen::MouseDown(int x, int y, int btn) {
         int cardH = 268;
         int rowW = nCards * maxCardW + (nCards - 1) * cardGap;
         int rowX = boardX + (boardW - rowW) / 2;
-        int rowY = 232;
+        // Must match the centring used by the draw pass or clicks miss the cards.
+        const int kCardsTop = 196;
+        const int kCardsBottom = 600;
+        int rowY = kCardsTop + ((kCardsBottom - kCardsTop) - cardH) / 2;
+        if (rowY < kCardsTop) rowY = kCardsTop;
         int activeLvl = ProfileMgr::Inst().GetCurrentActiveLevel();
 
         if (y >= rowY && y <= rowY + cardH) {
@@ -1041,7 +1045,13 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
     int cardH = 268;
     int rowW = nCards * cardW + (nCards - 1) * cardGap;
     int rowX = boardX + (boardW - rowW) / 2;
-    int rowY = 232;
+    // Centre the card row in the band between the chapter tabs and the footer hint.
+    // It used to be pinned at y=232, which left ~135px of dead space above the footer
+    // on every chapter and made the board look half-filled.
+    const int kCardsTop = 196;    // below the chapter tab row
+    const int kCardsBottom = 600; // above the footer hint line
+    int rowY = kCardsTop + ((kCardsBottom - kCardsTop) - cardH) / 2;
+    if (rowY < kCardsTop) rowY = kCardsTop;
 
     const char* houseCycle[6] = {
         "IMAGE_MEOW_HOUSE_1", "IMAGE_MEOW_HOUSE_2", "IMAGE_MEOW_HOUSE_3",
