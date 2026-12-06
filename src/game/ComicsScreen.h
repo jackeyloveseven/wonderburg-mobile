@@ -27,7 +27,7 @@ public:
     void UpdateF(float dtFrac) override;
     void Draw(Sexy::Graphics* g) override;
     void MouseDown(int x, int y, int btn) override;
-    void KeyDown(int keyCode) override;
+    bool KeyDown(int keyCode) override;
     void ButtonDepress(int id) override;
 
 private:

@@ -173,8 +173,13 @@ void WidgetManager::MouseUp(int x, int y, int btn) {
 }
 
 void WidgetManager::KeyDown(int key) {
-    if (!mWidgets.empty()) {
-        mWidgets.back()->KeyDown(key);
+    // Walk the stack from the top and let the first widget that claims the key consume it.
+    // Screens register their buttons with this manager, so mWidgets.back() is always a
+    // ButtonWidget -- routing only to back() meant no screen ever saw a key press.
+    for (int i = static_cast<int>(mWidgets.size()) - 1; i >= 0; --i) {
+        Widget* w = mWidgets[i];
+        if (!w || !w->mVisible) continue;
+        if (w->KeyDown(key)) return;
     }
 }
 

@@ -2207,7 +2207,7 @@ void Board::RestartCurrentLevel() {
     UpdateModalButtons();
 }
 
-void Board::KeyDown(int keyCode) {
+bool Board::KeyDown(int keyCode) {
     auto& gl = GameLogic::Inst();
     if (keyCode == SDLK_ESCAPE) {
         if (gl.mOutcome == LevelOutcome::PLAYING) {
@@ -2216,15 +2216,19 @@ void Board::KeyDown(int keyCode) {
             gl.PlaySfx("SOUND_UI_CLICK");
             UpdateModalButtons();
         }
+        return true;
     } else if (keyCode == SDLK_SPACE && gl.mTutorial.active && gl.mTutorial.waitingClick) {
         gl.PlaySfx("SOUND_UI_CLICK");
         gl.AdvanceTutorialClick();
+        return true;
     } else if (keyCode >= SDLK_1 && keyCode <= SDLK_4) {
         gl.SetTab((BottomTab)(keyCode - SDLK_1));
         gl.PlaySfx("SOUND_UI_CLICK_TAB_BUTTON");
         UpdateTabPositions();
         RebuildActionButtons();
+        return true;
     }
+    return false;
 }
 
 void Board::ButtonDepress(int id) {

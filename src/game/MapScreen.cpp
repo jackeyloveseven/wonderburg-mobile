@@ -652,7 +652,7 @@ void MapScreen::MouseDown(int x, int y, int btn) {
     }
 }
 
-void MapScreen::KeyDown(int key) {
+bool MapScreen::KeyDown(int key) {
     static const int seq[6] = {'c', 'h', 'e', 'a', 't', 's'};
     int low = (key >= 'A' && key <= 'Z') ? (key + 32) : key;
     if (low == seq[mCheatIdx]) {
@@ -662,7 +662,7 @@ void MapScreen::KeyDown(int key) {
             mCheatEnabled = !mCheatEnabled;
             mApp->mSoundMgr.PlaySound(mRes->GetSound(mCheatEnabled ? "SOUND_UI_CLICK" : "SOUND_UI_CLICK_BUTTON_BLOCKED"));
         }
-        return;
+        return true;
     } else {
         mCheatIdx = (low == 'c') ? 1 : 0;
     }
@@ -670,7 +670,9 @@ void MapScreen::KeyDown(int key) {
     if (mCheatEnabled && key >= '0' && key <= '7') {
         ProfileMgr::Inst().SetChapterProgress(key - '0');
         RefreshProgress();
+        return true;
     }
+    return false;
 }
 
 void MapScreen::ButtonDepress(int id) {

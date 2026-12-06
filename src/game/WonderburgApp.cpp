@@ -432,6 +432,10 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
             float py = static_cast<float>(std::atof(rest.substr(col + 1).c_str()));
             mBoard->SetManualCamera(px, py);
         }
+    } else if (cmd.rfind("key:", 0) == 0) {
+        // Route a key through the widget manager exactly like SDL_KEYDOWN does, so
+        // headless runs can regression-test keyboard routing.
+        mWidgetMgr.KeyDown(std::atoi(cmd.c_str() + 4));
     }
     mBoard->UpdateTabPositions();
     mBoard->RebuildActionButtons();

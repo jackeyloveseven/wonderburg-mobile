@@ -42,7 +42,8 @@ public:
     virtual void MouseMove(int, int) {}
     virtual void MouseDown(int, int, int) { mIsDown = true; }
     virtual void MouseUp(int, int, int) { mIsDown = false; }
-    virtual void KeyDown(int) {}
+    // Returns true when the widget consumed the key, so the manager stops routing it.
+    virtual bool KeyDown(int) { return false; }
 
     bool Contains(int x, int y) const {
         return mVisible && mMouseVisible && !mDisabled &&

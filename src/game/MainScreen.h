@@ -85,7 +85,7 @@ public:
 
     void MouseMove(int x, int y) override;
     void MouseDown(int x, int y, int btn) override;
-    void KeyDown(int keyCode) override;
+    bool KeyDown(int keyCode) override;
     void ButtonDepress(int id) override;
 
 private:

@@ -1073,16 +1073,19 @@ void MainScreen::MouseDown(int, int, int btn) {
     }
 }
 
-void MainScreen::KeyDown(int keyCode) {
+bool MainScreen::KeyDown(int keyCode) {
     if (keyCode == SDLK_ESCAPE) {
         if (mShowingCredits) {
             mShowingCredits = false;
             LayoutWidgets();
+            return true;
         } else if (mShowOptionsModal) {
             mShowOptionsModal = false;
             LayoutWidgets();
+            return true;
         }
     }
+    return false;
 }
 
 void MainScreen::ButtonDepress(int id) {
