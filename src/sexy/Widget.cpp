@@ -25,7 +25,24 @@ void ButtonWidget::Draw(Graphics* g) {
             int cw = img->GetCelWidth();
             int ch = img->GetCelHeight();
             if (mWidth > 0 && mHeight > 0 && (mWidth != cw || mHeight != ch)) {
-                g->DrawImageStretched(img, Rect(0, 0, mWidth, mHeight), Rect(0, 0, cw, ch));
+                // Stretch a pill/capsule image with three horizontal slices instead of
+                // scaling it uniformly. The Meowburg button art is 280x74 and gets drawn
+                // into ~86x36 slots, which squashed the rounded caps from r=37 to r=11.
+                const bool capsule = (cw >= ch * 2) && (mWidth >= 8) && (ch == mHeight || mHeight >= ch / 2);
+                if (capsule) {
+                    const int cap = std::min({ch / 2, mWidth / 2, cw / 2});
+                    const int midDst = mWidth - cap * 2;
+                    const int midSrc = cw - cap * 2;
+                    if (cap > 0 && midDst > 0 && midSrc > 0) {
+                        g->DrawImageStretched(img, Rect(0, 0, cap, mHeight), Rect(0, 0, cap, ch));
+                        g->DrawImageStretched(img, Rect(cap, 0, midDst, mHeight), Rect(cap, 0, midSrc, ch));
+                        g->DrawImageStretched(img, Rect(mWidth - cap, 0, cap, mHeight), Rect(cw - cap, 0, cap, ch));
+                    } else {
+                        g->DrawImageStretched(img, Rect(0, 0, mWidth, mHeight), Rect(0, 0, cw, ch));
+                    }
+                } else {
+                    g->DrawImageStretched(img, Rect(0, 0, mWidth, mHeight), Rect(0, 0, cw, ch));
+                }
             } else {
                 g->DrawImage(img, 0, 0);
             }

@@ -721,7 +721,10 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
 
         const int cw = Sexy::Graphics::sCanvasW;
         if (cw >= 1180) {
-            int wpx = cw - 476;
+            // DrawBoardTopUI is invoked after Translate(160,0) on the wide layout, so
+            // absolute canvas coordinates must subtract that offset or the weather pill
+            // lands 160px too far right (it used to sit 10px from the right dock).
+            int wpx = cw - 476 - 160;
             int wpy = 10, wpw = 158, wph = 50;
             drawPillBg(Sexy::Rect(wpx, wpy, wpw, wph));
             const auto& mt = MeowburgTheme::Inst();
