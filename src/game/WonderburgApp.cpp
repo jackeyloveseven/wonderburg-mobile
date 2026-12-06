@@ -357,8 +357,22 @@ bool WonderburgApp::OnSideWingClick(bool isRightWing, int wx, int wy, int outW, 
 }
 
 void WonderburgApp::RunScriptCommand(const std::string& cmd) {
-    if (!mBoard) return;
     auto& gl = GameLogic::Inst();
+    if (cmd == "status") {
+        int goalsDone = 0, goalsTotal = 0;
+        for (const auto& g : gl.mGoals) {
+            if (g.hidden) continue;
+            ++goalsTotal;
+            if (g.completed) ++goalsDone;
+        }
+        std::printf("STATUS level=%d outcome=%d elapsed=%.1f money=%d wood=%d workers=%d/%d goals=%d/%d built=%d repairs=%d\n",
+                    gl.mConfig.levelIdx, static_cast<int>(gl.mOutcome), gl.mElapsedTime,
+                    gl.mMoney, gl.mWood, gl.mFreeWorkers, gl.mTotalWorkers,
+                    goalsDone, goalsTotal, gl.mTotalBuiltCount, gl.mTotalRepairs);
+        std::fflush(stdout);
+        return;
+    }
+    if (!mBoard) return;
     if (cmd.rfind("tab:", 0) == 0) {
         gl.SetTab((BottomTab)std::atoi(cmd.c_str() + 4));
     } else if (cmd.rfind("hire:", 0) == 0) {

@@ -330,6 +330,7 @@ int SexyAppBase::Run() {
             mWidgetMgr.UpdateF(1.0f);
             ++mUpdateCnt;
         }
+        if (!mScriptActions.empty() || mTargetTicks >= 0) RunScriptCommand("status");
         SDL_SetRenderTarget(mRenderer, mBackBuffer);
         SDL_SetRenderDrawColor(mRenderer, 0, 0, 0, 255);
         SDL_RenderClear(mRenderer);
