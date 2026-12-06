@@ -560,12 +560,16 @@ def build_shop_garden(scene, root, common):
 def build_shop_temple(scene, root, common):
     h, ms = import_gltf_pack("quaternius/medieval_village_pack/Bell_Tower.glb",
                              parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.45, 0.45, 0.46))
-    retint_quaternius_house(ms, wall_rgb=(238, 224, 250), roof_rgb=(98, 84, 178),
-                            wood_rgb=(176, 152, 208), stone_rgb=(208, 198, 228),
+    # Magic tower used to be cold violet (wall 238/224/250, roof 98/84/178), which put it
+    # ~200 degrees away from the warm-orange palette the other nine buildings share and
+    # dropped its measured saturation to 0.06 -- it read as an untextured grey model next
+    # to the houses. Keep the "arcane" identity via a warm gold/amber roof instead.
+    retint_quaternius_house(ms, wall_rgb=(246, 232, 208), roof_rgb=(214, 138, 52),
+                            wood_rgb=(176, 120, 68), stone_rgb=(226, 206, 176),
                             glass_mat=common["glass_warm"], bell_mat=common["gold"])
     _, (px, py, zmax) = mesh_bounds_and_peak(ms)
     add_box(root, "Base", (0, 0, 0.04), (1.16, 1.16, 0.08), common["plinth"], bevel=0.03, rot_deg=(0, 0, -32))
-    roof_m = make_tactile_mat("TRoof", (98, 84, 178), roughness=0.38, sss=0.14, coat=0.16, ph_pack="clay_roof_tiles")
+    roof_m = make_tactile_mat("TRoof", (206, 128, 46), roughness=0.38, sss=0.14, coat=0.16, ph_pack="clay_roof_tiles")
     spire_m = make_tactile_mat("TSpireGlow", (255, 222, 128), roughness=0.22, emit_rgb=(255, 212, 112), emit_str=1.6)
     add_cat_ears(root, px, py, zmax - 0.14, spread=0.18, ear_sc=0.80, outer_mat=roof_m, inner_mat=common["ear_pink"], rot_z_deg=-32)
     add_sphere(root, "StarOrb", (px, py, zmax + 0.08), (0.095, 0.095, 0.095), spire_m, sub=2)
@@ -589,19 +593,24 @@ def build_shop_special(scene, root, common):
 
 
 SPECS = [
-    ("plot_empty", build_plot_empty_day, 2.05, (0.0, -4.6, 2.75), (0.0, 0.0, 0.14)),
-    ("plot_empty_snow", build_plot_empty_snow, 2.05, (0.0, -4.6, 2.75), (0.0, 0.0, 0.14)),
-    ("plot_scaffold", build_plot_scaffold, 2.55, (0.0, -4.9, 2.85), (0.0, 0.0, 0.78)),
-    ("house_1", build_house_1, 2.35, (0.0, -4.8, 2.75), (0.0, 0.0, 0.72)),
-    ("house_2", build_house_2, 2.40, (0.0, -4.8, 2.75), (0.0, 0.0, 0.76)),
-    ("house_3", build_house_3, 2.55, (0.0, -5.0, 2.95), (0.0, 0.0, 0.86)),
-    ("house_4", build_house_4, 2.05, (0.0, -4.6, 2.65), (0.0, 0.0, 0.58)),
-    ("house_5", build_house_5, 2.85, (0.0, -5.1, 3.00), (0.0, 0.0, 0.98)),
-    ("house_6", build_house_6, 2.65, (0.0, -5.0, 3.00), (0.0, 0.0, 0.86)),
-    ("shop_workshop", build_shop_workshop, 2.45, (0.0, -4.8, 2.75), (0.0, 0.0, 0.72)),
-    ("shop_garden", build_shop_garden, 2.35, (0.0, -4.8, 2.75), (0.0, 0.0, 0.68)),
-    ("shop_temple", build_shop_temple, 2.85, (0.0, -5.0, 3.05), (0.0, 0.0, 1.04)),
-    ("shop_special", build_shop_special, 2.25, (0.0, -4.6, 2.65), (0.0, 0.0, 0.56)),
+    # cam_ortho must stay IDENTICAL across every building: it is the orthographic
+    # frustum height, i.e. the camera's zoom. The old table ranged 2.05..2.85 (a 39%
+    # spread), so each building was rendered at a different scale and the resulting
+    # sprites had a 2.33x effective-area spread on screen. Keep one value and let
+    # postprocess_buildings.py normalise the final pixel height instead.
+    ("plot_empty", build_plot_empty_day, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.66)),
+    ("plot_empty_snow", build_plot_empty_snow, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.66)),
+    ("plot_scaffold", build_plot_scaffold, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.78)),
+    ("house_1", build_house_1, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.72)),
+    ("house_2", build_house_2, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.76)),
+    ("house_3", build_house_3, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.86)),
+    ("house_4", build_house_4, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.58)),
+    ("house_5", build_house_5, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.98)),
+    ("house_6", build_house_6, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.86)),
+    ("shop_workshop", build_shop_workshop, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.72)),
+    ("shop_garden", build_shop_garden, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.68)),
+    ("shop_temple", build_shop_temple, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 1.04)),
+    ("shop_special", build_shop_special, 2.45, (0.0, -4.8, 2.85), (0.0, 0.0, 0.56)),
 ]
 
 

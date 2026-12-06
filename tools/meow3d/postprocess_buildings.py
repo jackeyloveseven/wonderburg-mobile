@@ -23,6 +23,72 @@ TARGETS = {
     "shop_special":    (118, 136, 204, True),
 }
 
+# Target opaque height for every building sprite. The measured spread used to be
+# 83..173px (2.1x) because min(max_w/bw, max_h/bh) only satisfies one axis. Rather
+# than fight that, normalise on HEIGHT and cap width separately: buildings that are
+# genuinely wide get slightly reduced rather than squashed.
+TARGET_H = 150
+TARGET_H_RANGE = (128, 168)   # clamp after height normalisation
+MAX_W = 150                   # allow the wide shop models to keep their height
+
+
+def strip_baked_shadow(canvas):
+    """Remove the flat elliptical shadow that postprocess used to bake into every
+    sprite (14 rows, centre x=133, RGB 28/32/42, max alpha 69). Measured identical
+    across all 10 buildings -- it was a stretched template, not a rendered shadow,
+    and it sat 14px below the real ground line, which polluted the y=203 anchor.
+    Shadows are drawn by the engine from soft_shadow.png instead."""
+    arr = np.array(canvas, dtype=np.float32)
+    alpha = arr[:, :, 3]
+    solid_rows = np.where((alpha >= 128).any(axis=1))[0]
+    if len(solid_rows) == 0:
+        return canvas
+    ground = int(solid_rows[-1])
+    # Anything below the solid ground line is the baked ellipse; drop it.
+    arr[ground + 1:, :, 3] = 0.0
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+
+
+def add_outline(canvas, width=1, darken=0.92):
+    """Add an inner 1px outline tinted from the sprite's own local colour.
+
+    Measured contrast against meadow/slab backgrounds was as low as 3.1 (shop_workshop
+    on slab) because the art has no outline at all -- edge-vs-interior value delta was
+    -0.06..+0.002, i.e. no dark line anywhere. An inner outline keeps the silhouette
+    size (and therefore the anchor) unchanged.
+
+    darken=0.92 keeps the edge/interior luminance ratio around 0.75: the original art
+    already sat at 0.87 (soft, anti-aliased edges), so anything below ~0.6 reads as a
+    dirty black fringe rather than a drawn outline."""
+    arr = np.array(canvas, dtype=np.float32)
+    alpha = arr[:, :, 3]
+    solid = alpha >= 128
+    if not solid.any():
+        return canvas
+    # Edge = solid pixel with at least one non-solid 4-neighbour.
+    pad = np.pad(solid, 1, constant_values=False)
+    interior = (pad[1:-1, 1:-1] & pad[:-2, 1:-1] & pad[2:, 1:-1] &
+                pad[1:-1, :-2] & pad[1:-1, 2:])
+    edge = solid & ~interior
+    if width > 1:
+        for _ in range(width - 1):
+            p = np.pad(edge, 1, constant_values=False)
+            edge = (p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] |
+                    p[1:-1, :-2] | p[1:-1, 2:]) & solid
+    rgb = arr[:, :, :3]
+    # Local tint: average colour of the solid neighbourhood, darkened. Using a fixed
+    # black would look grubby on the pastel palette.
+    k = np.ones((3, 3), dtype=np.float32) / 9.0
+    local = np.stack([
+        np.convolve(rgb[:, :, c].ravel(), k.ravel(), mode="same").reshape(rgb.shape[:2])
+        for c in range(3)
+    ], axis=-1)
+    out = rgb.copy()
+    out[edge] = local[edge] * darken
+    arr[:, :, :3] = np.clip(out, 0, 255)
+    arr[edge, 3] = np.maximum(arr[edge, 3], 235)
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+
 
 def feather_plot_pad(canvas):
     """Feather the outer edge of the low empty-plot disc pad so it blends organically onto meadow/snow (NO sharp sticker outline!)"""
@@ -66,11 +132,33 @@ def process_one(name, max_w, max_h, base_y, has_glow):
 
     x0, y0, x1, y1 = bbox
     bw, bh = x1 - x0, y1 - y0
-    sc = min(max_w / max(1, bw), max_h / max(1, bh))
+
+    # Normalise on HEIGHT, then clamp width. The previous min(max_w/bw, max_h/bh)
+    # silently satisfied only the tighter axis, which is why the shipped sprites had a
+    # 2.1x height spread (83..173px) even though every entry had a target.
+    is_plot = name in ("plot_empty", "plot_empty_snow", "plot_scaffold")
+    want_h = max_h if is_plot else TARGET_H
+    sc = want_h / max(1, bh)
     nw = max(1, int(round(bw * sc)))
     nh = max(1, int(round(bh * sc)))
+    # Cap width so a very wide model does not overflow the plot footprint.
+    w_cap = max_w if is_plot else MAX_W
+    if nw > w_cap:
+        sc2 = w_cap / max(1, nw)
+        nw = w_cap
+        nh = max(1, int(round(nh * sc2)))
+    if not is_plot:
+        nh = int(max(TARGET_H_RANGE[0], min(TARGET_H_RANGE[1], nh)))
+        sc_h = nh / max(1, (y1 - y0))
+        nw = max(1, int(round(bw * sc_h)))
+        if nw > MAX_W:
+            nw = MAX_W
+            nh = max(1, int(round((y1 - y0) * (nw / max(1, bw)))))
 
-    crop_day = im.crop(bbox).resize((nw, nh), Image.LANCZOS)
+    # Downscale through premultiplied alpha. Straight-alpha LANCZOS pulls the RGB of
+    # transparent neighbours (which render as near-black in a film-transparent pass)
+    # into the edge pixels, producing a dark fringe.
+    crop_day = im.crop(bbox).convert("RGBa").resize((nw, nh), Image.LANCZOS).convert("RGBA")
     ox = int(round(128.0 - nw * 0.5))
     oy = int(round(base_y - nh))
 
@@ -80,11 +168,14 @@ def process_one(name, max_w, max_h, base_y, has_glow):
     if name in ("plot_empty", "plot_empty_snow"):
         canvas = feather_plot_pad(canvas)
     else:
-        canvas = add_soft_contact_shadow(canvas, 128.0, base_y - 6.0, nw * 0.44, 12.5, max_alpha=86)
+        # No baked shadow: it was a stretched template shared by all 10 sprites and sat
+        # below the real ground line. The engine draws soft_shadow.png instead.
+        canvas = strip_baked_shadow(canvas)
+        canvas = add_outline(canvas, width=1, darken=0.92)
 
     out_day = os.path.join(ASSETS_DIR, f"{name}.png")
     canvas.save(out_day)
-    print(f"Saved {name}.png bbox={canvas.getbbox()}")
+    print(f"Saved {name}.png bbox={canvas.getbbox()} size={nw}x{nh}")
 
     glow_p = os.path.join(RAW_BLDG, f"{name}_glow.png")
     if has_glow and os.path.exists(glow_p):
@@ -107,3 +198,6 @@ if __name__ == "__main__":
         if only and nm not in only:
             continue
         process_one(nm, mw, mh, by, hg)
+
+
+

@@ -98,15 +98,27 @@ def make_diorama_ground_mat(mode="day"):
 
     mix_n = nt.nodes.new("ShaderNodeMix")
     mix_n.data_type = "FLOAT"
-    mix_n.inputs["Factor"].default_value = 0.24
+    # Two-stage mixing used to dilute the noise down to ~6% of the final value
+    # (0.24 * 0.26), which rendered the whole playable meadow as a near-flat colour:
+    # measured per-band colour sigma was 8-12 there versus 33-45 in the hills. Keep the
+    # layered look but let each stage actually contribute.
+    mix_n.inputs["Factor"].default_value = 0.55
     nt.links.new(n1.outputs["Fac"], mix_n.inputs[2])
     nt.links.new(n2.outputs["Fac"], mix_n.inputs[3])
 
     mix_mottle = nt.nodes.new("ShaderNodeMix")
     mix_mottle.data_type = "FLOAT"
-    mix_mottle.inputs["Factor"].default_value = 0.26
+    mix_mottle.inputs["Factor"].default_value = 0.58
     nt.links.new(mix_n.outputs[0], mix_mottle.inputs[2])
     nt.links.new(n3.outputs["Fac"], mix_mottle.inputs[3])
+
+    # Widen the colour spread so the ramp has something to show. The old deep/mid/hi
+    # triple sat within ~40 RGB units of each other, so even full noise amplitude came
+    # out as a single flat green. Darken the low stop and lift the high stop.
+    def _scale_rgb(c, k):
+        return tuple(int(max(0, min(255, round(v * k)))) for v in c)
+    c_deep = _scale_rgb(c_deep, 0.66)
+    c_hi = _scale_rgb(c_hi, 1.28)
 
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].position = 0.28
@@ -133,8 +145,9 @@ def make_diorama_ground_mat(mode="day"):
     n_fine.inputs["Detail"].default_value = 5.0
     n_fine.inputs["Roughness"].default_value = 0.65
     bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.13 if mode != "snow" else 0.05
-    bump.inputs["Distance"].default_value = 0.02
+    # Stronger micro-relief: at 0.13 the meadow read as a flat plane under the 3/4 camera.
+    bump.inputs["Strength"].default_value = 0.26 if mode != "snow" else 0.12
+    bump.inputs["Distance"].default_value = 0.03
 
     nt.links.new(tc.outputs["Object"], n1.inputs["Vector"])
     nt.links.new(tc.outputs["Object"], n2.inputs["Vector"])
@@ -417,7 +430,7 @@ def render_seamless_meadow_diorama(mode="day"):
     Ridge stays cleanly below y_px~48 so ZERO treetops EVER get sliced flat at top edge!
     """
     scene = reset_scene()
-    setup_cycles(scene, res_x=1744, res_y=620, samples=44, transparent=True,
+    setup_cycles(scene, res_x=1744, res_y=620, samples=128, transparent=True,
                  exposure=-0.14 if mode != "night" else -0.10)
     setup_env_lighting(scene, mode)
 
@@ -901,3 +914,4 @@ if __name__ == "__main__":
         render_coast_shore()
         render_cobble_tiles()
         render_home_village_panorama()
+
