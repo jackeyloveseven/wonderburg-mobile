@@ -53,13 +53,29 @@ ComicsScreen::ComicsScreen(WonderburgApp* app, int comicIdx, int nextLevelIdx)
     Resize(0, 0, 1024, 768);
     const auto& db = MetaDB::Inst();
 
-    // Load comic dialogue slice: 0x24e + mComicIdx
-    int textSlice = 0x24e + mComicIdx;
-    int len = db.GetArrayLen(textSlice);
-    const std::u16string* arr = db.GetStrArray(textSlice);
-    if (arr && len > 0) {
-        for (int i = 0; i < len; ++i) {
-            if (!arr[i].empty()) mLines.push_back(arr[i]);
+    // Load comic dialogue. Slice 0x24e is an INT array (20 entries) and never holds
+    // dialogue, so GetStrArray(0x24e + idx) always returned nullptr and every comic
+    // fell back to one hardcoded line. The real dialogue lives in the string slices
+    // starting at 0x2a9, one slice per comic.
+    constexpr int kComicTextBase = 0x2a9;
+    constexpr int kComicCount = 20;
+    int textSlice = kComicTextBase + mComicIdx;
+    if (mComicIdx >= 0 && mComicIdx < kComicCount) {
+        int len = db.GetArrayLen(textSlice);
+        const std::u16string* arr = db.GetStrArray(textSlice);
+        if (arr && len > 0) {
+            for (int i = 0; i < len; ++i) {
+                if (!arr[i].empty()) mLines.push_back(arr[i]);
+            }
+        }
+    }
+    if (mLines.empty()) {
+        // Last resort: the 20-entry combined slice, then a fixed line.
+        int len = db.GetArrayLen(0x2bd);
+        const std::u16string* arr = db.GetStrArray(0x2bd);
+        if (arr && len > 0) {
+            int pick = std::clamp(mComicIdx, 0, len - 1);
+            if (!arr[pick].empty()) mLines.push_back(arr[pick]);
         }
     }
     if (mLines.empty()) {
@@ -208,12 +224,15 @@ void ComicsScreen::MouseDown(int, int, int btn) {
     }
 }
 
-void ComicsScreen::KeyDown(int keyCode) {
+bool ComicsScreen::KeyDown(int keyCode) {
     if (keyCode == SDLK_SPACE || keyCode == SDLK_RETURN) {
         MouseDown(0, 0, 0);
+        return true;
     } else if (keyCode == SDLK_ESCAPE) {
         Finish();
+        return true;
     }
+    return false;
 }
 
 void ComicsScreen::ButtonDepress(int id) {
