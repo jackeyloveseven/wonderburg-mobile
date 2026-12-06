@@ -219,18 +219,28 @@ def render_pass_arch():
 
 
 def render_seasonal_trees_and_bushes():
-    """Render plump, silky smooth Party-Animals clay-toy trees & bushes in Day, Maple, and Snow!"""
+    """Render plump, silky smooth Party-Animals clay-toy trees & bushes in Day, Maple, and Snow!
+
+    Tree sources switched from KayKit forest-nature-pack to Quaternius nature_pack.
+    The KayKit trees are single-colour blobs (a sphere on a cone, a few hundred verts,
+    one flat material) which is exactly what made the board read as a kindergarten
+    drawing. Quaternius CommonTree_1/PineTree_1 carry 3.8-5.8k verts across 2-3
+    materials with real bark/foliage breakup.
+    """
     tree_specs = [
-        ("tree_1", 140, 158, "kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_1_A_Color1.gltf", 0.56, 20.0, 0.33, 0.28),
-        ("tree_2", 136, 152, "kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_3_A_Color1.gltf", 0.54, -18.0, 0.36, 0.26),
-        ("tree_3", 136, 152, "kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/decoration/nature/tree_single_B.gltf", 1.18, 12.0, 0.35, 0.38),
-        ("bush_1", 144, 102, None, 1.0, 0.0, 0.35, 0.25),
+        ("tree_1", 140, 158, "quaternius/nature_pack/CommonTree_1.glb", 0.56, 20.0, 0.33, 0.28),
+        ("tree_2", 136, 152, "quaternius/nature_pack/PineTree_1.glb", 0.54, -18.0, 0.36, 0.26),
+        ("tree_3", 136, 152, "quaternius/nature_pack/CommonTree_3.glb", 0.58, 12.0, 0.35, 0.38),
+        ("bush_1", 144, 102, "quaternius/nature_pack/BushBerries_1.glb", 1.0, 0.0, 0.35, 0.25),
     ]
 
     for base_nm, rx, ry, glb_rel, sc, rz, m_hue, sn_thr in tree_specs:
         for s_tag, mode in [("", "day"), ("_maple", "maple"), ("_snow", "snow")]:
             scene = reset_scene()
-            setup_cycles(scene, res_x=rx * 2, res_y=ry * 2, samples=52, transparent=True, exposure=-0.15)
+            # Quaternius foliage renders noticeably darker than the KayKit blobs it
+            # replaced (its albedo is a muted olive rather than a bright toy green), so
+            # lift exposure to keep the treeline sitting at the same value as the meadow.
+            setup_cycles(scene, res_x=rx * 2, res_y=ry * 2, samples=52, transparent=True, exposure=0.25)
             setup_diorama_studio_lighting(scene, target=(0, 0, 1.0), scale=1.25, mode=("maple" if mode == "maple" else "day"))
 
             if glb_rel is None:

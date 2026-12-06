@@ -523,14 +523,26 @@ def render_seamless_meadow_diorama(mode="day"):
 
     # 2b. Natural soft 3D grass tuft clusters along outer foothill rim & foreground edges (NO isolated spikes in open center!)
     if tuft_proto:
-        for ci in range(28):
-            cx = rng.uniform(-16.2, 16.2)
-            cy = rng.choice([rng.uniform(2.6, 3.6), rng.uniform(-6.8, -5.0)])
-            n_cl = rng.randint(3, 5)
+        # Previously these clusters were restricted to two thin bands at the top and
+        # bottom edges (cy in 2.6..3.6 and -6.8..-5.0) with an explicit "no spikes in the
+        # open centre" rule. That left the entire playable meadow as bare flat colour --
+        # measured per-band colour sigma was 7.9 there versus 33-45 in the hills, and it
+        # is the single biggest reason the board read as unfinished. Scatter real 3D grass
+        # geometry across the whole ground plane instead, thinning it toward the middle
+        # so the buildable area stays legible.
+        for ci in range(150):
+            cx = rng.uniform(-17.0, 17.0)
+            cy = rng.uniform(-9.0, 5.2)
+            # Keep density lower in the central build area, denser toward the tree line.
+            edge_bias = min(1.0, (abs(cx) / 17.0) * 0.6 + (abs(cy + 2.0) / 7.0) * 0.4)
+            if rng.random() > (0.34 + 0.66 * edge_bias):
+                continue
+            n_cl = rng.randint(2, 5)
             for _ in range(n_cl):
-                tx = cx + rng.uniform(-0.65, 0.65)
-                ty = cy + rng.uniform(-0.38, 0.38)
-                spawn_proto(scene, tuft_proto, (tx, ty, terrain_h(tx, ty) - 0.02), rng.uniform(0.70, 1.10), rng.uniform(0, 6.28))
+                tx = cx + rng.uniform(-0.70, 0.70)
+                ty = cy + rng.uniform(-0.42, 0.42)
+                spawn_proto(scene, tuft_proto, (tx, ty, terrain_h(tx, ty) - 0.02),
+                            rng.uniform(0.62, 1.05), rng.uniform(0, 6.28))
 
     # 3. Delicate tiny wildflower specks along border edges (no ugly dark spider grass!)
     if flw_mats:
