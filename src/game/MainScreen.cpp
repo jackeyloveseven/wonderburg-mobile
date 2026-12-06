@@ -810,6 +810,20 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
 
     if (mShowOptionsModal || mShowingCredits) return;
 
+    // Top-right utility cluster. These two buttons used to float directly on the sky
+    // with a 20px gap and no backing, which read as unfinished next to the framed menu
+    // card on the right. Give them one shared journal panel.
+    // Top-right utility cluster. These two buttons used to float directly on the sky
+    // with a 20px gap and no backing, which read as unfinished next to the framed menu
+    // card on the right. Give them one shared journal panel.
+    {
+        int clusterX = mWidth - 440;
+        int clusterW = 420;
+        if (auto* topPanel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM")) {
+            DrawNineSliceCard(g, topPanel, Sexy::Rect(clusterX, 10, clusterW, 68), 22);
+        }
+    }
+
     // Bottom-left Mayor Profile Journal Card
     auto* panel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM");
     auto* fBtn = mRes->GetFont("FONT_MEOW_BTN");

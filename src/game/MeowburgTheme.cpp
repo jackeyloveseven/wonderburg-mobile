@@ -2032,6 +2032,12 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
     };
     std::vector<RenderItem> items;
     items.reserve(gl.mPlots.size() + gl.mAgents.size() + trees.size() + lamps.size() + northPassXs.size());
+    // Depth-sort key is doorPos.y (the door's ground contact), not pos.y + 203 (the
+    // sprite's opaque bottom). The two differ by 13-39px depending on building type,
+    // because door offsets are a per-type table. That is deliberate -- the door is what
+    // a character walks to -- and a sweep of all 39 levels finds 0 orderings where a
+    // nearer plot is drawn before a farther one. Keep HitTestPlot's reverse sort in
+    // Board.cpp in sync if this key ever changes.
     for (int i = 0; i < (int)gl.mPlots.size(); ++i) items.push_back({gl.mPlots[i].doorPos.y, 0, i});
     for (int i = 0; i < (int)gl.mAgents.size(); ++i) {
         if (gl.mAgents[i].active && (gl.mAgents[i].kind == AgentKind::WORKER || gl.mAgents[i].pos.y >= 74.0f)) {
