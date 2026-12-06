@@ -981,9 +981,19 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
     auto* fBtn  = mRes->GetFont("FONT_MEOW_BTN");
     auto* fTxt  = mRes->GetFont("FONT_MEOW_TXT");
 
-    // Top-center title pill
+    // Top-center title pill. The pill is 360 wide and centred on the screen, but the
+    // right-hand button cluster occupies [mWidth-442, mWidth-28), so below ~1132px the
+    // title slid underneath the "AI 随机喵镇" button. Shrink into the gap only when
+    // the centred pill would collide, so wide layouts stay pixel-identical.
     int titleW = 360;
     int titleX = (mWidth - titleW) / 2;
+    const int kTitleLeftLimit = 28 + 178 + 24;      // right edge of the back button + gap
+    const int kTitleRightLimit = mWidth - 442 - 24; // left edge of the button cluster - gap
+    if (titleX + titleW > kTitleRightLimit) {
+        int avail = kTitleRightLimit - kTitleLeftLimit;
+        titleW = std::min(titleW, avail);
+        titleX = kTitleLeftLimit + (avail - titleW) / 2;
+    }
     if (pill) DrawMapHorizontalPill(g, pill, Sexy::Rect(titleX, 14, titleW, 56));
     if (fHdr) {
         g->SetFont(fHdr);

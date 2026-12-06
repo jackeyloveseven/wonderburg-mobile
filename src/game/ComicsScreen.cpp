@@ -119,9 +119,17 @@ void ComicsScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
 void ComicsScreen::UpdateF(float dtFrac) {
     float dt = dtFrac * 0.01f;
     mPulseTime += dt;
-    mSkyScroll[0] = std::fmod(mSkyScroll[0] + dt * 12.0f, 1024.0f);
-    mSkyScroll[1] = std::fmod(mSkyScroll[1] + dt * 22.0f, 1024.0f);
-    mSkyScroll[2] = std::fmod(mSkyScroll[2] + dt * 34.0f, 1024.0f);
+    // Wrap each layer by its own image width. The sky sheets are 800px wide, so the
+    // old fixed 1024 modulus made the scroll phase jump by (1024 % 800) every cycle.
+    static const char* kSkyIds[3] = {
+        "IMAGE_COMICS_SKY_BACK", "IMAGE_COMICS_SKY_MIDLE", "IMAGE_COMICS_SKY_FRONT"};
+    static const float kSkySpeed[3] = {12.0f, 22.0f, 34.0f};
+    for (int i = 0; i < 3; ++i) {
+        Sexy::Image* sky = mApp ? mApp->mResourceMgr.GetImage(kSkyIds[i]) : nullptr;
+        float period = sky ? static_cast<float>(std::max(1, sky->mWidth)) : 1024.0f;
+        mSkyScroll[i] = std::fmod(mSkyScroll[i] + dt * kSkySpeed[i], period);
+        if (mSkyScroll[i] < 0.0f) mSkyScroll[i] += period;
+    }
 }
 
 void ComicsScreen::Draw(Sexy::Graphics* g) {
@@ -142,12 +150,36 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
 
     g->PushState();
     g->SetClipRect(wx + 16, wy + 16, std::max(1, ww - 32), std::max(1, wh - 32));
+    // SkyBack/SkyMiddle are ~84% transparent and their left/right edges are fully
+    // transparent, so drawing them straight over the near-black FillRect above left
+    // ragged dark patches wherever the clouds had holes. Lay down an actual sky
+    // gradient first so transparency blends into blue instead of black.
+    {
+        const int skyX = wx + 16, skyY = wy + 16;
+        const int skyW = std::max(1, ww - 32), skyH = std::max(1, wh - 32);
+        const Sexy::Color skyTop(126, 186, 232, 255);
+        const Sexy::Color skyBot(206, 232, 246, 255);
+        const int bands = 24;
+        const int bandH = std::max(1, skyH / bands);
+        for (int b = 0; b < bands; ++b) {
+            const float t = static_cast<float>(b) / static_cast<float>(bands - 1);
+            g->SetColor(Sexy::Color(
+                static_cast<int>(skyTop.mRed + (skyBot.mRed - skyTop.mRed) * t),
+                static_cast<int>(skyTop.mGreen + (skyBot.mGreen - skyTop.mGreen) * t),
+                static_cast<int>(skyTop.mBlue + (skyBot.mBlue - skyTop.mBlue) * t),
+                255));
+            g->FillRect(Sexy::Rect(skyX, skyY + b * bandH, skyW, bandH));
+        }
+    }
     const char* skyIds[3] = {"IMAGE_COMICS_SKY_BACK", "IMAGE_COMICS_SKY_MIDLE", "IMAGE_COMICS_SKY_FRONT"};
     for (int i = 0; i < 3; ++i) {
         if (Sexy::Image* sky = res->GetImage(skyIds[i])) {
-            int ox = -(int)mSkyScroll[i];
-            int w = std::max(1, sky->mWidth);
-            for (int x = wx + (ox % w); x < wx + ww; x += w) {
+            const int w = std::max(1, sky->mWidth);
+            // Normalize the phase into [0,w) so the seam never drifts outside the
+            // clip rect, then anchor the run just left of the window.
+            const int phase = ((static_cast<int>(mSkyScroll[i]) % w) + w) % w;
+            const int startX = wx - phase;
+            for (int x = startX; x < wx + ww; x += w) {
                 g->DrawImage(sky, x, wy + 16);
             }
         }
