@@ -1874,6 +1874,64 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
         if (clearForTree(c.x, c.y)) trees.push_back(c);
     }
 
+    // Scatter small grass tufts across the open meadow. The background art is a near
+    // flat colour across its lower 60% (measured colour sigma 8-12 vs 33-45 in the
+    // hills), which is what made the play area read as bare. These are cheap, static,
+    // seeded per level, and skipped anywhere a plot/road already sits.
+    struct GrassTuft { float x; float y; float sc; int kind; bool flipX; };
+    std::vector<GrassTuft> tufts;
+    {
+        unsigned seed = 0x9E3779B9u ^ (unsigned)(gl.mConfig.levelIdx * 2654435761u);
+        auto rnd = [&seed]() -> unsigned {
+            seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+            return seed;
+        };
+        auto clearForTuft = [&](float x, float y) -> bool {
+            if (y < 96.0f || y > 610.0f) return false;
+            for (const auto& p : gl.mPlots) {
+                float dx = x - (p.pos.x + 128.0f);
+                float dy = y - (p.pos.y + 150.0f);
+                if ((dx / 118.0f) * (dx / 118.0f) + (dy / 108.0f) * (dy / 108.0f) < 1.0f) return false;
+            }
+            if (!gl.mRoad.IsEmpty()) {
+                RoadProjection rp = gl.mRoad.ProjectPointToRoad({x, y});
+                if (rp.distSq < 34.0f * 34.0f) return false;
+            }
+            for (const auto& t : trees) {
+                float dx = x - t.x, dy = y - t.y;
+                if (dx * dx + dy * dy < 52.0f * 52.0f) return false;
+            }
+            for (const auto& g2 : tufts) {
+                float dx = x - g2.x, dy = y - g2.y;
+                if (dx * dx + dy * dy < 22.0f * 22.0f) return false;
+            }
+            return true;
+        };
+        // Rejection-sample a fixed budget so the density is stable across frames.
+        // Clustered: seed a handful of anchor points and grow tufts around each, which
+        // reads as natural ground cover instead of an even sprinkle.
+        for (int cluster = 0; cluster < 110; ++cluster) {
+            float cx = (float)(rnd() % 1280u) - 128.0f;
+            float cy = 96.0f + (float)(rnd() % 500u);
+            int perCluster = 2 + (int)(rnd() % 4u);
+            for (int k = 0; k < perCluster; ++k) {
+                float ang = (float)(rnd() % 628u) * 0.01f;
+                float rad = 14.0f + (float)(rnd() % 46u);
+                float x = cx + std::cos(ang) * rad;
+                float y = cy + std::sin(ang) * rad * 0.55f;
+                if (!clearForTuft(x, y)) continue;
+                GrassTuft gt;
+                gt.x = x;
+                gt.y = y;
+                // Small enough to read as ground cover rather than saplings.
+                gt.sc = 0.10f + (float)(rnd() % 100u) * 0.0009f;
+                gt.kind = (int)(rnd() % 4u);
+                gt.flipX = (rnd() & 1u) != 0u;
+                tufts.push_back(gt);
+            }
+        }
+    }
+
     // Collect safe roadside 3D streetlamps near intersections for warm point-light pools
     struct LampProp { float x; float y; };
     std::vector<LampProp> lamps;
@@ -1969,7 +2027,7 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
 
     struct RenderItem {
         float sortY = 0.0f;
-        int kind = 0; // 0=plot, 1=agent, 2=tree, 3=lamp, 4=north pass archway
+        int kind = 0; // 0=plot, 1=agent, 2=tree, 3=lamp, 4=north pass archway, 5=grass tuft
         int idx = 0;
     };
     std::vector<RenderItem> items;
@@ -1983,6 +2041,7 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
     for (int i = 0; i < (int)trees.size(); ++i) items.push_back({trees[i].y, 2, i});
     for (int i = 0; i < (int)lamps.size(); ++i) items.push_back({lamps[i].y, 3, i});
     for (int i = 0; i < (int)northPassXs.size(); ++i) items.push_back({82.0f, 4, i});
+    for (int i = 0; i < (int)tufts.size(); ++i) items.push_back({tufts[i].y, 5, i});
     std::stable_sort(items.begin(), items.end(), [](const RenderItem& a, const RenderItem& b) {
         return a.sortY < b.sortY;
     });
@@ -2073,6 +2132,26 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 g->SetColorizeImages(true);
                 g->SetColor(Sexy::Color(std::clamp((int)tr, 0, 255), std::clamp((int)tg, 0, 255), std::clamp((int)tb, 0, 255), 246));
                 DrawFlippedOrNormal(g, tImg, t.x, t.y - yOff * t.sc, t.flipX ? -t.sc : t.sc, t.sc, sway);
+                g->SetColorizeImages(false);
+            }
+        } else if (it.kind == 5) {
+            const auto& gt = tufts[it.idx];
+            int ti = gt.kind % 4;
+            bool useSnowAsset = (fSnowW >= 0.45f) && treeSnowImgs[ti];
+            bool useMapleAsset = !useSnowAsset && (fMapleW >= 0.45f) && treeMapleImgs[ti];
+            Sexy::Image* tImg = useSnowAsset ? treeSnowImgs[ti] : (useMapleAsset ? treeMapleImgs[ti] : treeImgs[ti]);
+            if (tImg) {
+                // Tufts reuse the foliage art at ~1/4 scale so the meadow picks up the
+                // same palette as the treeline instead of introducing new colours.
+                float tr = ambR * (1.0f - fNightW * 0.44f);
+                float tg = ambG * (1.0f - fNightW * 0.36f);
+                float tb = ambB * (1.0f - fNightW * 0.22f);
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(std::clamp((int)tr, 0, 255),
+                                        std::clamp((int)tg, 0, 255),
+                                        std::clamp((int)tb, 0, 255), 232));
+                double sway = std::sin(animTime * (1.8f + windBoost * 1.6f) + gt.x * 0.031f) * (0.02 + windBoost * 0.03);
+                DrawFlippedOrNormal(g, tImg, gt.x, gt.y, (gt.flipX ? -1.0f : 1.0f) * gt.sc, gt.sc, sway);
                 g->SetColorizeImages(false);
             }
         } else if (it.kind == 3) {
