@@ -214,6 +214,42 @@ void WonderburgApp::OnDrawSideWings(int outW, int outH, float offX, float dstW, 
             g.DrawImageStretched(img, Sexy::Rect(startX, cy, cardW, cardH),
                                  Sexy::Rect(0, 0, img->mWidth, img->mHeight));
         }
+        // Live badge under each card. The wing cards were pure icon tiles, so the whole
+        // strip read as decoration rather than information.
+        if (Sexy::ImageFont* fntB = mResourceMgr.GetFont("FONT_MEOW_TXT")) {
+            std::u16string badge;
+            switch (i) {
+                case 0: {
+                    int done = 0, total = 0;
+                    for (const auto& gs : gl.mGoals) {
+                        if (gs.hidden) continue;
+                        ++total;
+                        if (gs.completed) ++done;
+                    }
+                    badge = Sexy::Utf8ToU16(std::to_string(done)) + u"/" + Sexy::Utf8ToU16(std::to_string(total));
+                    break;
+                }
+                case 1:
+                    badge = Sexy::Utf8ToU16(std::to_string(gl.mFreeWorkers)) + u"/" + Sexy::Utf8ToU16(std::to_string(gl.mTotalWorkers));
+                    break;
+                case 2:
+                    badge = Sexy::Utf8ToU16(std::to_string(gl.mWood));
+                    break;
+                default: {
+                    int unl = 0;
+                    for (int k = 1; k <= 18; ++k) if (gl.mUnlockedBlueprints[k]) ++unl;
+                    badge = Sexy::Utf8ToU16(std::to_string(unl)) + u"/18";
+                    break;
+                }
+            }
+            int by = cy + cardH - 6;
+            int bh2 = std::max(18, (int)(20.0f * scale));
+            g.SetColor(Sexy::Color(52, 34, 20, 205));
+            g.FillRect(Sexy::Rect(startX + 4, by - bh2 + 4, cardW - 8, bh2));
+            g.SetFont(fntB);
+            g.SetColor(Sexy::Color(255, 236, 186, 255));
+            g.DrawFittedString(badge, startX + 6, cardW - 12, by - 2, 0, 2, 0.60f);
+        }
     }
 
     // Bottom of Left Wing: Speed toggle pill (1x / 2x / 3x)
@@ -513,3 +549,4 @@ int WonderburgApp::RunSelfTest() {
 }
 
 } // namespace Game
+
