@@ -725,13 +725,28 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
         g->DrawImageStretched(im, Sexy::Rect(x, y, dw, dh), Sexy::Rect(0, 0, im->mWidth, im->mHeight));
     };
 
-    drawVillageHouse("IMAGE_MEOW_HOUSE_5", 66, 286, 1.06f);
-    drawVillageHouse("IMAGE_MEOW_HOUSE_1", 342, 314, 1.04f);
-    if (sceneRight >= 880) {
-        drawVillageHouse("IMAGE_MEOW_HOUSE_2", 614, 294, 1.04f);
-    }
-    if (sceneRight >= 1140) {
-        drawVillageHouse("IMAGE_MEOW_SHOP_SPECIAL", 864, 300, 1.12f);
+    // Village skyline. At the default 1024 logical width this used to place only two
+    // houses (the third needed sceneRight >= 880), which left the whole lower-left of
+    // the title screen empty. Fill the row at every width instead, spacing the houses by
+    // the available span so it works on narrow phones and wide tablets alike.
+    {
+        const float span = (float)std::max(560, sceneRight - 40);
+        struct VillageSpot { const char* imgId; float relX; float relY; float sc; };
+        const VillageSpot spots[] = {
+            {"IMAGE_MEOW_HOUSE_5",     0.04f, 286.0f, 1.06f},
+            {"IMAGE_MEOW_HOUSE_1",     0.31f, 314.0f, 1.02f},
+            {"IMAGE_MEOW_HOUSE_3",     0.53f, 300.0f, 0.98f},
+            {"IMAGE_MEOW_SHOP_GARDEN", 0.73f, 306.0f, 1.00f},
+            {"IMAGE_MEOW_SHOP_SPECIAL",0.92f, 292.0f, 1.04f},
+        };
+        for (const auto& sp : spots) {
+            int hx = (int)std::round(sp.relX * span) + 20;
+            // Skip anything that would run off the right edge of the scene.
+            auto* probe = mRes->GetImage(sp.imgId);
+            int pw = probe ? (int)std::round(probe->mWidth * sp.sc) : 0;
+            if (pw > 0 && hx + pw > sceneRight + 40) continue;
+            drawVillageHouse(sp.imgId, hx, (int)sp.relY, sp.sc);
+        }
     }
 
     // Strolling animated 3D plush villager cats along the sunny cobblestone foreground road
