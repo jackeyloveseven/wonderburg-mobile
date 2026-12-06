@@ -1238,35 +1238,60 @@ void Board::LayoutHudWidgets() {
             mAiButlerBtn->mFontScale = meow ? 0.96f : 1.08f;
         }
     } else {
+        // Narrow layout (1024 logical width).
+        // The Meowburg skin swapped in much larger art than the classic one
+        // (ui_card_slot 180x132 vs BtnTab 84x100, ui_btn_cream 280x74 vs MenuBtn 86x38)
+        // but these coordinates were still the ones tuned for the small art, which is
+        // why the tab cards overlapped each other by ~96px and the menu button ran
+        // 127px off the right edge and under the avatar disc.
+        const bool meowNarrow = MeowburgTheme::Inst().mEnabled;
         const int tabX[4] = {20, 102, 186, 268};
         for (int i = 0; i < 4; ++i) {
             if (!mTabBtns[i]) continue;
             int w = mTabBtns[i]->mButtonImage ? mTabBtns[i]->mButtonImage->mWidth : 84;
             int h = mTabBtns[i]->mButtonImage ? mTabBtns[i]->mButtonImage->mHeight : 100;
-            mTabBtns[i]->Resize(tabX[i], (i == activeIdx) ? 538 : 550, w, h);
+            // tabX spacing is 82-84px, so cap the card width to that pitch to stop the
+            // cards from overlapping. Also lift them above the goals card (top y=617).
+            if (meowNarrow) {
+                w = 84;
+                h = 96;
+            }
+            int tabY = std::max(430, 612 - h);
+            mTabBtns[i]->Resize(tabX[i], (i == activeIdx) ? tabY - 12 : tabY, w, h);
         }
+        // Bottom-right avatar disc occupies [784,1024]x[538,768]; keep the menu button
+        // entirely to its left, and never let it run past the canvas edge.
         if (mMenuBtn) {
             int w = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelWidth() : 104;
             int h = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelHeight() : 32;
-            mMenuBtn->Resize(871, 695, w, h);
+            int mx = meowNarrow ? (784 - std::min(w, 128) - 10) : 871;
+            mMenuBtn->Resize(mx, meowNarrow ? (768 - h - 10) : 695,
+                             meowNarrow ? std::min(w, 128) : w, h);
             mMenuBtn->mFontScale = 1.0f;
         }
         if (mSkipTutBtn) {
             int w = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelWidth() : 138;
             int h = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelHeight() : 36;
-            mSkipTutBtn->Resize(534, 540, w, h);
+            int sw = meowNarrow ? std::min(w, 128) : w;
+            mSkipTutBtn->Resize(meowNarrow ? (784 - sw - 10) : 534, meowNarrow ? 640 : 540, sw, h);
             mSkipTutBtn->mFontScale = 1.0f;
         }
+        // Compact control row. The HUD pill chain ends at x=622, so start after it.
+        int ctlX = 628;
+        const int ctlGap = 8;
         if (mZoomBtn) {
-            mZoomBtn->Resize(452, 8, 92, 36);
+            mZoomBtn->Resize(ctlX, 8, 92, 36);
             mZoomBtn->mFontScale = 0.90f;
+            ctlX += 92 + ctlGap;
         }
         if (mSpeedBtn) {
-            mSpeedBtn->Resize(550, 8, 86, 36);
+            mSpeedBtn->Resize(ctlX, 8, 96, 36);
             mSpeedBtn->mFontScale = 0.90f;
+            ctlX += 96 + ctlGap;
         }
         if (mAiButlerBtn) {
-            mAiButlerBtn->Resize(644, 8, 118, 36);
+            const int avail = std::max(60, (mWidth - 12) - ctlX);
+            mAiButlerBtn->Resize(ctlX, 8, std::min(128, avail), 36);
             mAiButlerBtn->mFontScale = 0.88f;
         }
         if (mQuickActBtn) mQuickActBtn->mVisible = false;
