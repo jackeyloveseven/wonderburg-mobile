@@ -27,13 +27,12 @@ TARGETS = {
 # 83..173px (2.1x) because min(max_w/bw, max_h/bh) only satisfies one axis. Rather
 # than fight that, normalise on HEIGHT and cap width separately: buildings that are
 # genuinely wide get slightly reduced rather than squashed.
-TARGET_H = 150
-TARGET_H_RANGE = (128, 168)   # clamp after height normalisation
-MAX_W = 150                   # allow the wide shop models to keep their height
+TARGET_H = 152
+TARGET_H_RANGE = (132, 168)   # clamp after height normalisation
+MAX_W = 166                   # match AI golden benchmark house_1/2 width (165px)
 
-# Buildings whose source art ships with cold (blue/violet) hues that clash with the
-# warm-orange town palette. Their cold pixels get rotated to 32 degrees.
-COLD_HUE_FIX = {"shop_temple", "house_2", "house_6", "shop_garden"}
+# All new procedural clay buildings already use curated warm/storybook hues.
+COLD_HUE_FIX = set()
 
 
 def strip_baked_shadow(canvas):
@@ -231,7 +230,6 @@ def process_one(name, max_w, max_h, base_y, has_glow):
         canvas = strip_baked_shadow(canvas)
         if name in COLD_HUE_FIX:
             canvas = shift_cold_hues(canvas)
-        canvas = add_outline(canvas, width=1, darken=0.92)
 
     out_day = os.path.join(ASSETS_DIR, f"{name}.png")
     canvas.save(out_day)
@@ -254,8 +252,11 @@ def process_one(name, max_w, max_h, base_y, has_glow):
 
 if __name__ == "__main__":
     only = [a for a in sys.argv[1:] if not a.startswith("-")]
+    include_h12 = "--include-h12" in sys.argv
     for nm, (mw, mh, by, hg) in TARGETS.items():
         if only and nm not in only:
+            continue
+        if not only and not include_h12 and nm in ("house_1", "house_2"):
             continue
         process_one(nm, mw, mh, by, hg)
 

@@ -1301,7 +1301,20 @@ void MeowburgTheme::DrawChapterBackdrop(Sexy::Graphics* g, Sexy::ResourceManager
     }
 
     // 5. Layer 3: Seamless 3D Rolling Valley Foothills + Woodland Crest + Playable Meadow (Day -> Maple -> Snow -> Night)
-    Sexy::Rect groundDst(-360, 68, 1744, 620);
+    {
+        float baseR = 156.0f * (1.0f - mapleW) + 186.0f * mapleW;
+        float baseG = 200.0f * (1.0f - mapleW) + 152.0f * mapleW;
+        float baseB = 108.0f * (1.0f - mapleW) + 88.0f * mapleW;
+        baseR = baseR * (1.0f - snowW) + 224.0f * snowW;
+        baseG = baseG * (1.0f - snowW) + 236.0f * snowW;
+        baseB = baseB * (1.0f - snowW) + 248.0f * snowW;
+        baseR = baseR * (1.0f - nightW) + 32.0f * nightW;
+        baseG = baseG * (1.0f - nightW) + 48.0f * nightW;
+        baseB = baseB * (1.0f - nightW) + 82.0f * nightW;
+        g->SetColor(Sexy::Color(std::clamp((int)baseR, 0, 255), std::clamp((int)baseG, 0, 255), std::clamp((int)baseB, 0, 255), 255));
+        g->FillRect(Sexy::Rect(-360, 660, 1744, 180));
+    }
+    Sexy::Rect groundDst(-360, 68, 1744, 716);
     if (Sexy::Image* gDay = res->GetImage("IMAGE_MEOW_BG_MEADOW_GROUND")) {
         if (nightW < 0.98f && snowW < 0.96f) {
             if (fRain > 0.15f) {
@@ -1403,6 +1416,10 @@ void MeowburgTheme::DrawChapterBackdrop(Sexy::Graphics* g, Sexy::ResourceManager
     if (fSun > 0.15f && nightW < 0.45f && glowImg) {
         g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
         g->SetColorizeImages(true);
+        // Subtle top-left warm sunlight haze for ACNH golden-hour warmth
+        int hazeA = (int)(fSun * (1.0f - nightW) * 26.0f);
+        g->SetColor(Sexy::Color(255, 242, 198, hazeA));
+        DrawFlippedOrNormal(g, glowImg, 90.0f, 45.0f, 8.5f, 5.2f, 0.15);
         for (int r = 0; r < 3; ++r) {
             int rayA = (int)(fSun * (1.0f - nightW) * (20.0f + 6.0f * std::sin(animTime * 0.85f + r)));
             float rx = 180.0f + (float)r * 310.0f + std::sin(animTime * 0.4f + r) * 28.0f;
@@ -1526,50 +1543,34 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
         return true;
     };
 
-    // Build rounded corner-beveled main road segments in a temporary draw list (never mutating gl.mRoad)
+    // Keep main road segments straight between nodes (no micro-bevel slivers that squash cobble tiles)
+    // and bridge every bend (degree == 2, 25..155 deg) or junction (degree >= 3) with a round nodeCap.
     std::vector<std::pair<Vec2f, Vec2f>> mainEdges;
     const int nNodes = (int)gl.mRoad.mNodes.size();
-    std::vector<std::pair<Vec2f, Vec2f>> cornerPulls(nNodes);
-    std::vector<bool> hasRoundCorner(nNodes, false);
+    std::vector<bool> needsCornerCap(nNodes, false);
     for (int u = 0; u < nNodes; ++u) {
+        if (gl.mRoad.mAdj[u].size() >= 3) {
+            needsCornerCap[u] = true;
+            continue;
+        }
         if (gl.mRoad.mAdj[u].size() != 2) continue;
-        int n0 = gl.mRoad.mAdj[u][0];
-        int n1 = gl.mRoad.mAdj[u][1];
         Vec2f pu = gl.mRoad.mNodes[u];
-        Vec2f d0 = {gl.mRoad.mNodes[n0].x - pu.x, gl.mRoad.mNodes[n0].y - pu.y};
-        Vec2f d1 = {gl.mRoad.mNodes[n1].x - pu.x, gl.mRoad.mNodes[n1].y - pu.y};
+        Vec2f d0 = {gl.mRoad.mNodes[gl.mRoad.mAdj[u][0]].x - pu.x, gl.mRoad.mNodes[gl.mRoad.mAdj[u][0]].y - pu.y};
+        Vec2f d1 = {gl.mRoad.mNodes[gl.mRoad.mAdj[u][1]].x - pu.x, gl.mRoad.mNodes[gl.mRoad.mAdj[u][1]].y - pu.y};
         float l0 = std::sqrt(d0.x * d0.x + d0.y * d0.y);
         float l1 = std::sqrt(d1.x * d1.x + d1.y * d1.y);
         if (l0 < 12.0f || l1 < 12.0f) continue;
         float cosA = std::clamp((d0.x * d1.x + d0.y * d1.y) / (l0 * l1), -1.0f, 1.0f);
         float angDeg = std::acos(cosA) * 57.29578f;
-        if (angDeg >= 25.0f && angDeg <= 155.0f) {
-            float pb0 = std::min(18.0f, 0.35f * l0);
-            float pb1 = std::min(18.0f, 0.35f * l1);
-            Vec2f q0 = {pu.x + (d0.x / l0) * pb0, pu.y + (d0.y / l0) * pb0};
-            Vec2f q1 = {pu.x + (d1.x / l1) * pb1, pu.y + (d1.y / l1) * pb1};
-            cornerPulls[u] = {q0, q1};
-            hasRoundCorner[u] = true;
-            Vec2f qm = {0.25f * q0.x + 0.50f * pu.x + 0.25f * q1.x,
-                        0.25f * q0.y + 0.50f * pu.y + 0.25f * q1.y};
-            Vec2f ca, cb;
-            if (clipNorthEdge(q0, qm, ca, cb)) mainEdges.push_back({ca, cb});
-            if (clipNorthEdge(qm, q1, ca, cb)) mainEdges.push_back({ca, cb});
+        if (angDeg >= 20.0f && angDeg <= 174.0f) {
+            needsCornerCap[u] = true;
         }
     }
     for (int u = 0; u < nNodes; ++u) {
         for (int v : gl.mRoad.mAdj[u]) {
             if (u >= v) continue;
-            Vec2f pA = gl.mRoad.mNodes[u];
-            Vec2f pB = gl.mRoad.mNodes[v];
-            if (hasRoundCorner[u]) {
-                pA = (gl.mRoad.mAdj[u][0] == v) ? cornerPulls[u].first : cornerPulls[u].second;
-            }
-            if (hasRoundCorner[v]) {
-                pB = (gl.mRoad.mAdj[v][0] == u) ? cornerPulls[v].first : cornerPulls[v].second;
-            }
             Vec2f ca, cb;
-            if (clipNorthEdge(pA, pB, ca, cb)) mainEdges.push_back({ca, cb});
+            if (clipNorthEdge(gl.mRoad.mNodes[u], gl.mRoad.mNodes[v], ca, cb)) mainEdges.push_back({ca, cb});
         }
     }
 
@@ -1595,14 +1596,27 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
     ComputeExteriorLight(ambR, ambG, ambB, warmL);
     const float roadNightW = std::clamp(std::max(GetWeatherFactor(CatWeatherType::STARLIGHT),
         (LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx) == 6) ? 0.55f : 0.0f), 0.0f, 1.0f);
+    const float roadSnowW = std::clamp(GetWeatherFactor(CatWeatherType::SNOWFALL) +
+        ((LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx) == 4) ? 0.85f : 0.0f), 0.0f, 1.0f);
     const Sexy::Color roadTint(
-        std::clamp((int)(ambR * (1.0f - roadNightW * 0.36f)), 0, 255),
-        std::clamp((int)(ambG * (1.0f - roadNightW * 0.32f)), 0, 255),
-        std::clamp((int)(ambB * (1.0f - roadNightW * 0.22f)), 0, 255),
+        std::clamp((int)(ambR * (1.0f - roadNightW * 0.36f) * (1.0f - roadSnowW * 0.08f)), 0, 255),
+        std::clamp((int)(ambG * (1.0f - roadNightW * 0.32f) * (1.0f - roadSnowW * 0.02f)), 0, 255),
+        std::clamp((int)(ambB * (1.0f - roadNightW * 0.22f) + roadSnowW * 12.0f), 0, 255),
         255);
 
     if (segBase && segCobble) {
         g->SetColorizeImages(true);
+        // 0. Soft grass-edge AO shadow under road network for organic grounding
+        g->SetColor(roadSnowW > 0.35f
+            ? Sexy::Color(92, 114, 152, (int)(38.0f * (1.0f - roadNightW * 0.4f)))
+            : Sexy::Color(38, 56, 24, (int)(44.0f * (1.0f - roadNightW * 0.35f))));
+        for (const auto& ed : mainEdges) {
+            drawEdgeStrip(segBase, {ed.first.x, ed.first.y + 3.0f}, {ed.second.x, ed.second.y + 3.0f}, 86.0f, 0.96f);
+        }
+        for (const auto& ex : edgeExts) {
+            drawEdgeStrip(segBase, {ex.first.x, ex.first.y + 3.0f}, {ex.second.x, ex.second.y + 3.0f}, 86.0f, 0.96f);
+        }
+
         g->SetColor(roadTint);
         // 1. Continuous earthy road shoulder across entire RoadGraph + border extensions (clipped below mountain crest!)
         for (const auto& ed : mainEdges) {
@@ -1629,16 +1643,16 @@ void MeowburgTheme::DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* re
         }
         // 3. Continuous top cobblestone street surface + border extensions + junction caps
         for (const auto& ed : mainEdges) {
-            drawCobbleStrip(ed.first, ed.second, 86.0f, 0.74f);
+            drawCobbleStrip(ed.first, ed.second, 86.0f, 0.78f);
         }
         for (const auto& ex : edgeExts) {
-            drawCobbleStrip(ex.first, ex.second, 86.0f, 0.74f);
+            drawCobbleStrip(ex.first, ex.second, 86.0f, 0.78f);
         }
         if (nodeCap) {
-            g->SetColor(Sexy::Color(roadTint.mRed, roadTint.mGreen, roadTint.mBlue, 240));
+            g->SetColor(Sexy::Color(roadTint.mRed, roadTint.mGreen, roadTint.mBlue, 255));
             for (int u = 0; u < (int)gl.mRoad.mNodes.size(); ++u) {
-                if (gl.mRoad.mAdj[u].size() >= 3 && gl.mRoad.mNodes[u].y >= kPassMinY) {
-                    DrawFlippedOrNormal(g, nodeCap, gl.mRoad.mNodes[u].x, gl.mRoad.mNodes[u].y, 0.54f, 0.54f);
+                if (needsCornerCap[u] && gl.mRoad.mNodes[u].y >= kPassMinY) {
+                    DrawFlippedOrNormal(g, nodeCap, gl.mRoad.mNodes[u].x, gl.mRoad.mNodes[u].y, 0.62f, 0.62f);
                 }
             }
         }
@@ -1854,19 +1868,16 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
     }
 
     const TreeProp candidates[] = {
-        // Organic north-slope woodland clusters framing top-row roofs without overlapping buildings
-        {-110, 102, 0.80f, 0, false}, {-38, 94, 0.74f, 1, true},  {48, 108, 0.70f, 2, false},
-        {138, 92, 0.76f, 0, true},    {228, 106, 0.68f, 3, false}, {318, 90, 0.78f, 1, false},
-        {406, 104, 0.72f, 2, true},   {492, 92, 0.66f, 0, false}, {588, 106, 0.74f, 1, true},
-        {678, 94, 0.78f, 2, false},   {768, 108, 0.68f, 3, true}, {858, 92, 0.76f, 0, false},
-        {948, 106, 0.74f, 1, true},   {1042, 96, 0.82f, 2, false}, {1126, 110, 0.80f, 0, true},
-        // Secondary staggered north foothill line (y = 118..134)
-        {-76, 134, 0.82f, 2, true},   {16, 126, 0.68f, 3, false}, {182, 128, 0.64f, 1, false},
-        {448, 124, 0.62f, 3, true},   {724, 128, 0.66f, 0, true}, {994, 130, 0.76f, 2, false},
-        // Asymmetric flank & corner clusters (no robotic bottom row!)
+        // Grounded north-foothill base woodland (y >= 152 so trunks sit solidly on meadow grass, never in sky)
+        {-110, 158, 0.80f, 0, false}, {-38, 156, 0.74f, 1, true},  {48, 162, 0.70f, 2, false},
+        {138, 154, 0.76f, 0, true},    {228, 160, 0.68f, 3, false}, {318, 154, 0.78f, 1, false},
+        {406, 158, 0.72f, 2, true},   {492, 154, 0.66f, 0, false}, {588, 160, 0.74f, 1, true},
+        {678, 156, 0.78f, 2, false},   {768, 162, 0.68f, 3, true}, {858, 154, 0.76f, 0, false},
+        {948, 160, 0.74f, 1, true},   {1042, 156, 0.82f, 2, false}, {1126, 162, 0.80f, 0, true},
+        // Asymmetric flank & corner clusters solidly planted on meadow grass
         {-72, 248, 0.84f, 0, true},   {-56, 396, 0.78f, 2, false}, {-68, 492, 0.80f, 1, true},
         {1094, 224, 0.84f, 1, false}, {1076, 368, 0.76f, 0, true}, {1090, 494, 0.82f, 2, false},
-        {58, 178, 0.68f, 1, false},   {964, 172, 0.72f, 2, true},  {968, 342, 0.68f, 3, false},
+        {58, 198, 0.68f, 1, false},   {964, 194, 0.72f, 2, true},  {968, 342, 0.68f, 3, false},
         {72, 542, 0.70f, 1, true},    {946, 548, 0.74f, 0, false}, {322, 566, 0.66f, 3, true},
         {762, 562, 0.68f, 2, false},
     };
@@ -1907,25 +1918,23 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             }
             return true;
         };
-        // Rejection-sample a fixed budget so the density is stable across frames.
-        // Clustered: seed a handful of anchor points and grow tufts around each, which
-        // reads as natural ground cover instead of an even sprinkle.
-        for (int cluster = 0; cluster < 110; ++cluster) {
+        // Now that bg_meadow_* carries rich commercial turf texture & clover patches,
+        // keep only a sparse accent of flowering bush_1 clusters (kind = 3, never mini trees!).
+        for (int cluster = 0; cluster < 18; ++cluster) {
             float cx = (float)(rnd() % 1280u) - 128.0f;
-            float cy = 96.0f + (float)(rnd() % 500u);
-            int perCluster = 2 + (int)(rnd() % 4u);
+            float cy = 112.0f + (float)(rnd() % 470u);
+            int perCluster = 1 + (int)(rnd() % 2u);
             for (int k = 0; k < perCluster; ++k) {
                 float ang = (float)(rnd() % 628u) * 0.01f;
-                float rad = 14.0f + (float)(rnd() % 46u);
+                float rad = 16.0f + (float)(rnd() % 38u);
                 float x = cx + std::cos(ang) * rad;
                 float y = cy + std::sin(ang) * rad * 0.55f;
                 if (!clearForTuft(x, y)) continue;
                 GrassTuft gt;
                 gt.x = x;
                 gt.y = y;
-                // Small enough to read as ground cover rather than saplings.
-                gt.sc = 0.10f + (float)(rnd() % 100u) * 0.0009f;
-                gt.kind = (int)(rnd() % 4u);
+                gt.sc = 0.24f + (float)(rnd() % 100u) * 0.0010f;
+                gt.kind = 3; // bush_1 only (no miniature apple/pine trees on grass!)
                 gt.flipX = (rnd() & 1u) != 0u;
                 tufts.push_back(gt);
             }
@@ -2450,7 +2459,7 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             int sx = px + ((ori.doorSide > 0) ? 68 : 146);
             // An empty plot's lawn art only spans py+141..py+198, so lift the board on
             // bare grass instead of planting it in the middle of the lawn.
-            int sy = py + ((p.buildingType == 0) ? 118 : 150);
+            int sy = py + ((p.buildingType == 0) ? 118 : 154);
             int sr = std::clamp((int)(ambR * 0.70f + 255.0f * 0.30f), 130, 255);
             int sg = std::clamp((int)(ambG * 0.70f + 250.0f * 0.30f), 134, 255);
             int sb = std::clamp((int)(ambB * 0.70f + 255.0f * 0.30f), 152, 255);
@@ -2463,16 +2472,26 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 ++signTextShown;
                 std::u16string tag = !p.isOwned ? u"待购" : u"出售";
                 int stw = fntSign->StringWidth(tag);
-                int br = (int)(255 * (1.0f - fNightW * 0.22f));
-                int bgc = (int)((!p.isOwned ? 246 : 220) * (1.0f - fNightW * 0.22f));
-                int bb = (int)((!p.isOwned ? 214 : 128) * (1.0f - fNightW * 0.16f));
-                g->SetColor(Sexy::Color(br, bgc, bb, 244));
-                g->FillRect(Sexy::Rect(sx, sy + 24, 44, 22));
-                g->SetColor(Sexy::Color(120, 74, 34, 235));
-                g->DrawRect(Sexy::Rect(sx, sy + 24, 44, 22));
+                Sexy::Rect pillR(sx - 7, sy + 24, 58, 24);
+                Sexy::Image* signPill = res->GetImage("IMAGE_MEOW_PILL_HUD");
+                if (signPill) {
+                    Sexy::Color tagTint = !p.isOwned
+                        ? lerpColU8(Sexy::Color(255, 248, 224, 246), Sexy::Color(62, 82, 128, 238), fNightW)
+                        : lerpColU8(Sexy::Color(255, 228, 168, 246), Sexy::Color(92, 68, 108, 238), fNightW);
+                    g->SetColorizeImages(true);
+                    g->SetColor(tagTint);
+                    DrawPill3Slice(g, signPill, pillR);
+                    g->SetColorizeImages(false);
+                } else {
+                    g->SetColor(Sexy::Color(255, 246, 214, 240));
+                    g->FillRect(pillR);
+                }
                 g->SetFont(fntSign);
-                g->SetColor(!p.isOwned ? Sexy::Color(74, 42, 16, 255) : Sexy::Color(168, 52, 18, 255));
-                g->DrawString(tag, sx + (44 - stw) / 2, sy + 41);
+                Sexy::Color txtCol = !p.isOwned
+                    ? lerpColU8(Sexy::Color(84, 48, 18, 255), Sexy::Color(246, 234, 198, 255), fNightW)
+                    : lerpColU8(Sexy::Color(168, 52, 18, 255), Sexy::Color(255, 206, 152, 255), fNightW);
+                g->SetColor(txtCol);
+                g->DrawString(tag, pillR.mX + (pillR.mWidth - stw) / 2, pillR.mY + 18);
             }
         }
     }

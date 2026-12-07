@@ -190,8 +190,11 @@ void MapScreen::LayoutWidgets() {
             b->mDownImage   = mRes->GetImage("IMAGE_MEOW_BTN_" + k + "_DOWN");
             b->mTextOffsetY = -2;
             b->mFontScale = 1.0f;
-            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL, darkInk);
-            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, hiInk);
+            const bool isPrimaryCta = (k == "GREEN" || k == "AMBER");
+            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL,
+                        isPrimaryCta ? Sexy::Color(255, 253, 246, 255) : darkInk);
+            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE,
+                        isPrimaryCta ? Sexy::Color(255, 255, 255, 255) : hiInk);
         };
 
         std::u16string playLbl = (mSelectedLevel < 32)
@@ -1117,7 +1120,7 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
         if (badgeBg) DrawMapHorizontalPill(g, badgeBg, badgeR);
         if (fTxt) {
             g->SetFont(fTxt);
-            g->SetColor(unlocked ? Sexy::Color(58, 34, 14, 255) : Sexy::Color(130, 112, 96, 255));
+            g->SetColor((badgeBg != btnCr) ? Sexy::Color(255, 253, 246, 255) : Sexy::Color(130, 112, 96, 255));
             g->DrawFittedString(badgeTxt, badgeR.mX + 8, badgeR.mWidth - 16, badgeR.mY + 24, 0, 2, 0.72f);
         }
     }

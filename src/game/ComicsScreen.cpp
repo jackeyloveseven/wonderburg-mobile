@@ -213,8 +213,30 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         g->DrawImageCel(ch, 54, 768 - ch->GetCelHeight() - 40, 0);
     }
 
-    // Speech bubble
-    Sexy::Rect boxR(270, 560, 560, 128);
+    Sexy::ImageFont* fnt = res->GetFont("FONT_GEORGIA");
+    if (!fnt) fnt = res->GetFont("FONT_BUTTON");
+    if (!fnt) fnt = res->GetFont("FONT_TEXT");
+
+    std::u16string cont = db.GetStr(0x42);
+    if (cont.empty()) cont = u"点击继续...";
+
+    // Size the speech bubble dynamically to the active line while cleanly covering the frame's bottom bracket
+    int boxW = 560;
+    int boxH = 124;
+    if (fnt && mStep < (int)mLines.size()) {
+        int lineW = fnt->StringWidth(mLines[mStep]);
+        int cw = fnt->StringWidth(cont);
+        if (lineW <= 490) {
+            boxW = std::clamp(std::max(lineW + 84, cw + 180), 420, 560);
+            boxH = 84;
+        } else {
+            boxW = 560;
+            int estLines = std::clamp((lineW + 480) / 480, 2, 4);
+            boxH = std::clamp(estLines * 28 + 52, 104, 148);
+        }
+    }
+    int boxX = 270 + (560 - boxW) / 2;
+    Sexy::Rect boxR(boxX, 686 - boxH, boxW, boxH);
     if (Sexy::Image* glow = res->GetImage("IMAGE_COMICS_BOX_GLOW")) {
         int a = (int)(130.0f + 90.0f * (0.5f + 0.5f * std::sin(mPulseTime * 4.5f)));
         g->SetColorizeImages(true);
@@ -226,24 +248,19 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         DrawComicNineSlice(g, box, boxR, 28);
     }
     if (Sexy::Image* corner = res->GetImage("IMAGE_COMICS_BOX_CORNER")) {
-        g->DrawImage(corner, boxR.mX - 26, boxR.mY + 42);
+        g->DrawImage(corner, boxR.mX - 26, boxR.mY + std::max(18, boxR.mHeight / 2 - 18));
     }
 
-    Sexy::ImageFont* fnt = res->GetFont("FONT_GEORGIA");
-    if (!fnt) fnt = res->GetFont("FONT_BUTTON");
-    if (!fnt) fnt = res->GetFont("FONT_TEXT");
     if (fnt && mStep < (int)mLines.size()) {
         g->SetFont(fnt);
         g->SetColor(Sexy::Color(55, 32, 14, 255));
-        g->WriteWordWrapped(Sexy::Rect(boxR.mX + 22, boxR.mY + 18, boxR.mWidth - 44, boxR.mHeight - 36),
+        g->WriteWordWrapped(Sexy::Rect(boxR.mX + 22, boxR.mY + 18, boxR.mWidth - 44, boxR.mHeight - 40),
                             mLines[mStep], 24, -1);
 
-        std::u16string cont = db.GetStr(0x42);
-        if (cont.empty()) cont = u"点击继续...";
         int cw = fnt->StringWidth(cont);
         int pa = (int)(175.0f + 75.0f * (0.5f + 0.5f * std::sin(mPulseTime * 5.0f)));
         g->SetColor(Sexy::Color(150, 82, 18, pa));
-        g->DrawString(cont, boxR.mX + boxR.mWidth - cw - 20, boxR.mY + boxR.mHeight - 16);
+        g->DrawString(cont, boxR.mX + boxR.mWidth - cw - 20, boxR.mY + boxR.mHeight - 14);
     }
 }
 

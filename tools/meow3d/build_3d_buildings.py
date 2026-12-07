@@ -15,6 +15,12 @@ from pbr_clay_core import (
     setup_solid_world, make_tactile_mat, upgrade_cc0_textured_mat,
     make_holdout_mat, add_camera, import_gltf_pack, smooth_bevel
 )
+from clay_craft_kit import (
+    make_clay_palette, make_roof_tile_triad,
+    add_cobble_plinth, add_timber_box, add_scalloped_gable_roof,
+    add_recessed_window, add_arched_door, add_clay_box, add_clay_cyl,
+    add_clay_sphere, add_cat_ears
+)
 
 RAW_BLDG = os.path.join(os.environ["TEMP"], "meow3d_bldg_v5_raw")
 os.makedirs(RAW_BLDG, exist_ok=True)
@@ -293,7 +299,7 @@ def upgrade_kaykit_meshes(meshes, sat=1.22, val=1.02, ph_pack="clay_plaster"):
 
 def render_building(name, build_fn, cam_ortho=2.45, cam_loc=(0.0, -4.8, 2.75), cam_tgt=(0.0, 0.0, 0.72)):
     scene = reset_scene()
-    setup_cycles(scene, res_x=768, res_y=768, samples=64, transparent=True, exposure=-0.20)
+    setup_cycles(scene, res_x=768, res_y=768, samples=64, transparent=True, exposure=-0.14)
     setup_diorama_studio_lighting(scene, target=cam_tgt, scale=1.25, mode="day")
 
     root = bpy.data.objects.new("HouseRoot", None)
@@ -301,6 +307,10 @@ def render_building(name, build_fn, cam_ortho=2.45, cam_loc=(0.0, -4.8, 2.75), c
 
     common = build_common_mats()
     glow_spec = build_fn(scene, root, common)
+    if isinstance(glow_spec, tuple):
+        glow_spec, extra_cam_tgt = glow_spec
+    else:
+        extra_cam_tgt = None
 
     add_camera(scene, cam_loc, cam_tgt, ortho=True, ortho_scale=cam_ortho)
     day_path = os.path.join(RAW_BLDG, f"{name}_day.png")
@@ -477,196 +487,271 @@ def build_house_2(scene, root, common):
 
 
 def build_house_3(scene, root, common):
-    h, ms = import_gltf_pack("quaternius/medieval_village_pack/House_2.glb",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.48, 0.48, 0.50))
-    retint_quaternius_house(ms, wall_rgb=(254, 228, 146), roof_rgb=(228, 92, 58),
-                            wood_rgb=(176, 112, 58), stone_rgb=(202, 188, 168), glass_mat=common["glass_warm"])
-    _, (px, py, zmax) = mesh_bounds_and_peak(ms)
-    add_box(root, "Base", (0, 0, 0.04), (1.14, 1.08, 0.08), common["plinth"], bevel=0.03, rot_deg=(0, 0, -32))
-    add_cat_ears(root, px - 0.10, py - 0.12, zmax - 0.16, spread=0.19, ear_sc=0.82,
-                 outer_mat=make_tactile_mat("H3Ear", (228, 92, 58), roughness=0.40, sss=0.16, ph_pack="clay_roof_tiles"),
-                 inner_mat=common["ear_pink"], rot_z_deg=-32)
-    dg = bpy.data.objects.new("H3DoorG", None); scene.collection.objects.link(dg); dg.parent = root
-    dg.rotation_euler = Euler((0, 0, math.radians(-32)), "XYZ")
-    add_box(dg, "DFrm", (0.0, -0.34, 0.28), (0.30, 0.12, 0.44), common["wood_dark"], bevel=0.02)
-    add_box(dg, "DPnl", (0.0, -0.37, 0.27), (0.21, 0.06, 0.38), common["wood_warm"], bevel=0.012)
-    add_box(dg, "DGls", (0.0, -0.39, 0.36), (0.11, 0.04, 0.10), common["glass_warm"], bevel=0.008)
-    add_sphere(dg, "DKnb", (0.07, -0.41, 0.25), (0.02, 0.02, 0.02), common["gold"], sub=2)
-    add_box(dg, "Step", (0.0, -0.50, 0.04), (0.38, 0.20, 0.08), common["step"], bevel=0.025)
-    return True
+    """House 3: 珊瑚砖红鱼鳞瓦乡间猫屋 (1:1 high-craft clay diorama matching house_1/2 benchmark)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("H3Tile", (196, 76, 56))
+
+    # Align orientation to AI Style Bible: front arched door on +X (bottom-right), flower window on -Y (bottom-left)
+    add_cobble_plinth(root, 1.38, 1.18, pal, h=0.11, door_face="+x", door_offset=-0.04, seed=31)
+    add_timber_box(root, "H3L1", 1.12, 0.94, 0.62, 0.11, pal["wall_butter"], pal["wood_caramel"], post_r=0.052, braces=True)
+    # Cozy timber upper overhang bay + scalloped clay roof
+    add_timber_box(root, "H3L2", 1.16, 0.98, 0.34, 0.73, pal["wall_butter"], pal["wood_caramel"], post_r=0.048, braces=False)
+    add_scalloped_gable_roof(
+        root, 1.16, 0.98, z_eave=1.07, ridge_h=0.64,
+        tile_mats=tiles, wood_mat=pal["wood_caramel"], wall_mat=pal["wall_butter"], pal=pal,
+        ridge_axis="x", overhang=0.15, add_dormer=True, dormer_cat_ears=True, add_ridge_ears=True, seed=33
+    )
+
+    # Cozy stone chimney on back-left ridge
+    add_clay_box(root, "H3Chim", (-0.32, 0.24, 1.62), (0.18, 0.18, 0.42), pal["stones"][1], bevel=0.024, segs=2)
+    add_clay_box(root, "H3ChimCap", (-0.32, 0.24, 1.84), (0.24, 0.24, 0.06), pal["stones"][0], bevel=0.018, segs=2)
+
+    # Front arched door (+X face)
+    add_arched_door(root, "H3Door", (0.56, -0.04, 0.11), 0.30, 0.48, rot_z_deg=90.0, pal=pal)
+    # Warm glowing windows: 1st & 2nd floor on -Y (bottom-left), plus gable attic window on +X
+    add_recessed_window(root, "H3WinL1", (-0.12, -0.47, 0.42), 0.30, 0.26, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=True, seed=35)
+    add_recessed_window(root, "H3WinL2", (0.26, -0.49, 0.90), 0.22, 0.18, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+    add_recessed_window(root, "H3WinGable", (0.58, 0.0, 1.24), 0.18, 0.18, 90.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+
+    # Cute miniature wooden bench beside the door step
+    add_clay_box(root, "H3Bench", (0.62, 0.32, 0.20), (0.14, 0.26, 0.04), pal["wood_warm"], bevel=0.012, segs=2)
+    for by in (0.22, 0.42):
+        add_clay_box(root, f"H3BLeg_{by}", (0.62, by, 0.14), (0.11, 0.04, 0.08), pal["wood_dark"], bevel=0.008, segs=2)
+
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 def build_house_4(scene, root, common):
-    """House 4: 花园猫别墅 (Real framed windows & recessed glowing arched door window — NO floating orb!)."""
-    h, ms = import_gltf_pack("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/green/building_home_B_green.gltf",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.88, 0.88, 0.88))
-    upgrade_kaykit_meshes(ms, sat=1.24, val=1.02, ph_pack="clay_plaster")
-    (xmin, xmax, ymin, ymax, zmin, zmax), (px, py, _) = mesh_bounds_and_peak(ms)
+    """House 4: 鼠尾草绿鱼鳞瓦花园猫别墅 (sage-green clay tiles, side conservatory & floral trellis)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("H4Tile", (82, 162, 108))
 
-    moss_m = make_tactile_mat("H4Moss", (92, 174, 72), roughness=0.56, sss=0.24, ao_dark=0.58)
-    flw_p = make_tactile_mat("H4FlwP", (250, 134, 168), roughness=0.38, sss=0.28)
-    flw_y = make_tactile_mat("H4FlwY", (250, 206, 78), roughness=0.38, sss=0.28)
-    roof_m = make_tactile_mat("H4Roof", (78, 168, 108), roughness=0.44, sss=0.20)
+    add_cobble_plinth(root, 1.48, 1.24, pal, h=0.11, door_face="+x", door_offset=-0.06, seed=41)
+    add_timber_box(root, "H4Main", 1.16, 0.96, 0.68, 0.11, pal["wall_cream"], pal["wood_caramel"], post_r=0.050, braces=True)
+    add_scalloped_gable_roof(
+        root, 1.16, 0.96, z_eave=0.79, ridge_h=0.62,
+        tile_mats=tiles, wood_mat=pal["wood_caramel"], wall_mat=pal["wall_cream"], pal=pal,
+        ridge_axis="x", overhang=0.14, add_dormer=True, dormer_cat_ears=True, add_ridge_ears=True, seed=43
+    )
 
-    add_cat_ears(root, px, py, zmax - 0.14, spread=0.18, ear_sc=0.78, outer_mat=roof_m, inner_mat=common["ear_pink"], rot_z_deg=-32)
-    for fx, fy, fz, r in [(-0.20, -0.14, 0.84, 0.11), (0.18, -0.04, 0.80, 0.12), (0.24, 0.14, 0.70, 0.11), (-0.12, 0.14, 0.88, 0.10)]:
-        add_sphere(root, f"Moss_{fx}", (fx, fy, fz), (r, r, r * 0.68), moss_m, sub=2)
-        add_sphere(root, f"Flw_{fx}", (fx + 0.03, fy - 0.05, fz + r * 0.55), (0.052, 0.052, 0.045), flw_p if fx < 0 else flw_y, sub=2)
+    # Cozy side garden sun-porch wing on -Y with floral trellis & climbing blossoms
+    add_clay_box(root, "H4PorchBase", (-0.10, -0.60, 0.16), (0.64, 0.26, 0.10), pal["stones"][1], bevel=0.02, segs=2)
+    for px in (-0.36, 0.16):
+        add_clay_cyl(root, f"H4Post_{px}", (px, -0.68, 0.44), 0.036, 0.036, 0.56, pal["wood_caramel"], segs=12, bevel=0.01)
+    add_clay_box(root, "H4PorchRoof", (-0.10, -0.58, 0.72), (0.72, 0.34, 0.06), tiles[0], bevel=0.016, segs=2, rot_deg=(-22, 0, 0))
+    for k, (fx, fy, fz) in enumerate([(-0.34, -0.71, 0.34), (-0.32, -0.72, 0.54), (0.14, -0.71, 0.38), (0.16, -0.72, 0.58)]):
+        add_clay_sphere(root, f"H4VineL_{k}", (fx, fy, fz), (0.085, 0.065, 0.08), pal["leaf"], sub=2)
+        add_clay_sphere(root, f"H4VineF_{k}", (fx, fy - 0.04, fz + 0.02), (0.042, 0.038, 0.038), pal["flw"][k % len(pal["flw"])], sub=2)
 
-    # Flush glowing windows strictly recessed cleanly on exterior walls (NO floating spheres!)
-    add_framed_window(root, "W1R", (0.35, 0.00, 0.42), 0.22, 0.22, (0, 0, 58), common["glass_warm"], common["wood_dark"])
-    add_framed_window(root, "W1F", (-0.16, -0.33, 0.44), 0.16, 0.18, (0, 0, -32), common["glass_warm"], common["wood_dark"])
-    return True
+    add_arched_door(root, "H4Door", (0.58, -0.06, 0.11), 0.30, 0.48, rot_z_deg=90.0, pal=pal)
+    add_recessed_window(root, "H4WinF", (-0.10, -0.48, 0.45), 0.32, 0.28, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=True, seed=45)
+    add_recessed_window(root, "H4WinG", (0.58, 0.0, 1.02), 0.18, 0.18, 90.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 def build_house_5(scene, root, common):
-    wall_m = make_tactile_mat("H5Wall", (246, 222, 182), roughness=0.52, sss=0.16, ph_pack="clay_plaster", normal_str=0.20, ao_dark=0.58)
-    roof_m = make_tactile_mat("H5Roof", (226, 112, 62), roughness=0.42, sss=0.18, ph_pack="clay_roof_tiles", normal_str=0.26, ao_dark=0.56)
-    plush_m = make_tactile_mat("H5Plush", (238, 166, 112), roughness=0.62, sss=0.24, sheen=0.55, ao_dark=0.60)
+    """House 5: 复古柔天蓝鱼鳞瓦风车猫庄园 (sky-blue scalloped roof + timber windmill blades + cozy tower)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("H5Tile", (88, 148, 202))
 
-    add_box(root, "Base", (0, 0, 0.05), (1.26, 1.10, 0.10), common["plinth"], bevel=0.03)
-    add_box(root, "Cabin1", (-0.06, 0.02, 0.46), (1.00, 0.86, 0.74), wall_m, bevel=0.03)
-    for cx in (-0.52, 0.40):
-        for cy in (-0.36, 0.40):
-            add_cyl(root, f"Beam_{cx}_{cy}", (cx, cy, 0.46), 0.052, 0.052, 0.74, common["wood_dark"], segs=12, bevel=0.01)
+    add_cobble_plinth(root, 1.48, 1.24, pal, h=0.11, door_face="+x", door_offset=0.0, seed=51)
+    add_timber_box(root, "H5Base", 1.14, 0.98, 0.64, 0.11, pal["wall_ivory"], pal["wood_caramel"], post_r=0.052, braces=True)
+    # Taller upper mill tower section on left (-X)
+    add_timber_box(root, "H5Upper", 0.96, 0.92, 0.48, 0.75, pal["wall_ivory"], pal["wood_caramel"], post_r=0.046, braces=False)
+    add_scalloped_gable_roof(
+        root, 0.96, 0.92, z_eave=1.23, ridge_h=0.58,
+        tile_mats=tiles, wood_mat=pal["wood_caramel"], wall_mat=pal["wall_ivory"], pal=pal,
+        ridge_axis="x", overhang=0.14, add_dormer=False, add_ridge_ears=True, seed=53
+    )
 
-    add_box(root, "DoorFrm", (-0.06, -0.41, 0.35), (0.34, 0.10, 0.52), common["wood_dark"], bevel=0.02)
-    add_box(root, "Door", (-0.06, -0.44, 0.33), (0.24, 0.06, 0.44), common["wood_warm"], bevel=0.012)
-    add_box(root, "DoorG", (-0.06, -0.45, 0.43), (0.16, 0.04, 0.17), common["glass_warm"], bevel=0.008)
-    add_box(root, "Step", (-0.06, -0.56, 0.05), (0.42, 0.22, 0.09), common["step"], bevel=0.025)
+    # 4-blade timber & cream-canvas windmill wheel mounted cleanly on front-left (-Y) upper wall
+    hub_grp = bpy.data.objects.new("H5MillWheel", None)
+    scene.collection.objects.link(hub_grp)
+    hub_grp.parent = root
+    hub_grp.location = Vector((0.0, -0.62, 1.04))
+    add_clay_cyl(hub_grp, "MillHub", (0, -0.02, 0), 0.085, 0.070, 0.14, pal["wood_dark"], segs=16, bevel=0.015, rot_deg=(90, 0, 0))
+    for k in range(4):
+        ang = 32.0 + k * 90.0
+        arm = bpy.data.objects.new(f"MillArm_{k}", None)
+        scene.collection.objects.link(arm)
+        arm.parent = hub_grp
+        arm.rotation_euler = Euler((0, math.radians(ang), 0), "XYZ")
+        add_clay_box(arm, f"Spar_{k}", (0, -0.04, 0.34), (0.045, 0.036, 0.64), pal["wood_warm"], bevel=0.01, segs=2)
+        add_clay_box(arm, f"Sail_{k}", (0.085, -0.035, 0.40), (0.15, 0.018, 0.42), pal["canvas"], bevel=0.008, segs=1)
+        add_clay_box(arm, f"SailRim_{k}", (0.155, -0.035, 0.40), (0.026, 0.024, 0.42), pal["wood_caramel"], bevel=0.006, segs=1)
 
-    add_cyl(root, "DeckMid", (-0.04, 0.0, 0.88), 0.72, 0.72, 0.09, plush_m, segs=32, bevel=0.03)
-    for rx in (-0.42, -0.22, -0.02, 0.18, 0.38):
-        add_cyl(root, f"RailP_{rx}", (rx, -0.56, 1.00), 0.026, 0.026, 0.18, common["wood_warm"], segs=10, bevel=0.006)
-    add_box(root, "RailBar", (-0.02, -0.56, 1.09), (0.86, 0.045, 0.045), common["wood_warm"], bevel=0.012)
+    add_arched_door(root, "H5Door", (0.57, 0.0, 0.11), 0.30, 0.48, rot_z_deg=90.0, pal=pal)
+    add_recessed_window(root, "H5Win1", (-0.16, -0.49, 0.42), 0.30, 0.25, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=True, seed=55)
+    add_recessed_window(root, "H5WinG", (0.48, 0.0, 1.42), 0.18, 0.18, 90.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
 
-    add_box(root, "Cabin2", (-0.22, 0.04, 1.24), (0.62, 0.58, 0.60), wall_m, bevel=0.025)
-    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.58, radius2=0.05, depth=0.46)
-    rm = bpy.data.meshes.new("Roof2"); bm.to_mesh(rm); bm.free()
-    ro = bpy.data.objects.new("Roof2", rm); scene.collection.objects.link(ro); ro.parent = root
-    ro.location = (-0.22, 0.04, 1.74); ro.rotation_euler = (0, 0, math.radians(45)); ro.data.materials.append(roof_m)
-    smooth_bevel(ro, 0.025, 2)
-    add_cat_ears(root, -0.22, 0.04, 1.88, spread=0.17, ear_sc=0.78, outer_mat=roof_m, inner_mat=common["ear_pink"])
-
-    add_cyl(root, "SisPost", (0.40, -0.04, 1.34), 0.11, 0.11, 0.84, common["sisal"], segs=20, bevel=0.015)
-    add_cyl(root, "LookBed", (0.40, -0.04, 1.78), 0.27, 0.24, 0.10, plush_m, segs=24, bevel=0.03)
-    add_cyl(root, "MiniStep", (0.44, -0.32, 1.28), 0.17, 0.17, 0.06, plush_m, segs=20, bevel=0.02)
-    add_box(root, "CatRamp", (0.20, -0.34, 1.09), (0.42, 0.14, 0.04), common["wood_warm"], bevel=0.01, rot_deg=(0, -34, 0))
-    add_sphere(root, "Pom", (0.56, -0.16, 1.56), (0.072, 0.072, 0.072), roof_m, sub=2)
-
-    add_framed_window(root, "W1F_R", (0.26, -0.41, 0.48), 0.22, 0.22, (0, 0, 0), common["glass_warm"], common["wood_dark"])
-    add_framed_window(root, "W1R", (0.44, 0.02, 0.50), 0.24, 0.24, (0, 0, 90), common["glass_warm"], common["wood_dark"])
-    add_framed_window(root, "W1L", (-0.56, 0.02, 0.50), 0.24, 0.24, (0, 0, -90), common["glass_warm"], common["wood_dark"])
-    add_framed_window(root, "W2F", (-0.22, -0.25, 1.24), 0.24, 0.24, (0, 0, 0), common["glass_warm"], common["wood_dark"])
-
-    root.rotation_euler = Euler((0, 0, math.radians(-30)), "XYZ")
-    return True
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 def build_house_6(scene, root, common):
-    h, ms = import_gltf_pack("quaternius/medieval_village_pack/Inn.glb",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.42, 0.42, 0.46))
-    retint_quaternius_house(ms, wall_rgb=(248, 238, 218), roof_rgb=(68, 164, 138),
-                            wood_rgb=(162, 108, 66), stone_rgb=(202, 194, 180), glass_mat=common["glass_warm"])
-    _, (px, py, zmax) = mesh_bounds_and_peak(ms)
-    add_box(root, "Base", (0, 0, 0.04), (1.30, 1.24, 0.08), common["plinth"], bevel=0.03, rot_deg=(0, 0, -32))
-    roof_m = make_tactile_mat("H6Ear", (68, 164, 138), roughness=0.40, sss=0.16, coat=0.16, ph_pack="clay_roof_tiles")
-    add_cat_ears(root, px, py, zmax - 0.14, spread=0.22, ear_sc=0.84, outer_mat=roof_m, inner_mat=common["ear_pink"], rot_z_deg=-32)
-    add_sphere(root, "Finial", (px, py, zmax + 0.05), (0.085, 0.085, 0.085), common["gold"], sub=2)
-    add_box(root, "Step", (-0.34, -0.60, 0.04), (0.44, 0.22, 0.08), common["step"], bevel=0.025, rot_deg=(0, 0, -32))
-    return True
+    """House 6: 浆果酒红鱼鳞瓦三层豪华猫旅店 (berry-crimson luxury 3-story inn + balcony + gold finial)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("H6Tile", (184, 64, 88))
+
+    add_cobble_plinth(root, 1.56, 1.32, pal, h=0.12, door_face="+x", door_offset=0.0, seed=61)
+    add_timber_box(root, "H6L1", 1.26, 1.04, 0.62, 0.12, pal["wall_ivory"], pal["wood_caramel"], post_r=0.052, braces=True)
+    add_timber_box(root, "H6L2", 1.32, 1.10, 0.48, 0.74, pal["wall_ivory"], pal["wood_caramel"], post_r=0.048, braces=False)
+    add_scalloped_gable_roof(
+        root, 1.32, 1.10, z_eave=1.22, ridge_h=0.66,
+        tile_mats=tiles, wood_mat=pal["wood_caramel"], wall_mat=pal["wall_ivory"], pal=pal,
+        ridge_axis="x", overhang=0.15, add_dormer=True, dormer_cat_ears=True, add_ridge_ears=True, seed=63
+    )
+
+    # Gold finial orb on front ridge peak
+    add_clay_sphere(root, "H6Finial", (0.62, 0.0, 1.98), (0.075, 0.075, 0.075), pal["gold"], sub=2)
+
+    # Cozy 2nd-floor timber balcony on -Y face
+    add_clay_box(root, "H6BalcFloor", (0.14, -0.64, 0.74), (0.58, 0.22, 0.055), pal["wood_warm"], bevel=0.012, segs=2)
+    add_clay_box(root, "H6BalcRail", (0.14, -0.73, 0.89), (0.58, 0.04, 0.04), pal["wood_caramel"], bevel=0.01, segs=2)
+    for rx in (-0.12, 0.01, 0.14, 0.27, 0.40):
+        add_clay_cyl(root, f"H6Post_{rx}", (rx, -0.73, 0.82), 0.018, 0.018, 0.14, pal["wood_caramel"], segs=10, bevel=0.004)
+
+    add_arched_door(root, "H6Door", (0.63, 0.0, 0.12), 0.32, 0.50, rot_z_deg=90.0, pal=pal)
+    add_recessed_window(root, "H6Win1L", (-0.28, -0.52, 0.43), 0.28, 0.25, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=True, seed=65)
+    add_recessed_window(root, "H6Win1R", (0.28, -0.52, 0.43), 0.24, 0.24, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+    add_recessed_window(root, "H6Win2R", (0.22, -0.55, 0.98), 0.26, 0.24, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+    add_recessed_window(root, "H6WinG", (0.66, 0.0, 1.40), 0.20, 0.20, 90.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 def build_shop_workshop(scene, root, common):
-    h, ms = import_gltf_pack("quaternius/medieval_village_pack/Blacksmith.glb",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.44, 0.44, 0.44))
-    retint_quaternius_house(ms, wall_rgb=(246, 216, 168), roof_rgb=(218, 92, 56),
-                            wood_rgb=(164, 100, 56), stone_rgb=(188, 178, 164), glass_mat=common["glass_warm"])
-    _, (px, py, zmax) = mesh_bounds_and_peak(ms)
-    h2, ms2 = import_gltf_pack("kaykit/resource-bits-1.0/Assets/gltf/Wood_Log_Stack.gltf",
-                               parent=root, loc=(0.54, -0.34, 0.04), rot_deg=(0, 0, 58), scale=(0.24, 0.24, 0.24))
-    upgrade_kaykit_meshes(ms2, sat=1.18, val=1.00, ph_pack="brown_planks_04")
-    add_cat_ears(root, px, py, zmax - 0.14, spread=0.20, ear_sc=0.82,
-                 outer_mat=make_tactile_mat("WRoof", (218, 92, 56), roughness=0.42, ph_pack="clay_roof_tiles"),
-                 inner_mat=common["ear_pink"], rot_z_deg=-32)
-    add_box(root, "Step", (-0.34, -0.60, 0.04), (0.40, 0.22, 0.08), common["step"], bevel=0.025, rot_deg=(0, 0, -32))
-    return True
+    """Workshop: 暖焦糖瓦木工坊 (scalloped caramel-orange roof + open timber lean-to + stacked wood logs)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("WSTile", (214, 108, 52))
+
+    add_cobble_plinth(root, 1.48, 1.26, pal, h=0.11, door_face="+x", door_offset=-0.04, seed=71)
+    add_timber_box(root, "WSBody", 1.04, 0.94, 0.68, 0.11, pal["wall_butter"], pal["wood_warm"], post_r=0.052, braces=True)
+    add_scalloped_gable_roof(
+        root, 1.04, 0.94, z_eave=0.79, ridge_h=0.58,
+        tile_mats=tiles, wood_mat=pal["wood_warm"], wall_mat=pal["wall_butter"], pal=pal,
+        ridge_axis="x", overhang=0.14, add_dormer=False, add_ridge_ears=True, seed=73
+    )
+    # Stone furnace chimney
+    add_clay_box(root, "WSChim", (-0.28, 0.24, 1.30), (0.20, 0.20, 0.44), pal["stones"][2], bevel=0.024, segs=2)
+    # Side open timber shed + stacked clay wood logs on -Y
+    for lx in (-0.42, 0.30):
+        add_clay_cyl(root, f"WSPost_{lx}", (lx, -0.68, 0.36), 0.038, 0.038, 0.50, pal["wood_dark"], segs=12, bevel=0.01)
+    add_clay_box(root, "WSShedRoof", (-0.06, -0.58, 0.62), (0.88, 0.36, 0.055), tiles[1], bevel=0.015, segs=2, rot_deg=(-20, 0, 0))
+    for row, (lz, cnt) in enumerate([(0.16, 3), (0.24, 2)]):
+        for k in range(cnt):
+            lx = -0.20 + (k + row * 0.5) * 0.11
+            add_clay_cyl(root, f"Log_{row}_{k}", (lx, -0.58, lz), 0.046, 0.046, 0.28, pal["wood_dark"], segs=12, bevel=0.008, rot_deg=(0, 90, 0))
+
+    add_arched_door(root, "WSDoor", (0.52, -0.04, 0.11), 0.30, 0.48, rot_z_deg=90.0, pal=pal)
+    add_recessed_window(root, "WSWin", (-0.12, -0.47, 0.48), 0.28, 0.24, 0.0, pal["wood_warm"], pal["glass_warm"], pal=pal, flower_box=False)
+
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 def build_shop_garden(scene, root, common):
-    wall_m = make_tactile_mat("GWall", (246, 236, 214), roughness=0.52, sss=0.16, ph_pack="clay_plaster")
-    trim_m = make_tactile_mat("GTrim", (82, 164, 120), roughness=0.40, sss=0.16, coat=0.12)
-    glass_dome = make_tactile_mat("GlassDome", (174, 238, 226), roughness=0.12, sss=0.10, spec=0.85,
-                                 coat=0.4, coat_rough=0.08, transmission=0.72, alpha=0.74, ior=1.42, ao_dark=0.92)
-    leaf_m = make_tactile_mat("GLeaf", (88, 184, 78), roughness=0.52, sss=0.26, ao_dark=0.60)
-    flw_p = make_tactile_mat("GFlwP", (250, 142, 174), roughness=0.38, sss=0.28)
-    flw_y = make_tactile_mat("GFlwY", (250, 212, 88), roughness=0.38, sss=0.28)
+    """Garden Shop: 鼠尾草绿雕花凉亭花房 (octagonal clay gazebo + lush floral planters + hanging lantern)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("GDTile", (76, 166, 108))
 
-    add_box(root, "Base", (0, 0, 0.05), (1.20, 1.16, 0.10), common["plinth"], bevel=0.03)
-    add_box(root, "LowerWall", (0, 0, 0.34), (1.04, 1.00, 0.48), wall_m, bevel=0.025)
-    add_box(root, "Collar", (0, 0, 0.60), (1.10, 1.06, 0.08), trim_m, bevel=0.025)
+    add_cobble_plinth(root, 1.44, 1.38, pal, h=0.11, door_face="+x", door_offset=0.0, seed=81)
+    # 6 octagonal stone & timber pillars supporting a sculpted pitched pavilion roof
+    for k in range(6):
+        ang = math.radians(k * 60.0 + 30.0)
+        px, py = math.cos(ang) * 0.48, math.sin(ang) * 0.44
+        add_clay_box(root, f"GDPlinth_{k}", (px, py, 0.20), (0.14, 0.14, 0.18), pal["step_stone"], bevel=0.022, segs=2)
+        add_clay_cyl(root, f"GDPillar_{k}", (px, py, 0.56), 0.052, 0.048, 0.56, pal["wood_caramel"], segs=14, bevel=0.012)
+    # Low cream balustrade rail
+    for k in range(5):
+        ang0 = math.radians((k + 0.5) * 60.0 + 30.0)
+        if abs(math.cos(ang0)) > 0.7 and math.sin(ang0) < 0.2:
+            continue
+        rx, ry = math.cos(ang0) * 0.45, math.sin(ang0) * 0.41
+        add_clay_box(root, f"GDRail_{k}", (rx, ry, 0.26), (0.38, 0.08, 0.12), pal["wall_cream"], bevel=0.016, segs=2, rot_deg=(0, 0, math.degrees(ang0) + 90.0))
 
-    for ix, iy, iz, ir in [(-0.18, 0.06, 0.84, 0.25), (0.18, -0.06, 0.80, 0.22), (0.0, 0.08, 1.00, 0.20)]:
-        add_sphere(root, f"InPl_{ix}", (ix, iy, iz), (ir, ir, ir * 0.86), leaf_m, sub=2)
-    for fx, fy, fz, fm in [(-0.14, -0.10, 1.04, flw_p), (0.14, -0.12, 0.96, flw_y), (0.02, -0.04, 1.18, flw_p)]:
-        add_sphere(root, f"InFlw_{fx}", (fx, fy, fz), (0.09, 0.09, 0.085), fm, sub=2)
+    # Tiered octagonal clay pavilion roof with timber ribs + cat ears
+    add_clay_cyl(root, "GDRoofLow", (0, 0, 0.96), 0.72, 0.34, 0.30, tiles[0], segs=8, bevel=0.025)
+    add_clay_cyl(root, "GDRoofTop", (0, 0, 1.18), 0.40, 0.06, 0.24, tiles[1], segs=8, bevel=0.022)
+    for k in range(8):
+        ang = math.radians(k * 45.0 + 22.5)
+        add_clay_box(root, f"GDRib_{k}", (math.cos(ang) * 0.44, math.sin(ang) * 0.44, 1.02),
+                     (0.042, 0.56, 0.042), pal["wood_caramel"], bevel=0.01, segs=2, rot_deg=(28, 0, math.degrees(ang) + 90.0))
+    add_cat_ears(root, 0.0, 0.0, 1.24, spread=0.16, ear_sc=0.68, outer_mat=tiles[0], inner_mat=pal["ear_pink"], rot_z_deg=0.0)
 
-    add_sphere(root, "Dome", (0, 0, 0.70), (0.53, 0.53, 0.58), glass_dome, sub=4)
-    for rz in (0, 45, 90, 135):
-        add_torus(root, f"Rib_{rz}", (0, 0, 0.70), 0.53, 0.026, trim_m, rot_deg=(90, 0, rz))
-    add_cat_ears(root, 0.0, 0.0, 1.20, spread=0.20, ear_sc=0.78, outer_mat=trim_m, inner_mat=common["ear_pink"])
+    # Central warm glowing lantern + lush clay flower clusters
+    add_clay_sphere(root, "GDLantern", (0, 0, 0.66), (0.13, 0.13, 0.15), pal["glass_warm"], sub=3)
+    for k in range(8):
+        ang = math.radians(k * 45.0)
+        fx, fy = math.cos(ang) * 0.56, math.sin(ang) * 0.52
+        add_clay_sphere(root, f"GDLeaf_{k}", (fx, fy, 0.19), (0.12, 0.11, 0.09), pal["leaf"], sub=2)
+        add_clay_sphere(root, f"GDFlwA_{k}", (fx + 0.03, fy - 0.03, 0.26), (0.045, 0.042, 0.038), pal["flw"][k % len(pal["flw"])], sub=2)
+        add_clay_sphere(root, f"GDFlwB_{k}", (fx - 0.04, fy + 0.02, 0.25), (0.040, 0.038, 0.035), pal["flw"][(k + 1) % len(pal["flw"])], sub=2)
 
-    add_box(root, "DoorFrm", (0, -0.51, 0.31), (0.30, 0.10, 0.42), common["wood_dark"], bevel=0.02)
-    add_box(root, "DoorG", (0, -0.54, 0.31), (0.18, 0.05, 0.32), common["glass_warm"], bevel=0.01)
-    add_framed_window(root, "WinR", (0.52, 0.0, 0.35), 0.24, 0.22, (0, 0, 90), common["glass_warm"], common["wood_dark"])
-    add_sphere(root, "DomeGlow", (0.0, 0.0, 0.88), (0.24, 0.24, 0.22), common["glass_warm"], sub=2)
-    add_box(root, "Step", (0, -0.64, 0.04), (0.40, 0.20, 0.08), common["step"], bevel=0.025)
-
-    root.rotation_euler = Euler((0, 0, math.radians(-30)), "XYZ")
-    return {common["glass_warm"]: common["glow_only"], glass_dome: common["glow_soft"]}
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 def build_shop_temple(scene, root, common):
-    # Was Bell_Tower, whose projected aspect measured 0.62 (2.94 wide vs 4.76 tall) -- the
-    # narrowest of all 27 candidate models, which is why its sprite had to be shrunk to
-    # 97px wide to fit a 150px height. church_blue measures 0.94 and carries a proper
-    # nave + spire silhouette, so it holds the same "landmark" role at a usable aspect.
-    h, ms = import_gltf_pack("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/blue/building_church_blue.gltf",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.95, 0.95, 1.00))
-    # The source art is cold blue; retint to the warm palette the other nine share so the
-    # landmark reads as "special" through silhouette rather than a clashing hue.
-    # Swap the atlas BEFORE upgrading: upgrade_cc0_textured_mat rebuilds the shader graph
-    # around the current image node, so replacing it afterwards gets overwritten.
-    retint_kaykit_atlas(ms, os.path.join(CC0_DIR,
-        "kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/yellow/hexagons_medieval.png"))
-    upgrade_kaykit_meshes(ms, sat=1.10, val=1.04, ph_pack="clay_plaster")
-    _, (px, py, zmax) = mesh_bounds_and_peak(ms)
-    add_box(root, "Base", (0, 0, 0.04), (1.16, 1.16, 0.08), common["plinth"], bevel=0.03, rot_deg=(0, 0, -32))
-    roof_m = make_tactile_mat("TRoof", (206, 128, 46), roughness=0.38, sss=0.14, coat=0.16, ph_pack="clay_roof_tiles")
-    spire_m = make_tactile_mat("TSpireGlow", (255, 222, 128), roughness=0.22, emit_rgb=(255, 212, 112), emit_str=1.6)
-    add_cat_ears(root, px, py, zmax - 0.14, spread=0.18, ear_sc=0.80, outer_mat=roof_m, inner_mat=common["ear_pink"], rot_z_deg=-32)
-    add_sphere(root, "StarOrb", (px, py, zmax + 0.08), (0.095, 0.095, 0.095), spire_m, sub=2)
-    add_box(root, "Step", (-0.28, -0.50, 0.04), (0.38, 0.20, 0.08), common["step"], bevel=0.025, rot_deg=(0, 0, -32))
-    # Only windows + spire lantern orb glow (NOT gold bell/trim!)
-    return {common["glass_warm"]: common["glow_only"], spire_m: common["glow_only"]}
+    """Temple: 暖琥珀金双层猫神殿 (broad stone sanctum + golden-amber scalloped roof + giant gold cat bell)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("TPTile", (226, 152, 54))
+
+    add_cobble_plinth(root, 1.40, 1.22, pal, h=0.13, door_face="+x", door_offset=0.0, seed=91)
+    add_timber_box(root, "TPL1", 1.14, 1.00, 0.58, 0.14, pal["wall_ivory"], pal["wood_caramel"], post_r=0.054, braces=False)
+    # Lower eaves skirt
+    add_clay_box(root, "TPEave", (0, 0, 0.74), (1.38, 1.24, 0.08), tiles[2], bevel=0.022, segs=3)
+    # Upper sanctuary tier + scalloped amber-gold gable roof
+    add_timber_box(root, "TPL2", 0.90, 0.80, 0.36, 0.78, pal["wall_ivory"], pal["wood_caramel"], post_r=0.046, braces=False)
+    add_scalloped_gable_roof(
+        root, 0.90, 0.80, z_eave=1.14, ridge_h=0.56,
+        tile_mats=tiles, wood_mat=pal["wood_caramel"], wall_mat=pal["wall_ivory"], pal=pal,
+        ridge_axis="x", overhang=0.16, add_dormer=False, add_ridge_ears=True, seed=93
+    )
+
+    # Golden wishing bell & glowing sanctum windows
+    add_clay_sphere(root, "TPBell", (0.50, 0.0, 1.28), (0.095, 0.095, 0.11), pal["gold"], sub=3)
+    add_clay_sphere(root, "TPOrb", (0.42, 0.0, 1.80), (0.08, 0.08, 0.08), pal["glass_warm"], sub=2)
+    add_arched_door(root, "TPDoor", (0.57, 0.0, 0.14), 0.32, 0.46, rot_z_deg=90.0, pal=pal)
+    add_recessed_window(root, "TPWin1", (-0.16, -0.50, 0.44), 0.28, 0.26, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=True, seed=95)
+    add_recessed_window(root, "TPWin2", (0.0, -0.40, 0.96), 0.24, 0.20, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 def build_shop_special(scene, root, common):
-    # Was building_market_yellow: a flat stall with a projected aspect of 2.24, which
-    # forced its sprite down to 88px tall while its neighbours sat at 150. Swapped to
-    # tavern_yellow (aspect 1.27, measured from the source mesh) so it reads as a real
-    # two-storey building instead of a ground-level booth.
-    h, ms = import_gltf_pack("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/buildings/yellow/building_tavern_yellow.gltf",
-                             parent=root, loc=(0, 0, 0.04), rot_deg=(0, 0, -32), scale=(0.92, 0.92, 0.96))
-    upgrade_kaykit_meshes(ms, sat=1.24, val=1.02, ph_pack="clay_plaster")
-    _, (px, py, zmax) = mesh_bounds_and_peak(ms)
-    roof_m = make_tactile_mat("BakRoof", (236, 102, 118), roughness=0.42, sss=0.20, ph_pack="clay_roof_tiles")
-    add_cat_ears(root, px, py, zmax - 0.12, spread=0.19, ear_sc=0.78, outer_mat=roof_m, inner_mat=common["ear_pink"], rot_z_deg=-32)
-    # Bakery warm showcase window + proper capped hanging lantern under awning!
-    add_framed_window(root, "BakeWin", (-0.18, -0.34, 0.36), 0.24, 0.18, (0, 0, -32), common["glass_warm"], common["wood_dark"])
-    add_cyl(root, "LanCap", (0.14, -0.38, 0.54), 0.08, 0.03, 0.06, common["wood_dark"], segs=12, bevel=0.01)
-    add_sphere(root, "StallLantern", (0.14, -0.38, 0.47), (0.065, 0.065, 0.075), common["glass_warm"], sub=2)
-    return True
+    """Special Shop: 粉白条纹棚顶喵喵烘焙屋 (rose-berry roof + striped pastel awning + warm showcase)."""
+    pal = make_clay_palette()
+    tiles = make_roof_tile_triad("SPTile", (222, 98, 126))
+    pink_aw = make_tactile_mat("SPPinkAw", (244, 136, 162), roughness=0.50, sss=0.18, ao_dark=0.62)
+
+    add_cobble_plinth(root, 1.48, 1.24, pal, h=0.11, door_face="+x", door_offset=-0.06, seed=101)
+    add_timber_box(root, "SPBody", 1.16, 0.96, 0.66, 0.11, pal["wall_ivory"], pal["wood_caramel"], post_r=0.052, braces=True)
+    add_scalloped_gable_roof(
+        root, 1.16, 0.96, z_eave=0.77, ridge_h=0.62,
+        tile_mats=tiles, wood_mat=pal["wood_caramel"], wall_mat=pal["wall_ivory"], pal=pal,
+        ridge_axis="x", overhang=0.15, add_dormer=True, dormer_cat_ears=True, add_ridge_ears=True, seed=103
+    )
+
+    # 3D alternating pink & cream striped bakery awning over the front showcase window (-Y)
+    for k in range(7):
+        ax = -0.34 + k * 0.105
+        mat_aw = pink_aw if (k % 2 == 0) else pal["canvas"]
+        add_clay_box(root, f"SPAw_{k}", (ax, -0.58, 0.64), (0.105, 0.26, 0.05), mat_aw, bevel=0.012, segs=2, rot_deg=(-22, 0, 0))
+
+    add_arched_door(root, "SPDoor", (0.58, -0.06, 0.11), 0.30, 0.48, rot_z_deg=90.0, pal=pal)
+    add_recessed_window(root, "SPWinCase", (-0.03, -0.48, 0.38), 0.46, 0.28, 0.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=True, seed=105)
+    add_recessed_window(root, "SPWinG", (0.58, 0.0, 1.02), 0.18, 0.18, 90.0, pal["wood_caramel"], pal["glass_warm"], pal=pal, flower_box=False)
+    # Hanging porch lantern by door
+    add_clay_sphere(root, "SPLantern", (0.68, 0.24, 0.54), (0.068, 0.068, 0.082), pal["glass_warm"], sub=2)
+
+    root.rotation_euler = Euler((0, 0, math.radians(-36.0)), "XYZ")
+    return {pal["glass_warm"]: common["glow_only"]}
 
 
 SPECS = [
@@ -694,7 +779,10 @@ SPECS = [
 if __name__ == "__main__":
     extra = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     only = [a for a in extra if not a.startswith("-")]
+    include_h12 = "--include-h12" in extra
     for nm, fn, ortho_s, cloc, ctgt in SPECS:
         if only and nm not in only:
+            continue
+        if not only and not include_h12 and nm in ("house_1", "house_2"):
             continue
         render_building(nm, fn, cam_ortho=ortho_s, cam_loc=cloc, cam_tgt=ctgt)

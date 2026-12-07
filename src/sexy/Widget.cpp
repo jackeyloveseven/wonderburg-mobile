@@ -22,6 +22,10 @@ void ButtonWidget::Draw(Graphics* g) {
         if (mIsDown && mDownImage) img = mDownImage;
         else if (mIsOver && mOverImage) img = mOverImage;
         if (img) {
+            if (mUseImageTint) {
+                g->SetColorizeImages(true);
+                g->SetColor(mImageTint);
+            }
             int cw = img->GetCelWidth();
             int ch = img->GetCelHeight();
             if (mWidth > 0 && mHeight > 0 && (mWidth != cw || mHeight != ch)) {
@@ -45,6 +49,9 @@ void ButtonWidget::Draw(Graphics* g) {
                 }
             } else {
                 g->DrawImage(img, 0, 0);
+            }
+            if (mUseImageTint) {
+                g->SetColorizeImages(false);
             }
         }
     }

@@ -906,133 +906,31 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     std::clamp((int)std::round(a.mAlpha + (b.mAlpha - a.mAlpha) * t), 0, 255));
             };
 
-            // Cozy woven-linen Party-Animals toybox wings & bottom dock shifting smoothly to deep moonlit indigo at night
-            if (Sexy::Image* dockBg = GetImg(mRes, "IMAGE_MEOW_UI_DOCK_BG")) {
-                if (hudNight > 0.02f) {
-                    g->SetColorizeImages(true);
-                    g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(44, 58, 92, 255), hudNight));
-                }
-                g->DrawImageStretched(dockBg, Sexy::Rect(0, 0, lW, 384), Sexy::Rect(0, 0, 148, dockBg->mHeight));
-                g->DrawImageStretched(dockBg, Sexy::Rect(0, 384, lW, 384), Sexy::Rect(0, 0, 148, dockBg->mHeight));
-                g->DrawImageStretched(dockBg, Sexy::Rect(rX, 0, 148, 384), Sexy::Rect(364, 0, 148, dockBg->mHeight));
-                g->DrawImageStretched(dockBg, Sexy::Rect(rX, 384, 148, 384), Sexy::Rect(364, 0, 148, dockBg->mHeight));
-                // Seamless horizontal tile across bottom dock [lW .. rX]
-                for (int tx = lW; tx < rX; tx += 512) {
-                    int segW = std::min(512, rX - tx);
-                    g->DrawImageStretched(dockBg, Sexy::Rect(tx, hudY, segW, 768 - hudY),
-                                          Sexy::Rect(0, 0, segW, dockBg->mHeight));
-                }
-                g->SetColorizeImages(false);
-            } else {
-                g->SetColor(lerpCol(Sexy::Color(246, 235, 212, 255), Sexy::Color(36, 48, 78, 255), hudNight));
-                g->FillRect(Sexy::Rect(0, 0, lW, 768));
-                g->FillRect(Sexy::Rect(rX, 0, 148, 768));
-                g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 768 - hudY));
-            }
-
-            // Soft drop shadow cast by wooden console shelf onto grass rim
-            g->SetColor(lerpCol(Sexy::Color(44, 62, 28, 38), Sexy::Color(8, 12, 28, 75), hudNight));
-            g->FillRect(Sexy::Rect(lW, hudY - 6, rX - lW, 6));
-
-            g->SetColor(lerpCol(Sexy::Color(186, 142, 98, 175), Sexy::Color(198, 162, 98, 175), hudNight));
-            for (int sy = 14; sy < 754; sy += 18) {
-                g->FillRect(Sexy::Rect(8, sy, 2, 9));
-                g->FillRect(Sexy::Rect(lW - 12, sy, 2, 9));
-                g->FillRect(Sexy::Rect(rX + 10, sy, 2, 9));
-                g->FillRect(Sexy::Rect(cw - 10, sy, 2, 9));
-            }
-            for (int sx = lW + 16; sx < rX - 16; sx += 20) {
-                g->FillRect(Sexy::Rect(sx, 757, 10, 2));
-            }
-
-            // Warm caramel-wood trim separating wings & bottom console (antique bronze/navy at night)
-            g->SetColor(lerpCol(Sexy::Color(188, 134, 82, 245), Sexy::Color(76, 94, 136, 245), hudNight));
-            g->FillRect(Sexy::Rect(lW - 6, 0, 6, 768));
-            g->FillRect(Sexy::Rect(rX, 0, 6, 768));
-            g->SetColor(lerpCol(Sexy::Color(112, 72, 42, 235), Sexy::Color(26, 36, 64, 245), hudNight));
-            g->FillRect(Sexy::Rect(lW - 7, 0, 1, 768));
-            g->FillRect(Sexy::Rect(lW - 1, 0, 1, 768));
-            g->FillRect(Sexy::Rect(rX, 0, 1, 768));
-            g->FillRect(Sexy::Rect(rX + 6, 0, 1, 768));
-
-            if (Sexy::Image* trim = GetImg(mRes, "IMAGE_MEOW_UI_DOCK_TRIM")) {
-                if (hudNight > 0.02f) {
-                    g->SetColorizeImages(true);
-                    g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(102, 122, 168, 255), hudNight));
-                }
-                for (int tx = lW - 4; tx < rX + 4; tx += 256) {
-                    int segW = std::min(256, (rX + 4) - tx);
-                    g->DrawImageStretched(trim, Sexy::Rect(tx, hudY - 3, segW, 11),
-                                          Sexy::Rect(0, 0, segW, trim->mHeight));
-                }
-                g->SetColorizeImages(false);
-            } else {
-                g->SetColor(lerpCol(Sexy::Color(156, 112, 72, 235), Sexy::Color(68, 86, 126, 235), hudNight));
-                g->FillRect(Sexy::Rect(lW, hudY, rX - lW, 4));
-            }
-
-            // Recessed soft biscuit coaster tray cradling active centered action buttons
+            // Full-bleed ACNH floating HUD: no side wings, no bottom wallpaper strip, no almanac wall.
             if (mtDock.mBottomDockLeft >= 0 && mtDock.mBottomDockWidth > 0) {
-                int trayL = std::max(lW + 346, mtDock.mBottomDockLeft - 14);
-                int trayR = std::min(rX - 8, mtDock.mBottomDockLeft + mtDock.mBottomDockWidth + 14);
+                int trayL = std::max(348, mtDock.mBottomDockLeft - 14);
+                int trayR = std::min(cw - 148, mtDock.mBottomDockLeft + mtDock.mBottomDockWidth + 14);
                 if (trayR > trayL + 40) {
-                    Sexy::Rect trayRect(trayL, hudY + 9, trayR - trayL, 749 - hudY);
+                    Sexy::Rect trayRect(trayL, 616, trayR - trayL, 140);
                     if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
                         g->SetColorizeImages(true);
-                        g->SetColor(lerpCol(Sexy::Color(240, 224, 196, 195), Sexy::Color(34, 48, 82, 238), hudNight));
+                        g->SetColor(lerpCol(Sexy::Color(255, 252, 244, 224), Sexy::Color(34, 48, 82, 238), hudNight));
                         DrawNineSlice(g, pCream, trayRect, 22);
                         g->SetColorizeImages(false);
                     }
                 }
             }
 
-            // Left Journal Card (Goals or Item Info)
-            Sexy::Rect cardR(lW + 8, hudY + 9, 336, 749 - hudY);
+            // Compact floating frosted Goals / Item Info bubble at bottom-left
+            Sexy::Rect cardR(16, 610, 326, 142);
             if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
-                if (hudNight > 0.02f) {
-                    g->SetColorizeImages(true);
-                    g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(34, 48, 82, 238), hudNight));
-                }
+                g->SetColorizeImages(true);
+                g->SetColor(lerpCol(Sexy::Color(255, 252, 244, 232), Sexy::Color(34, 48, 82, 238), hudNight));
                 DrawNineSlice(g, pCream, cardR, 24);
                 g->SetColorizeImages(false);
             }
             Sexy::ImageFont* fntBtn = GetFnt(mRes, "FONT_MEOW_BTN");
             Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_MEOW_TXT");
-
-            if (gl.mActiveTab == BottomTab::GOALS && mtDock.mBottomDockWidth == 0) {
-                // Cozy Town Almanac & Live Weather Dashboard filling the right dock smoothly when on Goals tab
-                Sexy::Rect almanacR(lW + 354, hudY + 9, rX - (lW + 362), 749 - hudY);
-                if (almanacR.mWidth >= 220) {
-                    if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
-                        g->SetColorizeImages(true);
-                        g->SetColor(lerpCol(Sexy::Color(252, 245, 232, 235), Sexy::Color(34, 48, 82, 238), hudNight));
-                        DrawNineSlice(g, pCream, almanacR, 24);
-                        g->SetColorizeImages(false);
-                    }
-                    int ax = almanacR.mX + 20, ay = almanacR.mY + 34;
-                    if (fntBtn) {
-                        g->SetFont(fntBtn);
-                        g->SetColor(lerpCol(Sexy::Color(86, 52, 22, 255), Sexy::Color(255, 248, 228, 255), hudNight));
-                        g->DrawFittedString(u"喵镇今日手账 · " + mtDock.GetWeatherLabel(), ax, almanacR.mWidth - 40, ay, -1, 2, 0.80f);
-                    }
-                    if (fntTxt) {
-                        g->SetFont(fntTxt);
-                        int owned = 0, totalPlots = (int)gl.mPlots.size();
-                        for (const auto& pp : gl.mPlots) if (pp.isOwned && pp.buildingType > 0) ++owned;
-                        std::u16string statLine = u"已建成猫屋 " + AsciiU16(std::to_string(owned)) +
-                                                  u" 座（全镇共 " + AsciiU16(std::to_string(totalPlots)) +
-                                                  u" 块地皮）  ·  橘猫木匠空闲 " + AsciiU16(std::to_string(gl.mFreeWorkers)) +
-                                                  u"/" + AsciiU16(std::to_string(gl.mTotalWorkers)) +
-                                                  u"  ·  累计收租 $" + gl.FormatMoney(gl.mTotalRentCollected);
-                        g->SetColor(lerpCol(Sexy::Color(112, 72, 36, 255), Sexy::Color(236, 242, 255, 255), hudNight));
-                        g->DrawFittedString(statLine, ax, almanacR.mWidth - 40, ay + 34, -1, 2, 0.72f);
-
-                        std::u16string tipLine = u"小贴士：点击草地或猫屋规划建设；随时轻触右上角天气胶囊体验 6 种动态天气喵~";
-                        g->SetColor(lerpCol(Sexy::Color(146, 94, 48, 255), Sexy::Color(246, 210, 128, 255), hudNight));
-                        g->DrawFittedString(tipLine, ax, almanacR.mWidth - 40, ay + 66, -1, 2, 0.70f);
-                    }
-                }
-            }
 
             if (gl.mActiveTab == BottomTab::GOALS) {
                 if (fntBtn) {
@@ -1040,17 +938,24 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     g->SetColor(lerpCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(255, 248, 228, 255), hudNight));
                     g->DrawString(u"本关筑梦目标", cardR.mX + 16, cardR.mY + 34);
                 }
-                // Cozy Rent Progress Badge on top-right of Goals card
-                int rx = cardR.mX + 178, ry = cardR.mY + 14, rw = 142, rh = 26;
-                g->SetColor(lerpCol(Sexy::Color(238, 224, 196, 255), Sexy::Color(48, 66, 108, 255), hudNight));
-                g->FillRect(Sexy::Rect(rx, ry, rw, rh));
-                g->SetColor(Sexy::Color(112, 202, 86, 220));
-                g->FillRect(Sexy::Rect(rx, ry + rh - 5, (int)(rw * std::clamp(gl.mRentProgress, 0.0f, 1.0f)), 5));
+                // Cozy Rent Progress Pill on top-right of Goals card (smooth capsule, zero corner pinching)
+                int rx = cardR.mX + 174, ry = cardR.mY + 12, rw = 140, rh = 28;
+                if (Sexy::Image* pill = GetImg(mRes, "IMAGE_MEOW_PILL_HUD")) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(lerpCol(Sexy::Color(246, 234, 208, 240), Sexy::Color(48, 66, 108, 235), hudNight));
+                    g->DrawImageStretched(pill, Sexy::Rect(rx, ry, rw, rh), Sexy::Rect(0, 0, pill->mWidth, pill->mHeight));
+                    g->SetColorizeImages(false);
+                }
+                int barW = std::max(0, (int)((rw - 24) * std::clamp(gl.mRentProgress, 0.0f, 1.0f)));
+                if (barW > 0) {
+                    g->SetColor(Sexy::Color(112, 202, 86, 225));
+                    g->FillRect(Sexy::Rect(rx + 12, ry + rh - 6, barW, 3));
+                }
                 if (fntTxt) {
                     g->SetFont(fntTxt);
                     g->SetColor(lerpCol(Sexy::Color(138, 68, 16, 255), Sexy::Color(246, 210, 128, 255), hudNight));
                     std::u16string rStr = u"收租 +$" + gl.FormatMoney(gl.mRentIncomePerCycle);
-                    g->DrawFittedString(rStr, rx + 6, rw - 12, ry + 18, 0, 2, 0.72f);
+                    g->DrawFittedString(rStr, rx + 8, rw - 16, ry + 19, 0, 2, 0.70f);
                 }
 
                 int visGoals = 0;
@@ -1060,18 +965,20 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 int topOff = (visGoals >= 4) ? 54 : 60;
                 int availH = cardR.mHeight - topOff - 10;
                 int stepY = (visGoals > 1) ? std::min(30, std::max(18, availH / visGoals)) : 30;
-                int cbSz = (stepY <= 22) ? 16 : 20;
+                int cbSz = (stepY <= 22) ? 18 : 22;
                 int gy = cardR.mY + topOff;
                 for (const auto& goal : gl.mGoals) {
                     if (goal.hidden) continue;
-                    // Hand-drawn style rounded check badge
-                    int cbx = cardR.mX + 18, cby = gy - (cbSz == 16 ? 13 : 16);
-                    g->SetColor(goal.completed
-                        ? Sexy::Color(86, 188, 72, 255)
-                        : lerpCol(Sexy::Color(226, 208, 178, 255), Sexy::Color(58, 76, 118, 255), hudNight));
-                    g->FillRect(Sexy::Rect(cbx, cby, cbSz, cbSz));
-                    g->SetColor(lerpCol(Sexy::Color(124, 84, 48, 220), Sexy::Color(168, 186, 224, 220), hudNight));
-                    g->DrawRect(Sexy::Rect(cbx, cby, cbSz, cbSz));
+                    // Soft candy pill check badge
+                    int cbx = cardR.mX + 18, cby = gy - (cbSz == 18 ? 14 : 17);
+                    if (Sexy::Image* slot = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
+                        g->SetColorizeImages(true);
+                        g->SetColor(goal.completed
+                            ? Sexy::Color(116, 206, 94, 255)
+                            : lerpCol(Sexy::Color(238, 224, 198, 255), Sexy::Color(62, 82, 124, 240), hudNight));
+                        g->DrawImageStretched(slot, Sexy::Rect(cbx, cby, cbSz, cbSz), Sexy::Rect(0, 0, slot->mWidth, slot->mHeight));
+                        g->SetColorizeImages(false);
+                    }
                     if (goal.completed) {
                         g->SetColor(Sexy::Color::White);
                         int ox = cbx + (cbSz - 12) / 2;
@@ -1120,10 +1027,10 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 }
             }
 
-            // Right-Wing Preview Frame centered at (cw - 74, 240) — hidden during modals!
+            // Right-Wing Preview Frame centered at (cw - 74, 268) — hidden during modals!
             if (!gl.mPaused && gl.mOutcome == LevelOutcome::PLAYING) {
                 int avCx = cw - 74;
-                int avCy = 242;
+                int avCy = 268;
                 if (Sexy::Image* slot = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
                     if (hudNight > 0.02f) {
                         g->SetColorizeImages(true);
@@ -1361,6 +1268,117 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
         if (gl.mTutorial.active) {
             DrawBoardTutorial(g, bounceTime);
         }
+        return;
+    }
+
+    if (MeowburgTheme::Inst().mEnabled) {
+        auto& mtDock = MeowburgTheme::Inst();
+        const float hudNight = std::clamp(std::max(mtDock.GetWeatherFactor(CatWeatherType::STARLIGHT),
+            (LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx) == 6) ? 0.55f : 0.0f), 0.0f, 1.0f);
+        auto lerpCol = [&](Sexy::Color a, Sexy::Color b, float t) -> Sexy::Color {
+            return Sexy::Color(
+                std::clamp((int)std::round(a.mRed + (b.mRed - a.mRed) * t), 0, 255),
+                std::clamp((int)std::round(a.mGreen + (b.mGreen - a.mGreen) * t), 0, 255),
+                std::clamp((int)std::round(a.mBlue + (b.mBlue - a.mBlue) * t), 0, 255),
+                std::clamp((int)std::round(a.mAlpha + (b.mAlpha - a.mAlpha) * t), 0, 255));
+        };
+        if (mtDock.mBottomDockLeft >= 0 && mtDock.mBottomDockWidth > 0) {
+            int trayL = std::max(348, mtDock.mBottomDockLeft - 14);
+            int trayR = std::min(cw - 16, mtDock.mBottomDockLeft + mtDock.mBottomDockWidth + 14);
+            if (trayR > trayL + 40) {
+                Sexy::Rect trayRect(trayL, 616, trayR - trayL, 140);
+                if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(lerpCol(Sexy::Color(255, 252, 244, 224), Sexy::Color(34, 48, 82, 238), hudNight));
+                    DrawNineSlice(g, pCream, trayRect, 22);
+                    g->SetColorizeImages(false);
+                }
+            }
+        }
+        Sexy::Rect cardR(16, 616, 326, 140);
+        if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
+            g->SetColorizeImages(true);
+            g->SetColor(lerpCol(Sexy::Color(255, 252, 244, 232), Sexy::Color(34, 48, 82, 238), hudNight));
+            DrawNineSlice(g, pCream, cardR, 24);
+            g->SetColorizeImages(false);
+        }
+        Sexy::ImageFont* fntBtn = GetFnt(mRes, "FONT_MEOW_BTN");
+        Sexy::ImageFont* fntTxt = GetFnt(mRes, "FONT_MEOW_TXT");
+        if (gl.mActiveTab == BottomTab::GOALS) {
+            if (fntBtn) {
+                g->SetFont(fntBtn);
+                g->SetColor(lerpCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(255, 248, 228, 255), hudNight));
+                g->DrawString(u"本关筑梦目标", cardR.mX + 16, cardR.mY + 34);
+            }
+            int rx = cardR.mX + 174, ry = cardR.mY + 12, rw = 140, rh = 28;
+            if (Sexy::Image* pill = GetImg(mRes, "IMAGE_MEOW_PILL_HUD")) {
+                g->SetColorizeImages(true);
+                g->SetColor(lerpCol(Sexy::Color(246, 234, 208, 240), Sexy::Color(48, 66, 108, 235), hudNight));
+                g->DrawImageStretched(pill, Sexy::Rect(rx, ry, rw, rh), Sexy::Rect(0, 0, pill->mWidth, pill->mHeight));
+                g->SetColorizeImages(false);
+            }
+            int barW = std::max(0, (int)((rw - 24) * std::clamp(gl.mRentProgress, 0.0f, 1.0f)));
+            if (barW > 0) {
+                g->SetColor(Sexy::Color(112, 202, 86, 225));
+                g->FillRect(Sexy::Rect(rx + 12, ry + rh - 6, barW, 3));
+            }
+            if (fntTxt) {
+                g->SetFont(fntTxt);
+                g->SetColor(lerpCol(Sexy::Color(138, 68, 16, 255), Sexy::Color(246, 210, 128, 255), hudNight));
+                g->DrawFittedString(u"收租 +$" + gl.FormatMoney(gl.mRentIncomePerCycle), rx + 8, rw - 16, ry + 19, 0, 2, 0.70f);
+            }
+            int visGoals = 0;
+            for (const auto& gg : gl.mGoals) if (!gg.hidden) ++visGoals;
+            int topOff = (visGoals >= 4) ? 54 : 60;
+            int availH = cardR.mHeight - topOff - 10;
+            int stepY = (visGoals > 1) ? std::min(30, std::max(18, availH / visGoals)) : 30;
+            int cbSz = (stepY <= 22) ? 18 : 22;
+            int gy = cardR.mY + topOff;
+            for (const auto& goal : gl.mGoals) {
+                if (goal.hidden) continue;
+                int cbx = cardR.mX + 18, cby = gy - (cbSz == 18 ? 14 : 17);
+                if (Sexy::Image* slot = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
+                    g->SetColorizeImages(true);
+                    g->SetColor(goal.completed ? Sexy::Color(116, 206, 94, 255)
+                        : lerpCol(Sexy::Color(238, 224, 198, 255), Sexy::Color(62, 82, 124, 240), hudNight));
+                    g->DrawImageStretched(slot, Sexy::Rect(cbx, cby, cbSz, cbSz), Sexy::Rect(0, 0, slot->mWidth, slot->mHeight));
+                    g->SetColorizeImages(false);
+                }
+                if (goal.completed) {
+                    g->SetColor(Sexy::Color::White);
+                    int ox = cbx + (cbSz - 12) / 2, oy = cby + (cbSz - 10) / 2;
+                    for (int k = 0; k < 4; ++k) g->FillRect(Sexy::Rect(ox + k, oy + 4 + k, 2, 3));
+                    for (int k = 0; k < 8; ++k) g->FillRect(Sexy::Rect(ox + 4 + k, oy + 7 - k, 2, 3));
+                }
+                if (fntTxt) {
+                    g->SetFont(fntTxt);
+                    g->SetColor(goal.completed
+                        ? lerpCol(Sexy::Color(44, 128, 46, 255), Sexy::Color(138, 232, 134, 255), hudNight)
+                        : lerpCol(Sexy::Color(72, 42, 18, 255), Sexy::Color(236, 242, 255, 255), hudNight));
+                    g->DrawFittedString(gl.FormatGoalText(goal), cbx + cbSz + 8, cardR.mWidth - (cbSz + 42), gy, -1, 2, 0.68f);
+                }
+                gy += stepY;
+            }
+        } else {
+            const auto& info = gl.mLeftInfo;
+            int iy = cardR.mY + 32;
+            if (fntBtn && !info.title.empty()) {
+                g->SetFont(fntBtn);
+                g->SetColor(lerpCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(255, 248, 228, 255), hudNight));
+                g->DrawFittedString(info.title, cardR.mX + 18, cardR.mWidth - 36, iy, -1, 2, 0.72f);
+                iy += 28;
+            }
+            if (fntTxt) {
+                g->SetFont(fntTxt);
+                for (const auto& line : info.descLines) {
+                    g->SetColor(lerpCol(Sexy::Color(102, 66, 36, 255), Sexy::Color(236, 242, 255, 255), hudNight));
+                    g->DrawFittedString(line, cardR.mX + 18, cardR.mWidth - 36, iy, -1, 2, 0.72f);
+                    iy += 24;
+                }
+            }
+        }
+        DrawBoardTopUI(g);
+        if (gl.mTutorial.active) DrawBoardTutorial(g, bounceTime);
         return;
     }
 
@@ -1711,7 +1729,7 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
                 int step = 32;
                 int sx = bx + (bw - (nStars - 1) * step - star->mWidth) / 2;
                 for (int i = 0; i < nStars; ++i) {
-                    float st = std::clamp((tStars - (float)i * 0.20f) / 0.28f, 0.0f, 1.0f);
+                    float st = std::clamp((tStars - (float)i * 0.10f) / 0.22f, 0.0f, 1.0f);
                     if (st <= 0.01f) continue;
                     float sc = (st < 1.0f) ? (1.45f - 0.45f * st) : 1.0f;
                     int xPos = sx + i * step;

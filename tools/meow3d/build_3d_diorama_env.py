@@ -11,12 +11,13 @@ if SCRATCH not in sys.path:
     sys.path.insert(0, SCRATCH)
 
 from pbr_clay_core import (
-    ASSETS_DIR, CC0_DIR,
+    ASSETS_DIR, CC0_DIR, PH_TEX,
     reset_scene, setup_cycles, setup_hdri_world, setup_solid_world,
     add_sun, add_area_light, add_point_light, add_camera,
     make_tactile_mat, upgrade_cc0_textured_mat, upgrade_kaykit_nature_mat,
     import_gltf_pack, smooth_bevel, srgb_to_linear
 )
+from clay_craft_kit import build_plush_clay_tree
 
 
 def create_grid_surface(name, x_span, y_center, y_depth, segs_x, segs_y, height_fn, mat):
@@ -53,25 +54,33 @@ def make_diorama_ground_mat(mode="day"):
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
 
     if mode == "night":
-        c_deep = (22, 42, 74)
-        c_mid  = (30, 54, 90)
-        c_hi   = (42, 68, 108)
+        c_deep = (20, 40, 72)
+        c_mid  = (30, 54, 92)
+        c_hi   = (46, 74, 118)
+        c_patch = (26, 48, 84)
         rough, sss, spec = 0.88, 0.06, 0.05
+        ph_pack = "clay_plaster"
     elif mode == "snow":
-        c_deep = (164, 194, 230)
-        c_mid  = (204, 224, 246)
-        c_hi   = (238, 246, 255)
-        rough, sss, spec = 0.62, 0.25, 0.16
+        c_deep = (154, 188, 232)
+        c_mid  = (208, 228, 248)
+        c_hi   = (244, 250, 255)
+        c_patch = (182, 212, 242)
+        rough, sss, spec = 0.58, 0.28, 0.18
+        ph_pack = "snow_02"
     elif mode == "maple":
-        c_deep = (116, 134, 52)
-        c_mid  = (148, 158, 64)
-        c_hi   = (180, 176, 84)
+        c_deep = (114, 130, 48)
+        c_mid  = (148, 156, 62)
+        c_hi   = (184, 178, 86)
+        c_patch = (164, 126, 64)
         rough, sss, spec = 0.88, 0.12, 0.06
+        ph_pack = "clay_plaster"
     else:
-        c_deep = (68, 128, 56)
-        c_mid  = (96, 158, 68)
-        c_hi   = (132, 182, 84)
+        c_deep = (64, 126, 52)
+        c_mid  = (98, 162, 66)
+        c_hi   = (140, 190, 84)
+        c_patch = (148, 154, 82)
         rough, sss, spec = 0.88, 0.14, 0.06
+        ph_pack = "clay_plaster"
 
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Specular IOR Level"].default_value = spec
@@ -153,12 +162,55 @@ def make_diorama_ground_mat(mode="day"):
     nt.links.new(tc.outputs["Object"], n2.inputs["Vector"])
     nt.links.new(tc.outputs["Object"], n3.inputs["Vector"])
     nt.links.new(mix_mottle.outputs[0], ramp.inputs["Fac"])
+
+    # Layer 4: warm earth / clover patch variation so large meadow expanses never read flat
+    n_patch = nt.nodes.new("ShaderNodeTexNoise")
+    n_patch.inputs["Scale"].default_value = 0.44
+    n_patch.inputs["Detail"].default_value = 3.0
+    n_patch.inputs["Roughness"].default_value = 0.55
+    nt.links.new(tc.outputs["Object"], n_patch.inputs["Vector"])
+    patch_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    patch_ramp.color_ramp.elements[0].position = 0.48
+    patch_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    patch_ramp.color_ramp.elements[1].position = 0.78
+    p_mix = 0.34 if mode != "snow" else 0.26
+    patch_ramp.color_ramp.elements[1].color = (p_mix, p_mix, p_mix, 1.0)
+    nt.links.new(n_patch.outputs["Fac"], patch_ramp.inputs["Fac"])
+    mix_patch = nt.nodes.new("ShaderNodeMix")
+    mix_patch.data_type = "RGBA"
+    mix_patch.inputs[7].default_value = srgb_to_linear(c_patch)
+    nt.links.new(patch_ramp.outputs["Color"], mix_patch.inputs["Factor"])
+    nt.links.new(ramp.outputs["Color"], mix_patch.inputs[6])
+
     nt.links.new(ao.outputs["AO"], ao_ramp.inputs["Fac"])
-    nt.links.new(ramp.outputs["Color"], mix_ao.inputs[6])
+    nt.links.new(mix_patch.outputs[2], mix_ao.inputs[6])
     nt.links.new(ao_ramp.outputs["Color"], mix_ao.inputs[7])
     nt.links.new(mix_ao.outputs[2], bsdf.inputs["Base Color"])
     nt.links.new(tc.outputs["Object"], n_fine.inputs["Vector"])
     nt.links.new(n_fine.outputs["Fac"], bump.inputs["Height"])
+
+    pack_dir = os.path.join(PH_TEX, ph_pack)
+    nor_path = None
+    if os.path.isdir(pack_dir):
+        for fn in os.listdir(pack_dir):
+            if "_nor_" in fn.lower() and fn.lower().endswith((".png", ".jpg", ".exr")):
+                nor_path = os.path.join(pack_dir, fn)
+                break
+    if nor_path:
+        mp_ph = nt.nodes.new("ShaderNodeMapping")
+        mp_ph.inputs["Scale"].default_value = (1.6, 1.6, 1.6)
+        t_nor = nt.nodes.new("ShaderNodeTexImage")
+        t_nor.image = bpy.data.images.load(nor_path, check_existing=True)
+        t_nor.image.colorspace_settings.name = "Non-Color"
+        t_nor.projection = "BOX"
+        t_nor.projection_blend = 0.25
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = 0.20 if mode != "snow" else 0.14
+        nt.links.new(tc.outputs["Object"], mp_ph.inputs["Vector"])
+        nt.links.new(mp_ph.outputs["Vector"], t_nor.inputs["Vector"])
+        nt.links.new(t_nor.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bump.inputs["Normal"])
+
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
@@ -341,23 +393,17 @@ def make_smooth_rock_proto(scene, name, mode="day"):
     return [o]
 
 
-def load_kaykit_tree_protos(scene, mode="day"):
-    specs = [
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_1_A_Color1.gltf", 0.34, 0.28),
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_3_A_Color1.gltf", 0.37, 0.26),
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_2_A_Color1.gltf", 0.35, 0.28),
-        ("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/decoration/nature/tree_single_B.gltf", 0.36, 0.36),
-    ]
+def load_plush_tree_protos(scene, mode="day"):
+    """Build multi-puff plush clay tree prototypes matching tree_1..3 & bush_1 100%."""
     protos = {}
-    for rel, m_hue, sn_thr in specs:
-        h, ms = import_gltf_pack(rel)
+    for kind, sd in [("oak", 101), ("pine", 202), ("fruit", 303), ("bush", 404)]:
+        ms = build_plush_clay_tree(scene, kind=kind, mode=mode, seed=sd)
         for m in ms:
-            if m.type != "MESH": continue
-            for p in m.data.polygons: p.use_smooth = True
-            for mat in m.data.materials:
-                upgrade_kaykit_nature_mat(mat, mode=mode, maple_hue=m_hue, snow_thresh=sn_thr)
-        unlink_prototypes(scene, h, ms)
-        protos[rel] = ms
+            if m.scene is not None if hasattr(m, "scene") else False:
+                pass
+            if m.name in scene.collection.objects:
+                scene.collection.objects.unlink(m)
+        protos[kind] = ms
     return protos
 
 
@@ -396,12 +442,8 @@ def render_distant_hills(mode="day"):
     create_grid_surface("FarMtn", 44.0, 14.5, 7.0, 120, 20, far_h, mtn_far)
     create_grid_surface("MidMtn", 42.0, 9.5, 6.5, 120, 20, mid_h, mtn_mid)
 
-    tree_protos = load_kaykit_tree_protos(scene, mode=mode)
-    t_keys = [
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_1_A_Color1.gltf", 0.36),
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_3_A_Color1.gltf", 0.34),
-        ("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/decoration/nature/tree_single_B.gltf", 0.84),
-    ]
+    tree_protos = load_plush_tree_protos(scene, mode=mode)
+    t_keys = [("oak", 0.62), ("pine", 0.56), ("fruit", 0.60)]
     rng = random.Random(4102)
     for i in range(68):
         x = -18.2 + (i / 67.0) * 36.4 + rng.uniform(-0.22, 0.22)
@@ -409,7 +451,7 @@ def render_distant_hills(mode="day"):
         y = 9.5 + (v - 0.5) * 6.5
         z = mid_h(x, y, (x + 21.0) / 42.0, v) - 0.06
         rel, base_sc = rng.choice(t_keys)
-        spawn_proto(scene, tree_protos[rel], (x, y, z), base_sc * 0.78 * rng.uniform(0.76, 1.15), rng.uniform(0, 6.28))
+        spawn_proto(scene, tree_protos[rel], (x, y, z), base_sc * rng.uniform(0.76, 1.15), rng.uniform(0, 6.28))
 
     add_camera(scene, (0.0, -12.0, 3.8), (0.0, 10.0, 1.25), ortho=True, ortho_scale=34.88)
     out_map = {
@@ -467,16 +509,12 @@ def render_seamless_meadow_diorama(mode="day"):
     terr_obj = bpy.data.objects.new("VillageTerrain", mesh)
     scene.collection.objects.link(terr_obj); terr_obj.data.materials.append(meadow_mat)
 
-    tree_protos = load_kaykit_tree_protos(scene, mode=mode)
-    bush_proto = make_smooth_clay_bush_proto(scene, "EnvBushProto", mode=mode)
+    tree_protos = load_plush_tree_protos(scene, mode=mode)
+    bush_proto = tree_protos["bush"]
     rock_proto = make_smooth_rock_proto(scene, "EnvRockProto", mode=mode)
     tuft_proto = make_soft_grass_tuft_proto(scene, "EnvGrassTuftProto", mode=mode) if mode != "snow" else None
 
-    t_choices = [
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_1_A_Color1.gltf", 0.38),
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_3_A_Color1.gltf", 0.36),
-        ("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/decoration/nature/tree_single_B.gltf", 0.90),
-    ]
+    t_choices = [("oak", 0.76), ("pine", 0.70), ("fruit", 0.74)]
 
     # Cute pastel wildflower dot prototypes (NO dark spiky grass claws!)
     flw_mats = []
@@ -842,13 +880,9 @@ def render_home_village_panorama():
             place_stone(hx + math.cos(ang) * 0.78, hy + math.sin(ang) * 0.46, 0.28, 0.20)
         place_stone(hx, hy, 0.46, 0.30)
 
-    tree_protos = load_kaykit_tree_protos(scene, mode="day")
-    bush_proto = make_smooth_clay_bush_proto(scene, "HeroBush", mode="day")
-    t_choices = [
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_1_A_Color1.gltf", 0.52),
-        ("kaykit/forest-nature-pack-1.0/Assets/gltf/Color1/Tree_3_A_Color1.gltf", 0.48),
-        ("kaykit/medieval-hexagon-pack-1.0.1/Assets/gltf/decoration/nature/tree_single_B.gltf", 1.18),
-    ]
+    tree_protos = load_plush_tree_protos(scene, mode="day")
+    bush_proto = tree_protos["bush"]
+    t_choices = [("oak", 1.02), ("pine", 0.94), ("fruit", 0.98)]
 
     # Woodland backdrop along foothill crest
     for i in range(58):

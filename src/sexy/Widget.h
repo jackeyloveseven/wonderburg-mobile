@@ -83,6 +83,8 @@ public:
     float mFontScale = 1.0f;
     bool mFrameNoDraw = false;
     bool mDoFinger = true;
+    bool mUseImageTint = false;
+    Color mImageTint = Color::White;
 
     ButtonWidget(int id, ButtonListener* listener);
 

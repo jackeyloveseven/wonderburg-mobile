@@ -139,7 +139,7 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelCon
         mSkipTutBtn = MakeStyledBtn(BTN_SKIP_TUTORIAL, this, fntBtn, u"跳过教学", aN, aO, aD, true);
         mSkipTutBtn->mVisible = GameLogic::Inst().mTutorial.active;
 
-        mZoomBtn = MakeStyledBtn(BTN_ZOOM_TOGGLE, this, fntBtn, u"视野: 大", cN, cO, cD, true);
+        mZoomBtn = MakeStyledBtn(BTN_ZOOM_TOGGLE, this, fntBtn, u"全景视野", cN, cO, cD, true);
         mSpeedBtn = MakeStyledBtn(BTN_SPEED_TOGGLE, this, fntBtn, initSpdLbl, cN, cO, cD, true);
 
         mQuickActBtn = MakeStyledBtn(BTN_QUICK_ACT, this, fntBtn, u"", gN, gO, gD, true);
@@ -163,6 +163,10 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelCon
         for (int i = 0; i < 3; ++i) {
             mModalBtns[i] = MakeStyledBtn(BTN_MODAL_1 + i, this, fntBtn, u"",
                                           (i == 0) ? gN : cN, (i == 0) ? gO : cO, (i == 0) ? gD : cD, true);
+            if (i == 0) {
+                mModalBtns[i]->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color(255, 253, 246, 255));
+                mModalBtns[i]->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 255, 255));
+            }
             mModalBtns[i]->mVisible = false;
         }
     } else {
@@ -814,14 +818,14 @@ void Board::RebuildActionButtons() {
     if (meow && !mActionBtns.empty()) {
         int n = (int)mActionBtns.size();
         if (IsWideLayout()) {
-            int areaL = 502;
-            int areaR = mWidth - 160;
+            int areaL = meow ? 360 : 502;
+            int areaR = meow ? (mWidth - 154) : (mWidth - 160);
             int availW = std::max(200, areaR - areaL);
             int gapW = 12;
             int maxCardW = std::max(72, (availW - gapW * (n - 1)) / std::max(1, n));
             int nw = std::clamp(maxCardW, 82, 126);
             int nh = 124;
-            int cardY = 621;
+            int cardY = meow ? 626 : 621;
             if (n == 1 && mActionBtns[0].id == BTN_CANCEL_ORDER) {
                 int barW = std::clamp(availW - nw - 64, 200, 380);
                 int groupW = barW + 18 + nw;
@@ -1067,6 +1071,21 @@ void Board::UpdateLeftPanelInfo() {
     gl.mLeftInfo = std::move(info);
 }
 
+int Board::LeftDockW() const {
+    return (IsWideLayout() && !MeowburgTheme::Inst().mEnabled) ? 148 : 0;
+}
+
+int Board::RightDockW() const {
+    return (IsWideLayout() && !MeowburgTheme::Inst().mEnabled) ? 148 : 0;
+}
+
+int Board::HudTopY() const {
+    if (MeowburgTheme::Inst().mEnabled) {
+        return 768;
+    }
+    return IsWideLayout() ? 608 : 598;
+}
+
 void Board::SetZoomMode(int mode, bool instant) {
     mZoomMode = ((mode % 3) + 3) % 3;
     const bool meow = MeowburgTheme::Inst().mEnabled;
@@ -1082,7 +1101,7 @@ void Board::SetZoomMode(int mode, bool instant) {
     if (IsWideLayout()) {
         if (meow) {
             if (mZoomMode == 0) {
-                mTargetZoom = std::clamp((float)HudTopY() / (606.0f - meowTopY), 0.88f, 0.96f);
+                mTargetZoom = std::clamp((float)HudTopY() / (606.0f - meowTopY), 0.98f, 1.08f);
             } else if (mZoomMode == 1) {
                 mTargetZoom = std::clamp(fitW * 0.98f, 1.24f, 1.44f);
             } else {
@@ -1110,9 +1129,9 @@ void Board::SetZoomMode(int mode, bool instant) {
     ClampCamera();
     if (mZoomBtn) {
         if (meow && IsWideLayout()) {
-            mZoomBtn->mLabel = (mZoomMode == 0) ? u"视野: 全景" : (mZoomMode == 1 ? u"视野: 放大" : u"视野: 特写");
+            mZoomBtn->mLabel = (mZoomMode == 0) ? u"全景视野" : (mZoomMode == 1 ? u"放大视野" : u"特写视野");
         } else {
-            mZoomBtn->mLabel = (mZoomMode == 0) ? u"视野: 标准" : (mZoomMode == 1 ? u"视野: 放大" : u"视野: 特写");
+            mZoomBtn->mLabel = (mZoomMode == 0) ? u"标准视野" : (mZoomMode == 1 ? u"放大视野" : u"特写视野");
         }
     }
 }
@@ -1211,10 +1230,15 @@ void Board::LayoutHudWidgets() {
         const bool meow = MeowburgTheme::Inst().mEnabled;
         for (int i = 0; i < 4; ++i) {
             if (!mTabBtns[i]) continue;
-            mTabBtns[i]->Resize(12 + (i == activeIdx ? 4 : 0), 16 + i * 136, 124, 122);
+            if (meow) {
+                mTabBtns[i]->Resize(16 + (i == activeIdx ? 4 : 0), 76 + i * 116, 108, 106);
+            } else {
+                mTabBtns[i]->Resize(12 + (i == activeIdx ? 4 : 0), 16 + i * 136, 124, 122);
+            }
         }
         if (mSpeedBtn) {
-            mSpeedBtn->Resize(12, 694, 124, 58);
+            if (meow) mSpeedBtn->Resize(mWidth - 132, 144, 116, 50);
+            else mSpeedBtn->Resize(12, 694, 124, 58);
             mSpeedBtn->mFontScale = meow ? 1.0f : 1.15f;
         }
         if (mMenuBtn) {
@@ -1222,7 +1246,7 @@ void Board::LayoutHudWidgets() {
             mMenuBtn->mFontScale = meow ? 1.0f : 1.25f;
         }
         if (mZoomBtn) {
-            mZoomBtn->Resize(mWidth - 136, 82, 124, 56);
+            mZoomBtn->Resize(mWidth - 136, meow ? 80 : 82, 124, 56);
             mZoomBtn->mFontScale = meow ? 1.0f : 1.12f;
         }
         if (mSkipTutBtn) {
@@ -1230,11 +1254,11 @@ void Board::LayoutHudWidgets() {
             mSkipTutBtn->mFontScale = meow ? 1.0f : 1.12f;
         }
         if (mQuickActBtn) {
-            mQuickActBtn->Resize(mWidth - 136, 682, 124, 68);
+            mQuickActBtn->Resize(mWidth - 136, meow ? 620 : 682, 124, meow ? 64 : 68);
             mQuickActBtn->mFontScale = meow ? 1.0f : 1.16f;
         }
         if (mAiButlerBtn) {
-            mAiButlerBtn->Resize(mWidth - 136, 436, 124, 56);
+            mAiButlerBtn->Resize(mWidth - 136, meow ? 696 : 436, 124, 56);
             mAiButlerBtn->mFontScale = meow ? 0.96f : 1.08f;
         }
     } else {
@@ -1634,6 +1658,42 @@ void Board::Draw(Sexy::Graphics* g) {
 
     r.DrawBoardHUD(g, mGearAngle, mBounceTime);
     if (MeowburgTheme::Inst().mEnabled) {
+        const auto& mt = MeowburgTheme::Inst();
+        const int ep = LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx);
+        const float hudNight = std::clamp(std::max(mt.GetWeatherFactor(CatWeatherType::STARLIGHT),
+                                                   (ep == 6) ? 0.58f : 0.0f), 0.0f, 1.0f);
+        auto lerpHudCol = [](const Sexy::Color& a, const Sexy::Color& b, float t) {
+            return Sexy::Color(
+                (int)std::round(a.mRed + (b.mRed - a.mRed) * t),
+                (int)std::round(a.mGreen + (b.mGreen - a.mGreen) * t),
+                (int)std::round(a.mBlue + (b.mBlue - a.mBlue) * t),
+                (int)std::round(a.mAlpha + (b.mAlpha - a.mAlpha) * t));
+        };
+        const bool useNightTint = (hudNight > 0.02f);
+        const Sexy::Color cardTint = lerpHudCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(56, 74, 116, 255), hudNight);
+        const Sexy::Color pillTint = lerpHudCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(68, 88, 134, 255), hudNight);
+        const Sexy::Color pillText = lerpHudCol(Sexy::Color(68, 38, 16, 255), Sexy::Color(246, 240, 224, 255), hudNight);
+        const Sexy::Color pillHi   = lerpHudCol(Sexy::Color(44, 24, 8, 255), Sexy::Color(255, 232, 164, 255), hudNight);
+        for (int i = 0; i < 4; ++i) {
+            if (mTabBtns[i]) {
+                mTabBtns[i]->mUseImageTint = useNightTint;
+                mTabBtns[i]->mImageTint = cardTint;
+            }
+        }
+        for (auto* pb : {mMenuBtn, mZoomBtn, mSpeedBtn}) {
+            if (pb) {
+                pb->mUseImageTint = useNightTint;
+                pb->mImageTint = pillTint;
+                pb->SetColor(Sexy::ButtonWidget::COLOR_LABEL, pillText);
+                pb->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, pillHi);
+            }
+        }
+        for (auto& a : mActionBtns) {
+            if (a.btn) {
+                a.btn->mUseImageTint = useNightTint;
+                a.btn->mImageTint = cardTint;
+            }
+        }
         MeowburgTheme::Inst().DrawAIButlerToast(g, &mApp->mResourceMgr, mWidth);
     }
 
@@ -1674,6 +1734,17 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
     bool wide = IsWideLayout();
 
     if (meow) {
+        const auto& mt = MeowburgTheme::Inst();
+        const int ep = LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx);
+        const float hudNight = std::clamp(std::max(mt.GetWeatherFactor(CatWeatherType::STARLIGHT),
+                                                   (ep == 6) ? 0.58f : 0.0f), 0.0f, 1.0f);
+        auto lerpHudCol = [](const Sexy::Color& a, const Sexy::Color& b, float t) {
+            return Sexy::Color(
+                (int)std::round(a.mRed + (b.mRed - a.mRed) * t),
+                (int)std::round(a.mGreen + (b.mGreen - a.mGreen) * t),
+                (int)std::round(a.mBlue + (b.mBlue - a.mBlue) * t),
+                (int)std::round(a.mAlpha + (b.mAlpha - a.mAlpha) * t));
+        };
         // Cozy hand-drawn Left-Wing Tab Cards (NO medieval PopCap wizard hat!)
         const std::u16string tabNames[4] = {u"目标手账", u"猫工·魔法", u"原木铺", u"猫屋蓝图"};
         const char* tabIcons[4] = {
@@ -1690,9 +1761,8 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             int bw = mTabBtns[i]->mWidth;
             int bh = mTabBtns[i]->mHeight;
             if (isAct) {
-                g->SetColor(Sexy::Color(246, 178, 62, 235));
-                g->DrawRect(Sexy::Rect(bx - 2, by - 2, bw + 4, bh + 4));
-                g->DrawRect(Sexy::Rect(bx - 1, by - 1, bw + 2, bh + 2));
+                g->SetColor(Sexy::Color(246, 174, 52, 235));
+                g->FillRect(Sexy::Rect(bx + 7, by + 18, 5, bh - 36));
             }
             if (Sexy::Image* ic = mApp->mResourceMgr.GetImage(tabIcons[i])) {
                 int iw = (i == 3) ? 62 : 50;
@@ -1702,7 +1772,9 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             }
             if (fntLbl) {
                 g->SetFont(fntLbl);
-                g->SetColor(isAct ? Sexy::Color(148, 64, 12, 255) : Sexy::Color(66, 38, 16, 255));
+                g->SetColor(isAct
+                    ? lerpHudCol(Sexy::Color(148, 64, 12, 255), Sexy::Color(255, 224, 132, 255), hudNight)
+                    : lerpHudCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(236, 242, 255, 255), hudNight));
                 std::u16string tName = (i == 1) ? u"猫工与魔法" : tabNames[i];
                 g->DrawFittedString(tName, bx + 10, bw - 20, by + bh - 20, 0, 2, 0.72f);
             }
@@ -1739,7 +1811,9 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
 
             if (fntLbl && !a.titleLabel.empty()) {
                 g->SetFont(fntLbl);
-                g->SetColor(a.locked ? Sexy::Color(142, 122, 102, 255) : Sexy::Color(64, 36, 16, 255));
+                g->SetColor(a.locked
+                    ? lerpHudCol(Sexy::Color(142, 122, 102, 255), Sexy::Color(146, 162, 196, 255), hudNight)
+                    : lerpHudCol(Sexy::Color(64, 36, 16, 255), Sexy::Color(242, 246, 255, 255), hudNight));
                 g->DrawFittedString(a.titleLabel, bx + 8, bw - 16, by + 27, 0, 2, 0.68f);
             }
             if (fntLbl) {
@@ -1747,8 +1821,10 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                 if (!sub.empty()) {
                     g->SetFont(fntLbl);
                     Sexy::Color subCol = a.locked
-                        ? Sexy::Color(150, 128, 106, 255)
-                        : (a.affordable ? Sexy::Color(162, 78, 14, 255) : Sexy::Color(198, 56, 36, 255));
+                        ? lerpHudCol(Sexy::Color(150, 128, 106, 255), Sexy::Color(146, 162, 196, 255), hudNight)
+                        : (a.affordable
+                            ? lerpHudCol(Sexy::Color(162, 78, 14, 255), Sexy::Color(255, 214, 124, 255), hudNight)
+                            : lerpHudCol(Sexy::Color(198, 56, 36, 255), Sexy::Color(255, 132, 118, 255), hudNight));
                     g->SetColor(subCol);
                     g->DrawFittedString(sub, bx + 8, bw - 16, by + bh - 16, 0, 2, 0.68f);
                 }
@@ -1814,7 +1890,7 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                           (i == 1 && gl.mActiveTab == BottomTab::SPELLS) ||
                           (i == 2 && gl.mActiveTab == BottomTab::MATERIALS) ||
                           (i == 3 && gl.mActiveTab == BottomTab::BLUEPRINTS));
-            if (isAct) {
+            if (isAct && !MeowburgTheme::Inst().mEnabled) {
                 g->SetColor(Sexy::Color(255, 225, 95, 210));
                 g->DrawRect(Sexy::Rect(mTabBtns[i]->mX - 3, mTabBtns[i]->mY - 3, mTabBtns[i]->mWidth + 6, mTabBtns[i]->mHeight + 6));
             }

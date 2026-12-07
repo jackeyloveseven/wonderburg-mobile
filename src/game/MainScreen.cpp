@@ -267,8 +267,11 @@ void MainScreen::LayoutWidgets() {
             b->mDownImage   = mRes->GetImage("IMAGE_MEOW_BTN_" + k + "_DOWN");
             b->mTextOffsetY = -2;
             b->mFontScale = 1.0f;
-            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL, meowDarkInk);
-            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, meowHiInk);
+            const bool isPrimaryCta = (k == "GREEN" || k == "AMBER");
+            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL,
+                        isPrimaryCta ? Sexy::Color(255, 253, 246, 255) : meowDarkInk);
+            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE,
+                        isPrimaryCta ? Sexy::Color(255, 255, 255, 255) : meowHiInk);
         };
 
         int cardW = 344;
@@ -701,14 +704,6 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
 
     const int sceneRight = mWidth - 390;
 
-    // Horizon 3D woodland trees framing the sunlit meadow square
-    if (auto* tr1 = mRes->GetImage("IMAGE_MEOW_TREE_1")) {
-        g->DrawImage(tr1, 22, 224);
-    }
-    if (auto* tr2 = mRes->GetImage("IMAGE_MEOW_TREE_2")) {
-        if (sceneRight > 740) g->DrawImage(tr2, sceneRight - 150, 218);
-    }
-
     // Cozy 3D clay toy cat village houses firmly grounded on the sunlit plaza above the cobblestone avenue
     auto drawVillageHouse = [&](const char* imgId, int x, int y, float sc) {
         auto* im = mRes->GetImage(imgId);
@@ -717,27 +712,24 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
         int dh = (int)std::round(im->mHeight * sc);
         if (auto* sh = mRes->GetImage("IMAGE_MEOW_SOFT_SHADOW")) {
             g->SetColorizeImages(true);
-            g->SetColor(Sexy::Color(255, 255, 255, 110));
-            DrawCatFlipped(g, sh, (float)x + (float)dw * 0.5f, (float)y + 194.0f * sc,
-                           (128.0f * sc) / std::max(1, sh->mWidth), (36.0f * sc) / std::max(1, sh->mHeight));
+            g->SetColor(Sexy::Color(255, 255, 255, 155));
+            DrawCatFlipped(g, sh, (float)x + (float)dw * 0.52f, (float)y + 202.0f * sc,
+                           (146.0f * sc) / std::max(1, sh->mWidth), (40.0f * sc) / std::max(1, sh->mHeight));
             g->SetColorizeImages(false);
         }
         g->DrawImageStretched(im, Sexy::Rect(x, y, dw, dh), Sexy::Rect(0, 0, im->mWidth, im->mHeight));
     };
 
-    // Village skyline. At the default 1024 logical width this used to place only two
-    // houses (the third needed sceneRight >= 880), which left the whole lower-left of
-    // the title screen empty. Fill the row at every width instead, spacing the houses by
-    // the available span so it works on narrow phones and wide tablets alike.
+    // Village skyline grounded firmly on the sunlit foreground lawn
     {
         const float span = (float)std::max(560, sceneRight - 40);
         struct VillageSpot { const char* imgId; float relX; float relY; float sc; };
         const VillageSpot spots[] = {
-            {"IMAGE_MEOW_HOUSE_5",     0.04f, 286.0f, 1.06f},
-            {"IMAGE_MEOW_HOUSE_1",     0.31f, 314.0f, 1.02f},
-            {"IMAGE_MEOW_HOUSE_3",     0.53f, 300.0f, 0.98f},
-            {"IMAGE_MEOW_SHOP_GARDEN", 0.73f, 306.0f, 1.00f},
-            {"IMAGE_MEOW_SHOP_SPECIAL",0.92f, 292.0f, 1.04f},
+            {"IMAGE_MEOW_HOUSE_5",     0.04f, 302.0f, 1.06f},
+            {"IMAGE_MEOW_HOUSE_1",     0.31f, 330.0f, 1.02f},
+            {"IMAGE_MEOW_HOUSE_3",     0.53f, 316.0f, 0.98f},
+            {"IMAGE_MEOW_SHOP_GARDEN", 0.73f, 322.0f, 1.00f},
+            {"IMAGE_MEOW_SHOP_SPECIAL",0.92f, 308.0f, 1.04f},
         };
         for (const auto& sp : spots) {
             int hx = (int)std::round(sp.relX * span) + 20;
@@ -770,11 +762,11 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
             goingRight = !goingRight;
         }
         float bob = std::fabs(std::sin(mMeowAnimTime * 4.5f + i * 1.7f)) * 4.0f;
-        float footY = cats[i].y + 28.0f;
+        float footY = cats[i].y + 24.0f;
         if (auto* shImg = mRes->GetImage("IMAGE_MEOW_SOFT_SHADOW")) {
             g->SetColorizeImages(true);
-            g->SetColor(Sexy::Color(255, 255, 255, 88));
-            DrawCatFlipped(g, shImg, cx, footY, 44.0f / std::max(1, shImg->mWidth), 14.0f / std::max(1, shImg->mHeight));
+            g->SetColor(Sexy::Color(255, 255, 255, 148));
+            DrawCatFlipped(g, shImg, cx + 2.0f, footY, 50.0f / std::max(1, shImg->mWidth), 16.0f / std::max(1, shImg->mHeight));
             g->SetColorizeImages(false);
         }
         if (useStrip) {
@@ -795,8 +787,8 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
     if (auto* hero = mRes->GetImage("IMAGE_MEOW_CAT_HERO")) {
         if (auto* shImg = mRes->GetImage("IMAGE_MEOW_SOFT_SHADOW")) {
             g->SetColorizeImages(true);
-            g->SetColor(Sexy::Color(255, 255, 255, 92));
-            DrawCatFlipped(g, shImg, heroX, 620.0f, 82.0f / std::max(1, shImg->mWidth), 22.0f / std::max(1, shImg->mHeight));
+            g->SetColor(Sexy::Color(255, 255, 255, 178));
+            DrawCatFlipped(g, shImg, heroX + 3.0f, 628.0f, 106.0f / std::max(1, shImg->mWidth), 26.0f / std::max(1, shImg->mHeight));
             g->SetColorizeImages(false);
         }
         DrawCatFlipped(g, hero, heroX, heroY, 0.90f, 0.90f, std::sin(mMeowAnimTime * 2.4f) * 0.03);
@@ -806,8 +798,8 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
             auto* fTxt = mRes->GetFont("FONT_MEOW_TXT");
             std::u16string greet = u"镇长好喵！今天盖哪座新猫屋？";
             int bw = 286, bh = 44;
-            int bx = std::max(12, std::min((int)heroX + 74, menuCardX - bw - 18));
-            int by = 498 + (int)(std::sin(mMeowAnimTime * 2.6f) * 2.0f);
+            int bx = std::clamp((int)heroX - bw / 2, 12, menuCardX - bw - 16);
+            int by = 432 + (int)(std::sin(mMeowAnimTime * 2.6f) * 2.0f);
             DrawHorizontalPill(g, pill, Sexy::Rect(bx, by, bw, bh));
             if (fTxt) {
                 g->SetFont(fTxt);
@@ -821,6 +813,18 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
     if (auto* sb = mRes->GetImage("IMAGE_MEOW_SIGNBOARD")) {
         double sway = std::sin(mMeowAnimTime * 1.6f) * 0.018;
         g->DrawImageRotatedF(sb, 42.0f, 12.0f, sway, sb->mWidth * 0.5f, 10.0f);
+        if (auto* fHdr = mRes->GetFont("FONT_MEOW_HDR")) {
+            g->SetFont(fHdr);
+            g->SetColor(Sexy::Color(238, 214, 174, 190));
+            g->DrawFittedString(u"喵喵筑梦镇", 63, sb->mWidth - 40, 91, 0, 4, 1.18f);
+            g->SetColor(Sexy::Color(102, 54, 18, 255));
+            g->DrawFittedString(u"喵喵筑梦镇", 62, sb->mWidth - 40, 89, 0, 4, 1.18f);
+        }
+        if (auto* fSub = mRes->GetFont("FONT_MEOW_TXT")) {
+            g->SetFont(fSub);
+            g->SetColor(Sexy::Color(148, 96, 48, 255));
+            g->DrawFittedString(u"MEOWBURG · 治愈系筑梦物语", 62, sb->mWidth - 40, 126, 0, 2, 0.74f);
+        }
     }
 
     if (mShowOptionsModal || mShowingCredits) return;
@@ -831,13 +835,7 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
     // Top-right utility cluster. These two buttons used to float directly on the sky
     // with a 20px gap and no backing, which read as unfinished next to the framed menu
     // card on the right. Give them one shared journal panel.
-    {
-        int clusterX = mWidth - 440;
-        int clusterW = 420;
-        if (auto* topPanel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM")) {
-            DrawNineSliceCard(g, topPanel, Sexy::Rect(clusterX, 10, clusterW, 68), 22);
-        }
-    }
+    // Top-right pills float directly over the ACNH village diorama without a heavy backing panel.
 
     // Bottom-left Mayor Profile Journal Card
     auto* panel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM");
@@ -864,19 +862,7 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
         g->DrawString(u"筑梦进度：" + AsciiU16(std::to_string(cleared)) + u" / 39 关", 114, 714);
     }
 
-    // Right-side Stitched-Journal Menu Backdrop Card (buttons themselves draw their own labels cleanly once!)
-    int cardW = 344;
-    int cardH = 424;
-    int cardX = mWidth - cardW - 28;
-    int cardY = 152;
-    if (panel) {
-        DrawNineSliceCard(g, panel, Sexy::Rect(cardX, cardY, cardW, cardH), 24);
-    }
-    if (fBtn) {
-        g->SetFont(fBtn);
-        g->SetColor(Sexy::Color(98, 58, 26, 255));
-        g->DrawFittedString(u"★  喵镇筑梦手账  ★", cardX + 20, cardW - 40, cardY + 44, 0, 4, 0.85f);
-    }
+    // Right-side candy-clay menu buttons float directly over the village diorama.
 }
 
 void MainScreen::DrawMeowburgCredits(Sexy::Graphics* g) {

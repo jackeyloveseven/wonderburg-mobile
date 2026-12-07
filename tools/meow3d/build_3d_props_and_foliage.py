@@ -17,6 +17,7 @@ from pbr_clay_core import (
     upgrade_cc0_textured_mat, upgrade_kaykit_nature_mat,
     make_holdout_mat, add_camera, import_gltf_pack, smooth_bevel
 )
+from clay_craft_kit import build_plush_clay_tree
 
 RAW_PROPS = os.path.join(os.environ["TEMP"], "meow3d_props_v5_raw")
 os.makedirs(RAW_PROPS, exist_ok=True)
@@ -219,55 +220,31 @@ def render_pass_arch():
 
 
 def render_seasonal_trees_and_bushes():
-    """Render plump, silky smooth Party-Animals clay-toy trees & bushes in Day, Maple, and Snow!
-
-    Tree sources switched from KayKit forest-nature-pack to Quaternius nature_pack.
-    The KayKit trees are single-colour blobs (a sphere on a cone, a few hundred verts,
-    one flat material) which is exactly what made the board read as a kindergarten
-    drawing. Quaternius CommonTree_1/PineTree_1 carry 3.8-5.8k verts across 2-3
-    materials with real bark/foliage breakup.
-    """
+    """Render lush, multi-puff Party-Animals / Animal-Crossing clay trees & flowering bushes in Day, Maple, and Snow."""
     tree_specs = [
-        ("tree_1", 140, 158, "quaternius/nature_pack/CommonTree_1.glb", 0.56, 20.0, 0.33, 0.28),
-        ("tree_2", 136, 152, "quaternius/nature_pack/PineTree_1.glb", 0.54, -18.0, 0.36, 0.26),
-        ("tree_3", 136, 152, "quaternius/nature_pack/CommonTree_3.glb", 0.58, 12.0, 0.35, 0.38),
-        ("bush_1", 144, 102, "quaternius/nature_pack/BushBerries_1.glb", 1.0, 0.0, 0.35, 0.25),
+        ("tree_1", 140, 158, "oak",   101, 2.55),
+        ("tree_2", 136, 152, "pine",  202, 2.75),
+        ("tree_3", 136, 152, "fruit", 303, 2.45),
+        ("bush_1", 144, 102, "bush",  404, 1.55),
     ]
 
-    for base_nm, rx, ry, glb_rel, sc, rz, m_hue, sn_thr in tree_specs:
+    for base_nm, rx, ry, kind, seed_val, ortho_sc in tree_specs:
         for s_tag, mode in [("", "day"), ("_maple", "maple"), ("_snow", "snow")]:
             scene = reset_scene()
-            # Quaternius foliage renders noticeably darker than the KayKit blobs it
-            # replaced (its albedo is a muted olive rather than a bright toy green), so
-            # lift exposure to keep the treeline sitting at the same value as the meadow.
-            setup_cycles(scene, res_x=rx * 2, res_y=ry * 2, samples=52, transparent=True, exposure=0.25)
+            setup_cycles(scene, res_x=rx * 2, res_y=ry * 2, samples=56, transparent=True, exposure=0.02 if mode != "snow" else -0.02)
             setup_diorama_studio_lighting(scene, target=(0, 0, 1.0), scale=1.25, mode=("maple" if mode == "maple" else "day"))
 
-            if glb_rel is None:
-                ms = build_clay_bush(mode=mode, seed=107)
-            else:
-                h, ms = import_gltf_pack(glb_rel, loc=(0, 0, 0), rot_deg=(0, 0, rz), scale=(sc, sc, sc))
-                for m in ms:
-                    if m.type != "MESH": continue
-                    for p in m.data.polygons: p.use_smooth = True
-                    for mat in m.data.materials:
-                        upgrade_kaykit_nature_mat(mat, mode=mode, maple_hue=m_hue, snow_thresh=sn_thr)
-
+            ms = build_plush_clay_tree(scene, kind=kind, mode=mode, seed=seed_val)
             bpy.context.view_layer.update()
             pts = [m.matrix_world @ v.co for m in ms if m.type == "MESH" for v in m.data.vertices]
-            xs = [p.x for p in pts]; zs = [p.z for p in pts]
+            zs = [p.z for p in pts]
             z_mid = (min(zs) + max(zs)) * 0.5
-            z_span = max(0.8, max(zs) - min(zs))
-            x_span = max(0.8, max(xs) - min(xs))
-            fit_ortho = max(z_span * 1.32, x_span * 1.24 * (ry / float(rx)) * 1.45)
-            if base_nm == "bush_1":
-                fit_ortho = 1.98
-            add_camera(scene, (0.0, -5.2, z_mid + 2.2), (0.0, 0.0, z_mid + 0.02), ortho=True, ortho_scale=fit_ortho)
+            add_camera(scene, (0.0, -5.2, z_mid + 2.2), (0.0, 0.0, z_mid + 0.02), ortho=True, ortho_scale=ortho_sc)
 
             raw_p = os.path.join(RAW_PROPS, f"{base_nm}{s_tag}.png")
             scene.render.filepath = raw_p
             bpy.ops.render.render(write_still=True)
-            print("Rendered smooth clay foliage:", base_nm + s_tag)
+            print("Rendered plush clay foliage:", base_nm + s_tag)
 
 
 def render_streetlamp_and_upgrades():

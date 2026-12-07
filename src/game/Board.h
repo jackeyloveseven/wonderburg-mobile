@@ -64,11 +64,11 @@ public:
     ~Board() override;
 
     bool IsWideLayout() const { return mWidth >= 1180; }
-    int LeftDockW() const { return IsWideLayout() ? 148 : 0; }
-    int RightDockW() const { return IsWideLayout() ? 148 : 0; }
+    int LeftDockW() const;
+    int RightDockW() const;
     int WorldViewX() const { return LeftDockW(); }
     int WorldViewW() const { return mWidth - LeftDockW() - RightDockW(); }
-    int HudTopY() const { return IsWideLayout() ? 608 : 598; }
+    int HudTopY() const;
 
     void AddedToManager(Sexy::WidgetManager* wm) override;
     void RemovedFromManager(Sexy::WidgetManager* wm) override;
