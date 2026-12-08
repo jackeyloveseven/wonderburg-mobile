@@ -778,6 +778,32 @@ def plush_unify_cats():
             print(f"Plush-unified sprite {os.path.basename(p)} ({w}x{h})")
 
 
+def modern_world_palette():
+    # 1. Shift bg_meadow_ground.png toward fresh pastel emerald-mint (Heartopia x ACNH)
+    meadow_p = os.path.join(ASSETS_DIR, "bg_meadow_ground.png")
+    if os.path.exists(meadow_p):
+        im = Image.open(meadow_p).convert("RGBA")
+        arr = np.array(im, dtype=np.float32)
+        r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        # Reduce muddy yellow-red bias, lift crisp mint-green & soft sky-blue bounce
+        arr[:, :, 0] = np.clip(r * 0.90 + 8.0, 0, 255)
+        arr[:, :, 1] = np.clip(g * 1.03 + 4.0, 0, 255)
+        arr[:, :, 2] = np.clip(b * 1.12 + 12.0, 0, 255)
+        Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGBA").save(meadow_p, "PNG")
+        print("Modernized bg_meadow_ground.png -> fresh pastel emerald-mint")
+
+    # 2. Brighten cobble paths toward clean warm-ivory garden flagstones
+    ivory = np.array([246.0, 240.0, 226.0], dtype=np.float32)
+    for rname in ("road_seg_cobble.png", "road_seg_cobble_v.png", "road_node_cap.png", "road_seg_base.png"):
+        rp = os.path.join(ASSETS_DIR, rname)
+        if os.path.exists(rp):
+            im = Image.open(rp).convert("RGBA")
+            arr = np.array(im, dtype=np.float32)
+            arr[:, :, :3] = np.clip(arr[:, :, :3] * 0.78 + ivory[None, None, :] * 0.24, 0, 255)
+            Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGBA").save(rp, "PNG")
+            print(f"Modernized {rname} -> clean ivory flagstones")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--building", nargs=2, metavar=("IN_PNG", "OUT_NAME"))
@@ -803,6 +829,7 @@ def main():
     ap.add_argument("--crop-y-bias", type=float, default=0.5)
     ap.add_argument("--acnh-tune", action="store_true")
     ap.add_argument("--plush-cats", action="store_true")
+    ap.add_argument("--modern-world", action="store_true")
     args = ap.parse_args()
 
     if args.building:
@@ -838,6 +865,8 @@ def main():
         acnh_tune_world_assets()
     elif args.plush_cats:
         plush_unify_cats()
+    elif args.modern_world:
+        modern_world_palette()
     elif args.prop:
         process_prop(args.prop[0], args.prop[1], int(args.prop[2]), int(args.prop[3]),
                      pad_x=args.pad[0], pad_top=args.pad[1], pad_bot=args.pad[2],

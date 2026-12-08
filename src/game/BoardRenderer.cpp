@@ -722,13 +722,20 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
         const int cw = Sexy::Graphics::sCanvasW;
         if (cw >= 1180) {
             // DrawBoardTopUI is invoked after Translate(160,0) on the wide layout, so
-            // absolute canvas coordinates must subtract that offset or the weather pill
-            // lands 160px too far right (it used to sit 10px from the right dock).
-            int wpx = cw - 476 - 160;
+            // DrawBoardTopUI is invoked after Translate(16,0) on the wide layout, so
+            // place weather pill cleanly to the left of the top-right utility row [cw - 320..cw].
+            int wpx = cw - 510 - 16;
             int wpy = 10, wpw = 158, wph = 50;
             drawPillBg(Sexy::Rect(wpx, wpy, wpw, wph));
             const auto& mt = MeowburgTheme::Inst();
             int icx = wpx + 22, icy = wpy + wph / 2;
+            if (Sexy::Image* wBadge = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
+                g->SetColorizeImages(true);
+                g->SetColor(lerpCol(Sexy::Color(226, 238, 250, 225), Sexy::Color(68, 92, 146, 235), hudNight));
+                g->DrawImageStretched(wBadge, Sexy::Rect(icx - 14, icy - 14, 28, 28),
+                                      Sexy::Rect(0, 0, wBadge->mWidth, wBadge->mHeight));
+                g->SetColorizeImages(false);
+            }
             switch (mt.mWeather) {
                 case CatWeatherType::SUNNY:
                     if (Sexy::Image* glw = GetImg(mRes, "IMAGE_MEOW_WEATHER_GLOW")) {
@@ -1027,57 +1034,7 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 }
             }
 
-            // Right-Wing Preview Frame centered at (cw - 74, 268) — hidden during modals!
-            if (!gl.mPaused && gl.mOutcome == LevelOutcome::PLAYING) {
-                int avCx = cw - 74;
-                int avCy = 268;
-                if (Sexy::Image* slot = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
-                    if (hudNight > 0.02f) {
-                        g->SetColorizeImages(true);
-                        g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(56, 74, 116, 255), hudNight));
-                    }
-                    g->DrawImageStretched(slot, Sexy::Rect(avCx - 62, avCy - 66, 124, 134),
-                                          Sexy::Rect(0, 0, slot->mWidth, slot->mHeight));
-                    g->SetColorizeImages(false);
-                }
-                Sexy::Image* previewSpr = nullptr;
-                std::u16string previewCap = u"大橘镇长";
-                if (gl.mLeftInfo.previewBldgType >= 1) {
-                    int bt = gl.mLeftInfo.previewBldgType;
-                    previewSpr = MeowburgTheme::Inst().GetHouseImage(mRes, bt);
-                    if (bt < (int)gl.mEcon.buildingNames.size()) previewCap = gl.mEcon.buildingNames[bt];
-                } else if (gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size() &&
-                           gl.mActiveTab >= BottomTab::PLOT_ROOT) {
-                    const auto& sp = gl.mPlots[gl.mSelectedPlot];
-                    previewSpr = MeowburgTheme::Inst().GetPlotImage(mRes, sp);
-                    int bt = (sp.jobType == PlotJobType::BUILD) ? sp.targetBuildingType : sp.buildingType;
-                    if (bt >= 0 && bt < (int)gl.mEcon.buildingNames.size()) previewCap = gl.mEcon.buildingNames[bt];
-                } else if (gl.mActiveTab == BottomTab::SPELLS) {
-                    previewSpr = GetImg(mRes, "IMAGE_MEOW_CAT_WORKER");
-                    previewCap = u"橘猫木匠";
-                } else if (gl.mActiveTab == BottomTab::MATERIALS) {
-                    previewSpr = GetImg(mRes, "IMAGE_MEOW_ICON_WOOD");
-                    previewCap = u"原木建材";
-                } else if (gl.mActiveTab == BottomTab::BLUEPRINTS) {
-                    previewSpr = GetImg(mRes, "IMAGE_MEOW_HOUSE_5");
-                    previewCap = u"猫屋蓝图";
-                } else {
-                    previewSpr = GetImg(mRes, "IMAGE_MEOW_CAT_HERO");
-                    previewCap = u"大橘镇长";
-                }
-                if (previewSpr) {
-                    float sc = std::min(82.0f / std::max(1, previewSpr->mWidth), 78.0f / std::max(1, previewSpr->mHeight));
-                    int dw = std::max(24, (int)std::round((float)previewSpr->mWidth * sc));
-                    int dh = std::max(24, (int)std::round((float)previewSpr->mHeight * sc));
-                    g->DrawImageStretched(previewSpr, Sexy::Rect(avCx - dw / 2, avCy - 12 - dh / 2, dw, dh),
-                                          Sexy::Rect(0, 0, previewSpr->mWidth, previewSpr->mHeight));
-                }
-                if (fntTxt && !previewCap.empty()) {
-                    g->SetFont(fntTxt);
-                    g->SetColor(lerpCol(Sexy::Color(98, 56, 24, 255), Sexy::Color(246, 232, 202, 255), hudNight));
-                    g->DrawFittedString(previewCap, avCx - 54, 108, avCy + 52, 0, 2, 0.68f);
-                }
-            }
+            // Right-wing portrait card removed in modern layout so the right half of the village breathes open.
 
             // Cozy Status Hint Pill floating cleanly above the dock
             std::u16string hint = gl.mStatusHint;
@@ -1114,9 +1071,9 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 g->DrawFittedString(hint, px + 16, pw - 32, py + 25, 0, 2, 0.72f);
             }
 
-            // Meowburg Top HUD Pills inside world viewport at (160, 0)
+            // Meowburg Top HUD Pills aligned crisply at (16, 0)
             g->PushState();
-            g->Translate(160, 0);
+            g->Translate(16, 0);
             DrawBoardTopUI(g);
             g->PopState();
 

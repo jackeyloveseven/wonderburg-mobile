@@ -209,8 +209,9 @@ void MapScreen::LayoutWidgets() {
         mMenuBtn->Resize(28, 18, 178, 52);
         mMenuBtn->mVisible = true;
 
-        styleBtn(mAiForgeBtn, "AMBER", fBtn, u"AI 随机新喵镇");
+        styleBtn(mAiForgeBtn, "AMBER", fBtn, u"   AI 随机新喵镇");
         mAiForgeBtn->Resize(mWidth - 442, 18, 204, 52);
+        mAiForgeBtn->mFontScale = 0.88f;
         mAiForgeBtn->mVisible = true;
 
         styleBtn(mThemeBtn, "CREAM", fTxt, u"切换：经典奇迹版");
@@ -1026,7 +1027,7 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
         if (bg) DrawMapHorizontalPill(g, bg, Sexy::Rect(tx, 108, tabW, 54));
         if (fTxt) {
             g->SetFont(fTxt);
-            g->SetColor(sel ? Sexy::Color(58, 30, 8, 255) : Sexy::Color(102, 64, 34, 255));
+            g->SetColor(sel ? Sexy::Color(255, 253, 246, 255) : Sexy::Color(102, 64, 34, 255));
             g->DrawFittedString(kChapters[c].name, tx + 8, tabW - 16, 141, 0, 2, 0.68f);
         }
     }

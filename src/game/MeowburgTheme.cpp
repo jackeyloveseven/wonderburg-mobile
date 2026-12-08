@@ -1300,6 +1300,26 @@ void MeowburgTheme::DrawChapterBackdrop(Sexy::Graphics* g, Sexy::ResourceManager
         }
     }
 
+    // 4.5 Horizon Aerial-Perspective Mist Band blending distant hills into the meadow
+    if (glowImg) {
+        float mr = 226.0f * (1.0f - mapleW) + 252.0f * mapleW;
+        float mg = 242.0f * (1.0f - mapleW) + 224.0f * mapleW;
+        float mb = 255.0f * (1.0f - mapleW) + 192.0f * mapleW;
+        mr = mr * (1.0f - snowW) + 236.0f * snowW;
+        mg = mg * (1.0f - snowW) + 246.0f * snowW;
+        mb = mb * (1.0f - snowW) + 255.0f * snowW;
+        mr = mr * (1.0f - nightW) + 38.0f * nightW;
+        mg = mg * (1.0f - nightW) + 56.0f * nightW;
+        mb = mb * (1.0f - nightW) + 108.0f * nightW;
+        int ma = (int)(54.0f + snowW * 16.0f + nightW * 12.0f);
+        g->SetColorizeImages(true);
+        g->SetColor(Sexy::Color(std::clamp((int)mr, 0, 255), std::clamp((int)mg, 0, 255), std::clamp((int)mb, 0, 255), ma));
+        for (float mx : {-80.0f, 512.0f, 1104.0f}) {
+            DrawFlippedOrNormal(g, glowImg, mx, 86.0f, 11.5f, 1.35f);
+        }
+        g->SetColorizeImages(false);
+    }
+
     // 5. Layer 3: Seamless 3D Rolling Valley Foothills + Woodland Crest + Playable Meadow (Day -> Maple -> Snow -> Night)
     {
         float baseR = 156.0f * (1.0f - mapleW) + 186.0f * mapleW;
@@ -1482,6 +1502,19 @@ void MeowburgTheme::DrawWeatherOverlay(Sexy::Graphics* g, Sexy::ResourceManager*
             g->SetColor(Sexy::Color(255, 252, 224, (int)(vis * pulse * 125.0f)));
             DrawFlippedOrNormal(g, glowImg, wp.x, wp.y, wp.size * 0.42f, wp.size * 0.42f);
             g->SetColorizeImages(false);
+        }
+    }
+    // Subtle Storybook Edge Vignette framing the miniature toybox (non-intrusive, alpha <= 20)
+    {
+        const float vNight = std::clamp(GetWeatherFactor(CatWeatherType::STARLIGHT), 0.0f, 1.0f);
+        const int vr = (int)(74.0f * (1.0f - vNight) + 14.0f * vNight);
+        const int vg = (int)(48.0f * (1.0f - vNight) + 22.0f * vNight);
+        const int vb = (int)(20.0f * (1.0f - vNight) + 52.0f * vNight);
+        for (int band = 0; band < 4; ++band) {
+            int a = (4 - band) * (vNight > 0.3f ? 5 : 4);
+            g->SetColor(Sexy::Color(vr, vg, vb, a));
+            g->FillRect(Sexy::Rect(-400, band * 14, 2200, 14));
+            g->FillRect(Sexy::Rect(-400, 768 - (band + 1) * 14, 2200, 14));
         }
     }
 }
@@ -2201,16 +2234,25 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             int px = (int)p.pos.x;
             int py = (int)p.pos.y;
 
-            if ((p.hoverAlpha > 0.02f || p.selectAlpha > 0.02f) && glowImg) {
-                float a = std::clamp(std::max(p.hoverAlpha * 0.75f, p.selectAlpha), 0.0f, 1.0f);
-                float pulse = 0.92f + 0.08f * std::sin(animTime * 4.5f);
+            const bool isSel = (it.idx == gl.mSelectedPlot);
+            if ((p.hoverAlpha > 0.02f || p.selectAlpha > 0.02f || isSel) && glowImg) {
+                float a = std::clamp(std::max(p.hoverAlpha * 0.75f, isSel ? std::max(0.85f, p.selectAlpha) : p.selectAlpha), 0.0f, 1.0f);
+                float pulse = 0.90f + 0.10f * std::sin(animTime * 4.5f);
                 int gr = (int)std::round(255.0f + (238.0f - 255.0f) * fNightW);
                 int gg = (int)std::round(236.0f + (218.0f - 236.0f) * fNightW);
                 int gb = (int)std::round(174.0f + (154.0f - 174.0f) * fNightW);
                 g->SetColorizeImages(true);
-                g->SetColor(Sexy::Color(gr, gg, gb, (int)(a * pulse * 128.0f)));
+                g->SetColor(Sexy::Color(gr, gg, gb, (int)(a * pulse * 136.0f)));
                 g->DrawImage(glowImg, px, py + 72);
                 g->SetColorizeImages(false);
+                if (isSel && fxGlowImg) {
+                    g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
+                    g->SetColorizeImages(true);
+                    g->SetColor(Sexy::Color(255, 232, 148, (int)(a * pulse * 92.0f)));
+                    DrawFlippedOrNormal(g, fxGlowImg, (float)px + 128.0f, (float)py + 168.0f, 3.2f * pulse, 1.4f * pulse);
+                    g->SetColorizeImages(false);
+                    g->SetDrawMode(Sexy::DRAWMODE_NORMAL);
+                }
             }
 
             // Compute Party-Animals squash & bounce transform anchored on ground baseline (py + 192)

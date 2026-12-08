@@ -274,28 +274,24 @@ void MainScreen::LayoutWidgets() {
                         isPrimaryCta ? Sexy::Color(255, 255, 255, 255) : meowHiInk);
         };
 
-        int cardW = 344;
-        int cardX = mWidth - cardW - 28;
-        int btnW = 296;
-        int btnH = 70;
-        int btnX = cardX + (cardW - btnW) / 2;
-        int startY = 216;
-        int stepY = 84;
-
+        // Flush-aligned modern editorial hierarchy on bottom-right (312px total width)
+        int rightX = mWidth - 344;
         styleMeowBtn(mMenuButtons[0], "GREEN", fBtn, u"开始筑梦");
-        mMenuButtons[0]->Resize(btnX, startY + 0 * stepY, btnW, btnH);
+        mMenuButtons[0]->Resize(rightX, 462, 312, 74);
         mMenuButtons[0]->mVisible = !hideMain;
 
-        styleMeowBtn(mAiQuickBtn, "AMBER", fBtn, u"AI 随机喵镇");
-        mAiQuickBtn->Resize(btnX, startY + 1 * stepY, btnW, btnH);
+        styleMeowBtn(mAiQuickBtn, "AMBER", fBtn, u"   AI 随机喵镇");
+        mAiQuickBtn->Resize(rightX, 548, 312, 66);
         mAiQuickBtn->mVisible = !hideMain;
 
         styleMeowBtn(mMenuButtons[1], "CREAM", fBtn, u"声音与设置");
-        mMenuButtons[1]->Resize(btnX, startY + 2 * stepY, btnW, btnH);
+        mMenuButtons[1]->Resize(rightX, 626, 150, 50);
+        mMenuButtons[1]->mFontScale = 0.82f;
         mMenuButtons[1]->mVisible = !hideMain;
 
         styleMeowBtn(mMenuButtons[2], "CREAM", fBtn, u"制作手账");
-        mMenuButtons[2]->Resize(btnX, startY + 3 * stepY, btnW, btnH);
+        mMenuButtons[2]->Resize(rightX + 162, 626, 150, 50);
+        mMenuButtons[2]->mFontScale = 0.82f;
         mMenuButtons[2]->mVisible = !hideMain;
 
         mMenuButtons[3]->mVisible = false;
@@ -809,22 +805,10 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
         }
     }
 
-    // Hanging wooden Meowburg Signboard on top-left
+    // Floating 3x supersampled sticker logo on top-left
     if (auto* sb = mRes->GetImage("IMAGE_MEOW_SIGNBOARD")) {
-        double sway = std::sin(mMeowAnimTime * 1.6f) * 0.018;
-        g->DrawImageRotatedF(sb, 42.0f, 12.0f, sway, sb->mWidth * 0.5f, 10.0f);
-        if (auto* fHdr = mRes->GetFont("FONT_MEOW_HDR")) {
-            g->SetFont(fHdr);
-            g->SetColor(Sexy::Color(238, 214, 174, 190));
-            g->DrawFittedString(u"喵喵筑梦镇", 63, sb->mWidth - 40, 91, 0, 4, 1.18f);
-            g->SetColor(Sexy::Color(102, 54, 18, 255));
-            g->DrawFittedString(u"喵喵筑梦镇", 62, sb->mWidth - 40, 89, 0, 4, 1.18f);
-        }
-        if (auto* fSub = mRes->GetFont("FONT_MEOW_TXT")) {
-            g->SetFont(fSub);
-            g->SetColor(Sexy::Color(148, 96, 48, 255));
-            g->DrawFittedString(u"MEOWBURG · 治愈系筑梦物语", 62, sb->mWidth - 40, 126, 0, 2, 0.74f);
-        }
+        double sway = std::sin(mMeowAnimTime * 1.4f) * 0.012;
+        g->DrawImageRotatedF(sb, 34.0f, 14.0f, sway, sb->mWidth * 0.5f, 16.0f);
     }
 
     if (mShowOptionsModal || mShowingCredits) return;

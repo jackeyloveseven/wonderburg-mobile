@@ -146,10 +146,12 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelCon
         mQuickActBtn->mVisible = false;
 
         mAiButlerBtn = MakeStyledBtn(BTN_AI_BUTLER, this, fntBtn,
-                                     MeowburgTheme::Inst().mAIButlerEnabled ? u"AI 代管中" : u"AI 喵管家",
+                                     MeowburgTheme::Inst().mAIButlerEnabled ? u"    AI 代管中" : u"    AI 喵管家",
                                      MeowburgTheme::Inst().mAIButlerEnabled ? gN : aN,
                                      MeowburgTheme::Inst().mAIButlerEnabled ? gO : aO,
                                      MeowburgTheme::Inst().mAIButlerEnabled ? gD : aD, true);
+        mAiButlerBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color(255, 253, 246, 255));
+        mAiButlerBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 255, 255));
         mAiButlerBtn->mVisible = true;
 
         for (int i = 0; i < 4; ++i) {
@@ -1231,23 +1233,25 @@ void Board::LayoutHudWidgets() {
         for (int i = 0; i < 4; ++i) {
             if (!mTabBtns[i]) continue;
             if (meow) {
-                mTabBtns[i]->Resize(16 + (i == activeIdx ? 4 : 0), 76 + i * 116, 108, 106);
+                mTabBtns[i]->Resize(16 + (i == activeIdx ? 4 : 0), 78 + i * 96, 86, 86);
             } else {
                 mTabBtns[i]->Resize(12 + (i == activeIdx ? 4 : 0), 16 + i * 136, 124, 122);
             }
         }
         if (mSpeedBtn) {
-            if (meow) mSpeedBtn->Resize(mWidth - 132, 144, 116, 50);
+            if (meow) mSpeedBtn->Resize(mWidth - 320, 12, 96, 46);
             else mSpeedBtn->Resize(12, 694, 124, 58);
-            mSpeedBtn->mFontScale = meow ? 1.0f : 1.15f;
+            mSpeedBtn->mFontScale = meow ? 0.88f : 1.15f;
         }
         if (mMenuBtn) {
-            mMenuBtn->Resize(mWidth - 136, 16, 124, 56);
-            mMenuBtn->mFontScale = meow ? 1.0f : 1.25f;
+            if (meow) mMenuBtn->Resize(mWidth - 112, 12, 96, 46);
+            else mMenuBtn->Resize(mWidth - 136, 16, 124, 56);
+            mMenuBtn->mFontScale = meow ? 0.90f : 1.25f;
         }
         if (mZoomBtn) {
-            mZoomBtn->Resize(mWidth - 136, meow ? 80 : 82, 124, 56);
-            mZoomBtn->mFontScale = meow ? 1.0f : 1.12f;
+            if (meow) mZoomBtn->Resize(mWidth - 216, 12, 96, 46);
+            else mZoomBtn->Resize(mWidth - 136, 82, 124, 56);
+            mZoomBtn->mFontScale = meow ? 0.86f : 1.12f;
         }
         if (mSkipTutBtn) {
             mSkipTutBtn->Resize(mWidth - 136, 368, 124, 56);
@@ -1258,8 +1262,9 @@ void Board::LayoutHudWidgets() {
             mQuickActBtn->mFontScale = meow ? 1.0f : 1.16f;
         }
         if (mAiButlerBtn) {
-            mAiButlerBtn->Resize(mWidth - 136, meow ? 696 : 436, 124, 56);
-            mAiButlerBtn->mFontScale = meow ? 0.96f : 1.08f;
+            if (meow) mAiButlerBtn->Resize(mWidth - 164, 696, 148, 54);
+            else mAiButlerBtn->Resize(mWidth - 136, 436, 124, 56);
+            mAiButlerBtn->mFontScale = meow ? 0.92f : 1.08f;
         }
     } else {
         // Narrow layout (1024 logical width).
@@ -1761,22 +1766,22 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             int bw = mTabBtns[i]->mWidth;
             int bh = mTabBtns[i]->mHeight;
             if (isAct) {
-                g->SetColor(Sexy::Color(246, 174, 52, 235));
-                g->FillRect(Sexy::Rect(bx + 7, by + 18, 5, bh - 36));
+                g->SetColor(Sexy::Color(52, 188, 118, 235));
+                g->FillRect(Sexy::Rect(bx + 6, by + 16, 4, bh - 32));
             }
             if (Sexy::Image* ic = mApp->mResourceMgr.GetImage(tabIcons[i])) {
-                int iw = (i == 3) ? 62 : 50;
-                int ih = (i == 3) ? 62 : 50;
-                g->DrawImageStretched(ic, Sexy::Rect(bx + (bw - iw) / 2, by + 16, iw, ih),
+                int iw = (i == 3) ? 46 : 40;
+                int ih = iw;
+                g->DrawImageStretched(ic, Sexy::Rect(bx + (bw - iw) / 2, by + 10, iw, ih),
                                       Sexy::Rect(0, 0, ic->mWidth, ic->mHeight));
             }
             if (fntLbl) {
                 g->SetFont(fntLbl);
                 g->SetColor(isAct
-                    ? lerpHudCol(Sexy::Color(148, 64, 12, 255), Sexy::Color(255, 224, 132, 255), hudNight)
+                    ? lerpHudCol(Sexy::Color(32, 148, 86, 255), Sexy::Color(148, 246, 188, 255), hudNight)
                     : lerpHudCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(236, 242, 255, 255), hudNight));
                 std::u16string tName = (i == 1) ? u"猫工与魔法" : tabNames[i];
-                g->DrawFittedString(tName, bx + 10, bw - 20, by + bh - 20, 0, 2, 0.72f);
+                g->DrawFittedString(tName, bx + 6, bw - 12, by + bh - 12, 0, 2, 0.65f);
             }
         }
 
