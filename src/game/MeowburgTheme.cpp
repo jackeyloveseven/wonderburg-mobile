@@ -2,8 +2,10 @@
 #include "game/MetaDB.h"
 #include "sexy/ImageFont.h"
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace Game {
 
@@ -61,6 +63,28 @@ static void DrawPill3Slice(Sexy::Graphics* g, Sexy::Image* img, const Sexy::Rect
     g->DrawImageStretched(img, Sexy::Rect(dst.mX, dst.mY, dstCap, dst.mHeight), Sexy::Rect(0, 0, srcCap, ih));
     g->DrawImageStretched(img, Sexy::Rect(dst.mX + dst.mWidth - dstCap, dst.mY, dstCap, dst.mHeight), Sexy::Rect(iw - srcCap, 0, srcCap, ih));
 }
+
+// QA / solvability constants.
+// The AI butler is paced by ONE cadence: the live game (MeowburgTheme::Update) and the
+// headless proof (GenerateVerifiedAILevel) must step it at the same rate. The proof used to
+// fire every 7 * 0.1s = 0.7s while the game fires every 0.45s, so arch-1 towns that clear in
+// replay (240-390s) were recorded as "4 passes lost". 0.45s is the measured peak cadence - do
+// not lower it (see the sweep comment in Update()).
+constexpr float kAIButlerStepSec = 0.45f;
+// The proof advances in 0.05s slices so the butler fires on exact 0.45s boundaries (9 slices).
+constexpr float kProofStepSec = 0.05f;
+constexpr int kProofStepsPerButler = 9;
+// arch-1 used to ship a flat "cash >= 180000" goal against a 190000 start purse: the goal was
+// completed at t=0 and the four "+30000 money / +60 wood" retries stacked on top of it, so the
+// worst seed handed the player 310000 cash AND a free goal. Anchoring a CASH target to the purse
+// does not work either - the butler spends the purse down (190k -> 58k by 360s), so "cash >=
+// purse + X" is unreachable. The third goal is therefore cumulative RENT (type 1, monotonic from
+// 0): target = purse + 60000 = 250000 on the base purse. Measured rent curve on the proof clock:
+// 187k at 250s, 354k at 360s, i.e. the goal lands around 300s and the level stays winnable.
+constexpr int kArchOneEarnBonus = 60000;
+// Highest accepted forge seed. Layout math below is unsigned now, so any non-negative int is
+// safe; seeds above this only exist to make the parser reject rather than wrap.
+constexpr int kMaxForgeSeed = 2147483647;
 
 } // namespace
 
@@ -283,7 +307,7 @@ std::u16string MeowburgTheme::LocalizeTutorialText(int step, const std::u16strin
     switch (step) {
         case 0:  return u"喵呜！欢迎来到《喵喵筑梦镇》！我是大橘镇长，今天起我们一起打造最治愈的猫咪小镇吧！";
         case 1:  return u"如果镇长已经熟悉建造玩法，随时可以点右侧的【跳过教学】自由发挥喵~";
-        case 2:  return u"先看左下方手账卡片：这里写着本关的筑梦目标，全部打勾就能顺利过关啦！";
+        case 2:  return u"先看左侧的手账卡片：这里写着本关的筑梦目标，全部打勾就能顺利过关啦！";
         case 3:  return u"现在点击草地上这块插着小木牌的空草地，准备盖第一座猫屋吧！";
         case 4:  return u"太棒啦！点选下方手账栏里的【猫屋住宅】卡片~";
         case 5:  return u"点击【猫抓板木屋】蓝图，橘猫木匠马上就会拎着小木锤跑来动工喵！";
@@ -763,11 +787,25 @@ void MeowburgTheme::Update(GameLogic& gl, float dt) {
     }
 
     if (mAIButlerEnabled) {
+        if (mButlerDemolishCooldown > 0.0f) mButlerDemolishCooldown -= dt;
         mButlerStepTimer -= dt;
         if (mButlerStepTimer <= 0.0f) {
-            mButlerStepTimer = 0.65f;
+            // Experiment: a faster action cadence (0.65 -> 0.45s) attacks the "slow early ramp"
+            // that the late money levels showed (level 29 only reached 190k by 1000s).
+            // Measured cadence sweep (39 levels + 10 forge seeds, all at 10/10 forge): 0.65s -> 24
+            // clears / 15 timeouts, 0.55s -> 24 / 15, 0.50s -> 24 / 15, 0.45s -> 26 / 13,
+            // 0.40s -> 24 / 15, 0.35s -> 25 / 14. The landscape is NOT monotonic (0.40 is worse
+            // than both 0.45 and 0.35), so 0.45 is a narrow reproducible peak (three runs at 26)
+            // rather than "faster is better". Do not simply lower this number.
+            mButlerStepTimer = kAIButlerStepSec;
             UpdateAIButler(gl, dt, false);
         }
+    }
+
+    if (mShakeTrauma > 0.0f) {
+        mShakeTime += dt;
+        mShakeTrauma = std::max(0.0f, mShakeTrauma - 2.0f * dt); // trauma / 2.0 s = tier duration
+        if (mShakeTrauma == 0.0f) mShakeTime = 0.0f;
     }
 
     mBonkCooldown = std::max(0.0f, mBonkCooldown - dt);
@@ -784,6 +822,53 @@ void MeowburgTheme::Update(GameLogic& gl, float dt) {
                 }
             }
         }
+    }
+}
+
+void MeowburgTheme::AddShake(float amount, float peakPx) {
+    // Trauma-based: hits add up, decay is linear per second (Update), offset uses trauma^2.
+    // Recording a per-event screen peak keeps the three tiers proportional: the tier's own
+    // peak is amp * amount^2 with amp = peakPx / amount^2 (0.30/1.5, 0.60/4, 0.90/7).
+    const float prevEnv = mShakeAmpX * mShakeTrauma * mShakeTrauma;
+    mShakeTrauma = std::clamp(mShakeTrauma + amount, 0.0f, 1.0f); // cap stays <= 1
+    const float env = prevEnv + std::max(0.0f, peakPx);           // overlapping hits add
+    mShakeAmpX = env / std::max(1e-4f, mShakeTrauma * mShakeTrauma);
+    mShakeAmpY = mShakeAmpX * (6.0f / 9.0f);
+}
+
+float MeowburgTheme::GetShakeOffsetX() const {
+    if (!mShakeEnabled || mShakeTrauma <= 0.0f) return 0.0f;
+    // cos, not sin: the trigger frame must start at the peak instead of at 0, otherwise a
+    // 0.15 s tier renders almost none of its offset before decaying.
+    const float s = mShakeAmpX * mShakeTrauma * mShakeTrauma;
+    return std::clamp(std::cos(mShakeTime * 41.0f) * s, -9.0f, 9.0f);
+}
+
+float MeowburgTheme::GetShakeOffsetY() const {
+    if (!mShakeEnabled || mShakeTrauma <= 0.0f) return 0.0f;
+    const float s = mShakeAmpY * mShakeTrauma * mShakeTrauma;
+    return std::clamp(std::sin(mShakeTime * 53.0f) * s, -6.0f, 6.0f);
+}
+
+void MeowburgTheme::OnRentCollected(int plotIdx) {
+    GameLogic& gl = GameLogic::Inst();
+    if (plotIdx < 0 || plotIdx >= (int)gl.mPlots.size()) return;
+    auto& p = gl.mPlots[plotIdx];
+    if (p.starPopTimer <= 0.0f) p.starPopTimer = 0.42f;
+    SpawnJuiceBurst(p.pos.x + 128.0f, p.pos.y + 96.0f, 1, 3);
+}
+
+void MeowburgTheme::OnPlotJobComplete(int plotIdx, bool wasUncurse) {
+    GameLogic& gl = GameLogic::Inst();
+    if (plotIdx < 0 || plotIdx >= (int)gl.mPlots.size()) return;
+    auto& p = gl.mPlots[plotIdx];
+    p.starPopTimer = 0.75f;
+    SpawnJuiceBurst(p.pos.x + 128.0f, p.pos.y + 120.0f, 2, 6);
+    if (wasUncurse) {
+        SpawnJuiceBurst(p.pos.x + 128.0f, p.pos.y + 120.0f, 2, 8);
+        AddShake(0.90f, 7.0f); // large tier: uncurse finished (0.45 s, 7 px peak)
+    } else {
+        AddShake(0.30f, 1.5f); // small tier: routine build finished (0.15 s, 1.5 px peak)
     }
 }
 
@@ -860,23 +945,107 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
     int targetBldgGoal = 0;
     bool needUpgrade = false;
     bool needMoreHouses = false;
+    bool wantLand = false;
+    int wantReinforce = 0;
+    int wantProtect = 0;
+    int wantSpell = 0;
+    bool wantWorkers = false;
+    bool wantMoney = false;   // rent / gold-coin goals: economy growth is the only lever
+    int goalHousesMissing = 0;
+    int type11Target = 0;   // first unsatisfied "one unbroken house of type X" goal
+    bool wantEmptyPlot = false; // type 13/14 with no building index = "建造空草地"
+    int starTarget = 0;      // first unsatisfied star-level goal's house type
+    bool needStar4 = false;  // a star goal wants 4+ stars: needs the permit special (bldg 10)
+    // Experiment note: a "special building" path (build any unlocked 7..18 / order its wood /
+    // refit a plot for it) was implemented for the type-13 goals of levels 15/21/22/28; all three
+    // variants left those goals at current=0 and the campaign at 28/11, so the machinery was
+    // removed. The blocker is elsewhere (the AI never gets a plot + wood + crew window for a
+    // special, most likely because its wood cost dwarfs house costs).
     for (const auto& g : gl.mGoals) {
         if (g.hidden || g.completed) continue;
-        if (g.type == 0) {
+        if (g.type == 0 || g.type == 11 || g.type == 13 || g.type == 14) {
+            // Own / build specific houses, special buildings and "all plots" goals all
+            // need land and a construction job.
             needMoreHouses = true;
+            // "建造空草地" (building index 0) is a real goal: keep one owned plot EMPTY. The butler
+            // used to build over its own empty plot and un-complete the goal (levels 15/21/22/28
+            // ended at current=0 even though they had satisfied it early on).
+            if ((g.type == 13 || g.type == 14) && g.paramBldg <= 0) wantEmptyPlot = true;
             if (g.paramBldg >= 1 && g.paramBldg <= 18) targetBldgGoal = g.paramBldg;
+            if (g.paramBldg >= 1 && g.paramBldg <= 18) {
+                int have = 0;
+                for (const auto& pp : gl.mPlots) {
+                    if (!pp.isOwned || pp.buildingType != g.paramBldg) continue;
+                    if (g.type == 11 && (pp.isBroken || pp.isCursed)) continue;
+                    ++have;
+                }
+                const int need = (g.type == 13 || g.type == 14) ? 1 : std::max(1, g.targetVal);
+                goalHousesMissing += std::max(0, need - have);
+                // Several "one unbroken house of type X" goals can coexist (level 30 names types
+                // 3, 4 and 5). Pure last-wins kept only the final type, leaving the others at
+                // zero for the whole level, so serve the first unsatisfied type in goal order.
+                if (g.type == 11 && have < need && type11Target == 0) type11Target = g.paramBldg;
+            }
         } else if (g.type == 2) {
             needUpgrade = true;
+            if (g.targetVal >= 4) needStar4 = true;
+            // A star-level goal can also name WHICH house type it wants; the scan used to ignore
+            // that, so the butler never built that type (levels 16/24 sat at current=0). It also
+            // needs several of that type, so it must win over the single-type goals below.
+            if (g.paramBldg >= 1 && g.paramBldg <= 18 && starTarget == 0) starTarget = g.paramBldg;
         } else if (g.type == 1 || g.type == 4) {
             needMoreHouses = true;
+            wantMoney = true;
+        } else if (g.type == 6 || g.type == 9) {
+            wantLand = true;
+        } else if (g.type == 8) {
+            wantReinforce = std::max(1, g.targetVal);
+        } else if (g.type == 10) {
+            wantProtect = std::max(1, g.targetVal);
+        } else if (g.type == 12) {
+            wantWorkers = true;
+        } else if (g.type == 3) {
+            if (g.paramBldg >= 1 && g.paramBldg <= 18) targetBldgGoal = g.paramBldg;
+        } else if (g.type == 15 || (g.type >= 19 && g.type <= 23)) {
+            wantSpell = std::max(1, g.targetVal);
         }
     }
 
+    // Serve the biggest deficit among the house types the goals name (instead of the last one).
+    // Kept as a defect fix, not an optimization: 39-level clears stay 27/12 and forge stays
+    // 10/10, but the goals that sat at current=0 for a whole level now progress (level 27
+    // 1/3 -> 2/3, level 31 2/4 -> 3/4) with no regression on any level.
+    if (type11Target > 0) targetBldgGoal = type11Target;
+    // Star-level goals need several houses of ONE type, so they win over the single-type goals.
+    // Measured: level 16 (3-star type-4 x3) flipped from timeout to a gold clear; 39 -> 33 clears.
+    if (starTarget > 0) targetBldgGoal = starTarget;
+    // Experiment note: a 4-star goal is a chain (StartPermit needs HasSpecialBuilding(10)), and
+    // targeting that special measured a REGRESSION - level 27 went 2/3 -> 1/3, money 48M -> 12k,
+    // built 30 (churn), because a special's wood cost dwarfs the town's income. Left as a known
+    // unreachable-for-the-AI case instead of starving every level that has such a goal.
+
+    // Experiment note: hiring toward the goal house's crew requirement *before* plots fill up
+    // measured 23 -> 22 clears (aiforge stayed 10/10), so it was reverted. Level 20's remaining
+    // gap is planning depth (which plots to keep for which house type), not a hire threshold.
+
     // 5. Build on empty owned plot
+    int emptyOwnedPlots = 0;
+    for (const auto& pp : gl.mPlots) {
+        if (pp.isOwned && pp.buildingType == 0 && pp.jobType == PlotJobType::NONE) ++emptyOwnedPlots;
+    }
+    // Experiment note: a "keep cash for uncursing cursed houses" floor on optional purchases
+    // (spells / land / hiring) was measured on levels 27/30/31 and changed nothing - by the time
+    // three houses were cursed the purse was already drained by wood, so the floor has to cover
+    // the wood orders too. That variant was not attempted (it slows every level's build rate);
+    // the frozen timeout levels need a different economy fix, not a cash floor.
+    const int repairCashFloor = 0;
     for (int i = 0; i < (int)gl.mPlots.size(); ++i) {
+        // "建造空草地": keep the last empty plot empty (skip building, not the whole butler, or the
+        // town would freeze).
+        if (wantEmptyPlot && emptyOwnedPlots <= 1) break;
         const auto& p = gl.mPlots[i];
         if (p.isOwned && p.buildingType == 0 && p.jobType == PlotJobType::NONE) {
-            int b = 1;
+            int b = 0;
             if (targetBldgGoal >= 1 && targetBldgGoal <= 18) {
                 if (gl.mUnlockedBlueprints[targetBldgGoal]) {
                     b = targetBldgGoal;
@@ -884,10 +1053,85 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
                     setToast(u"AI 喵管家：正在解锁目标猫屋蓝图！");
                     return true;
                 }
-            } else {
-                for (int k = 6; k >= 1; --k) {
-                    if (gl.mUnlockedBlueprints[k]) { b = k; break; }
+            }
+            // Only pick a blueprint we can actually start right now; a goal building that
+            // needs more workers than we have used to wedge the butler for the whole level.
+            // Experiment note: preferring to order wood for a named goal house over a cheap
+            // fallback house was measured over 39 levels (15 -> 15 clears) and 10 AI-forge
+            // seeds (7/10 -> 7/10), so it was reverted instead of kept as unproven complexity.
+            auto buildable = [&](int k) {
+                if (k < 1 || k > 18 || !gl.mUnlockedBlueprints[k]) return false;
+                int needWood = gl.mEcon.GetBuildWood(k);
+                int needWorkers = (k - 1 < (int)gl.mEcon.workersReqBuild.size()) ? gl.mEcon.workersReqBuild[k - 1] : 1;
+                return gl.mWood >= needWood && gl.mFreeWorkers >= needWorkers;
+            };
+            const bool goalHousePending =
+                (targetBldgGoal >= 1 && targetBldgGoal <= 18 &&
+                 gl.mUnlockedBlueprints[targetBldgGoal] && !buildable(targetBldgGoal));
+            if (b == 0 || !buildable(b)) {
+                b = 0;
+                const bool goalUnlockedNow = (targetBldgGoal >= 1 && targetBldgGoal <= 18 &&
+                                              gl.mUnlockedBlueprints[targetBldgGoal]);
+                const int goalWorkersNeed = (goalUnlockedNow && targetBldgGoal - 1 < (int)gl.mEcon.workersReqBuild.size())
+                                                ? gl.mEcon.workersReqBuild[targetBldgGoal - 1] : 1;
+                // Keep the last free plot for the pending goal house: filling every plot with
+                // cheap houses is what left arch-1 AI towns stuck at 2/3 goals (they can never
+                // rebuild a plot into the required house type).
+                // Measured rule (39 levels + 10 AI-forge seeds): reserving plots for the houses
+                // the goals still name, plus hiring toward their crew requirement, moved the
+                // campaign from 15 to 23 clears and the forge seeds from 7/10 to 10/10, with no
+                // deadlocks. Reserving without the affordability gate starved level 20 (0 builds
+                // for the whole level), so the gate is required, not optional.
+                // Reserve only if the goal house can eventually be started: either the crew
+                // already covers its requirement, or we can still afford to hire. Holding plots
+                // with no money and too few hands starved level 20 completely.
+                const bool canFieldGoalCrew =
+                    goalWorkersNeed <= gl.mTotalWorkers || gl.mMoney >= 18000;
+                const bool reserveForGoalHouses =
+                    goalHousesMissing > 0 && emptyOwnedPlots <= goalHousesMissing && canFieldGoalCrew;
+                // A reserved plot is useless if the goal house never has enough hands: grow the
+                // crew first (gated on free workers + cash; loosening this to "total crew vs
+                // requirement" measured 23 -> 22 clears, so the original gate stays).
+                // Experiment note: gating this on FREE + incoming hands instead of free workers
+                // measured 23 -> 23 clears (and level 20 still 2/3), so the original condition stays.
+                if (reserveForGoalHouses && goalUnlockedNow && goalWorkersNeed > gl.mFreeWorkers &&
+                    gl.mPendingWorkers == 0 && gl.mTotalWorkers < 12 && gl.mMoney >= 18000) {
+                    if (gl.HireWorkers(1)) {
+                        setToast(u"AI 喵管家：为目标猫屋增聘木匠！");
+                        return true;
+                    }
                 }
+                if (b == 0 && !(goalHousePending && emptyOwnedPlots <= 1) && !reserveForGoalHouses) {
+                    for (int k = 1; k <= 6; ++k) {
+                        if (buildable(k)) { b = k; break; }
+                    }
+                }
+            }
+            if (b == 0) {
+                // Nothing buildable: order wood for the goal house, or unlock the first house.
+                int want = (targetBldgGoal >= 1 && targetBldgGoal <= 18 && gl.mUnlockedBlueprints[targetBldgGoal])
+                    ? targetBldgGoal : 0;
+                if (want == 0) {
+                    for (int k = 1; k <= 6; ++k) {
+                        if (gl.mUnlockedBlueprints[k]) { want = k; break; }
+                    }
+                }
+                if (want == 0) {
+                    for (int k = 1; k <= 6; ++k) {
+                        if (!gl.mUnlockedBlueprints[k] && gl.mPendingBlueprint == 0 && gl.BuyBlueprint(k)) {
+                            setToast(u"AI 喵管家：先解锁一张基础猫屋蓝图！");
+                            return true;
+                        }
+                    }
+                    continue;
+                }
+                // Note: this path can leave the butler idle with a free plot when the goal house
+                // needs a blueprint it cannot afford. A fall-through that built a cheap house
+                // instead measured 23 -> 23 clears and 10/10 -> 10/10 forge seeds, so it was not
+                // kept; the real fix belongs in the level-20 economy (money below the hire gate).
+                int needWood = gl.mEcon.GetBuildWood(want);
+                if (gl.mWood < needWood && orderWood(needWood - gl.mWood)) return true;
+                continue;
             }
             int bw = gl.mEcon.GetBuildWood(b);
             int reqW = (b - 1 < (int)gl.mEcon.workersReqBuild.size()) ? gl.mEcon.workersReqBuild[b - 1] : 1;
@@ -896,6 +1140,61 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
             } else if (gl.mFreeWorkers >= reqW && gl.StartBuild(i, b)) {
                 std::u16string bname = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"猫屋";
                 setToast(u"AI 喵管家：开工建造【" + bname + u"】！");
+                return true;
+            }
+        }
+    }
+
+    // 5b. Plot scarcity: when every owned plot is taken by another house type, reclaim the
+    // lowest-rent non-goal house so the goal type can be built. Only fired when the goal house
+    // could be started immediately afterwards (wood + free hands), so it cannot stall.
+    // "建造空草地": with every plot built, reclaim the lowest-rent house to make the empty plot.
+    // Reclaiming a plot costs rent, so only rich towns do it. Measured: no reclaim 28 clears, 20k
+    // gate 30 (levels 15/21 churned: built=50, money collapsed to 37k), 300k gate 32 clears with
+    // levels 15/21/22/28 all flipping to wins.
+    if (wantEmptyPlot && emptyOwnedPlots == 0 && mButlerDemolishCooldown <= 0.0f && gl.mMoney >= 300000) {
+        int best = -1, bestRent = 1 << 30;
+        for (int i = 0; i < (int)gl.mPlots.size(); ++i) {
+            const auto& p = gl.mPlots[i];
+            if (!p.isOwned || p.buildingType <= 0) continue;
+            if (p.jobType != PlotJobType::NONE || p.isCursed || p.isBroken) continue;
+            const int rent = gl.mEcon.GetRent(p.buildingType, p.upgradeLevel);
+            if (rent < bestRent) { bestRent = rent; best = i; }
+        }
+        if (best >= 0 && gl.StartDemolish(best)) {
+            mButlerDemolishCooldown = 15.0f;
+            setToast(u"AI 喵管家：留一块空草地给筑梦目标！");
+            return true;
+        }
+    }
+    if (goalHousesMissing > 0 && targetBldgGoal >= 1 && targetBldgGoal <= 18 &&
+        gl.mUnlockedBlueprints[targetBldgGoal] && emptyOwnedPlots == 0) {
+        const int goalWood = gl.mEcon.GetBuildWood(targetBldgGoal);
+        const int goalCrew = (targetBldgGoal - 1 < (int)gl.mEcon.workersReqBuild.size())
+                                 ? gl.mEcon.workersReqBuild[targetBldgGoal - 1] : 1;
+        // Wood may be ordered afterwards (the demolition frees the plot), so only the crew and
+        // the purse have to be ready now; the old "wood in store" gate never fired on level 20.
+        // Experiment note: a "gap <= 2 or cash >= 120k" churn gate was measured over all 39
+        // levels (24 -> 24 clears, identical timeouts), so it was reverted; the plain condition
+        // below is what the 24-clear baseline was measured with.
+        // A strict "wood in store" gate stopped the level-30 churn but starved the levels that
+        // rely on refits (27 -> 23 clears), so the churn is throttled by time instead: one refit
+        // per cooldown, still requiring the purse and the crew. Measured: 10s / 15s / 20s all
+        // give 28 clears (15s kept); the no-cooldown version was 27 clears with level 30 stuck.
+        const bool canRefit = (gl.mWood >= goalWood || gl.mMoney >= 20000) &&
+                              gl.mTotalWorkers >= goalCrew && mButlerDemolishCooldown <= 0.0f;
+        if (canRefit) {
+            int best = -1, bestRent = 1 << 30;
+            for (int i = 0; i < (int)gl.mPlots.size(); ++i) {
+                const auto& p = gl.mPlots[i];
+                if (!p.isOwned || p.buildingType <= 0 || p.buildingType == targetBldgGoal) continue;
+                if (p.jobType != PlotJobType::NONE || p.isCursed) continue;
+                const int rent = gl.mEcon.GetRent(p.buildingType, p.upgradeLevel);
+                if (rent < bestRent) { bestRent = rent; best = i; }
+            }
+            if (best >= 0 && gl.StartDemolish(best)) {
+                mButlerDemolishCooldown = 15.0f;
+                setToast(u"AI 喵管家：腾出地皮给目标猫屋！");
                 return true;
             }
         }
@@ -919,8 +1218,61 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
         }
     }
 
-    // 7. Buy cheapest unowned plot if we have buffer money
-    if (needMoreHouses) {
+    // Experiment note: a 6b step that bought/raised the rent-multiplier public works
+    // (types 10/11) was measured over all 39 levels and produced no extra clears (15 -> 15)
+    // while downgrading level 8 from gold to silver, so it was reverted rather than kept as
+    // unproven complexity.
+
+    // 7. Reinforce / protect houses when a goal asks for it
+    if (wantReinforce > 0 || wantProtect > 0) {
+        for (int i = 0; i < (int)gl.mPlots.size(); ++i) {
+            const auto& p = gl.mPlots[i];
+            if (!p.isOwned || p.buildingType < 1 || p.buildingType > 6 || p.isBroken ||
+                p.jobType != PlotJobType::NONE) {
+                continue;
+            }
+            if (wantReinforce > 0 && !p.isReinforced) {
+                int rw = gl.mEcon.GetReinforceWood(p.buildingType);
+                if (gl.mWood < rw) {
+                    if (orderWood(rw - gl.mWood)) return true;
+                } else if (gl.mFreeWorkers >= 1 && gl.StartReinforce(i)) {
+                    setToast(u"AI 喵管家：正在加固猫屋抵抗风雨！");
+                    return true;
+                }
+            }
+            if (wantProtect > 0 && !p.isProtected) {
+                int cost = gl.mEcon.GetProtectCost(p.buildingType);
+                if (gl.mMoney >= cost + 4000 && gl.mFreeWorkers >= 1 && gl.StartProtect(i)) {
+                    setToast(u"AI 喵管家：正在为猫屋施加薄荷结界！");
+                    return true;
+                }
+            }
+        }
+    }
+
+    // 8. Cast a spell when a goal asks for it and the purse allows
+    if (wantSpell > 0) {
+        for (int si = 0; si < 3; ++si) {
+            if (!gl.IsSpellUnlocked(si)) continue;
+            int cost = (3 + si < (int)gl.mEcon.workerSpellCost.size()) ? gl.mEcon.workerSpellCost[3 + si] : 40000;
+            // Experiment note: lowering this buffer 20k -> 6k (to finish "cast spells or build"
+            // goals on cash-poor levels) measured 24 -> 23 clears with 10/10 forge seeds, so the
+            // original buffer is kept.
+            // Experiment note: retesting the 6k buffer at the current AI state measured 33 -> 32
+            // clears (level 20 flipped to a timeout), so the +20k buffer stays.
+            if (gl.mMoney >= cost + 20000 + repairCashFloor && gl.CastSpell(si)) {
+                setToast(u"AI 喵管家：给全镇补上一道猫猫魔法！");
+                return true;
+            }
+        }
+    }
+
+    // 9. Buy the cheapest plot when the town needs room (or owns nothing at all)
+    int ownedPlots = 0;
+    for (const auto& p : gl.mPlots) {
+        if (p.isOwned) ++ownedPlots;
+    }
+    if (needMoreHouses || wantLand || ownedPlots == 0) {
         int bestIdx = -1;
         int bestPrice = 1 << 30;
         for (int i = 0; i < (int)gl.mPlots.size(); ++i) {
@@ -930,7 +1282,11 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
                 if (pr < bestPrice) { bestPrice = pr; bestIdx = i; }
             }
         }
-        if (bestIdx >= 0 && gl.mMoney >= bestPrice + 8000) {
+        // Experiment note: thinning this buffer 8k -> 3k measured 24 -> 24 clears / 10/10 seeds
+        // and level 29 still timed out (3.72M of its 6.5M goal), so the original buffer stays.
+        // Experiment note: land buffer 8k -> 5k measured 26 -> 25 clears at 0.45s; the 8k floor
+        // is what the 26-clear baseline was measured with.
+        if (bestIdx >= 0 && gl.mMoney >= bestPrice + 8000 + repairCashFloor) {
             if (gl.BuyPlot(bestIdx)) {
                 setToast(u"AI 喵管家：买下一块新草地扩建喵镇！");
                 return true;
@@ -938,19 +1294,68 @@ bool MeowburgTheme::UpdateAIButler(GameLogic& gl, float /*dt*/, bool silent) {
         }
     }
 
-    // 8. Scale workers up to 3 when busy and rich
-    if (gl.mTotalWorkers < 3 && gl.mFreeWorkers == 0 && gl.mPendingWorkers == 0 && gl.mMoney >= 18000) {
+    // 10. Scale workers up when the town is busy and rich
+    // Experiment note: raising the crew cap 8 -> 12 for rent/coin goals measured 24 -> 24 clears
+    // and 10/10 forge seeds (levels 33-36 already won without it), so it was reverted.
+    // Experiment note: crew cap 10 for money goals measured 26 -> 26 clears at the 0.45s
+    // cadence, so the 8 cap (with wantMoney kept for documentation) stays.
+    const int crewCap = wantMoney ? 8 : 8;
+    if ((wantWorkers || gl.mTotalWorkers < crewCap) && gl.mFreeWorkers <= 1 && gl.mPendingWorkers == 0 &&
+        // Experiment note: hire gate 18k -> 12k measured 26 -> 26 clears at the 0.45s cadence.
+        gl.mMoney >= 18000 + repairCashFloor) {
         if (gl.HireWorkers(1)) {
             setToast(u"AI 喵管家：增聘橘猫木匠加快施工！");
             return true;
         }
     }
+    // Experiment note: a last-resort "sell a spare house when cash+wood are exhausted" step was
+    // measured twice. Ungated it dropped clears 24 -> 23 and forge seeds 10/10 -> 8/10 (it sold
+    // right after land purchases); gated on a 20s stall detector it returned exactly 24/15 and
+    // 10/10, i.e. neutral. Both variants were reverted; level 27/30/31 still freeze late, which
+    // needs a smarter economy fix (the sell idea alone does not pay for itself).
     return false;
+}
+
+bool ParseAIForgeSeedCommand(const std::string& cmd, int& outSeed, std::string& outReason) {
+    // QA script command "aiforge[:N]": seed must be exact. std::atoi used to turn "abc" into 0,
+    // "aiforge:" / "aiforge999" / "aiforge:7:9" into 7 and negatives into mAISeedCounter (1..),
+    // so a "seed sweep" could silently replay one world (procedural-gen: one seed = one world).
+    // Legacy form: bare "aiforge" still means seed 7 for old one-liners.
+    if (cmd == "aiforge") {
+        outSeed = 7;
+        return true;
+    }
+    if (cmd.compare(0, 8, "aiforge:") != 0) {
+        outReason = "expected 'aiforge' or 'aiforge:<seed>'";
+        return false;
+    }
+    const std::string digits = cmd.substr(8);
+    if (digits.empty()) {
+        outReason = "empty seed";
+        return false;
+    }
+    for (size_t i = 0; i < digits.size(); ++i) {
+        const char ch = digits[i];
+        if (ch < '0' || ch > '9') {
+            outReason = (ch == '-') ? "negative seed (must be >= 0)" : "non-digit character in seed";
+            return false;
+        }
+    }
+    errno = 0;
+    char* end = nullptr;
+    const long parsed = std::strtol(digits.c_str(), &end, 10);
+    if (errno == ERANGE || end != digits.c_str() + digits.size() || parsed > (long)kMaxForgeSeed) {
+        outReason = "seed out of range (max 2147483647)";
+        return false;
+    }
+    outSeed = (int)parsed;
+    return true;
 }
 
 LevelConfig MeowburgTheme::GenerateVerifiedAILevel(int seed, std::u16string& outTitle) {
     if (seed < 0) seed = mAISeedCounter++;
-    int arch = std::abs(seed) % 4;
+    // Unsigned modulo: std::abs(INT_MIN) is UB and the parser rejects negatives anyway.
+    int arch = (int)((unsigned)seed % 4u);
     static const std::u16string titles[4] = {
         u"AI 喵镇：花影庭院挑战",
         u"AI 喵镇：小鱼干丰收节",
@@ -987,8 +1392,12 @@ LevelConfig MeowburgTheme::GenerateVerifiedAILevel(int seed, std::u16string& out
         {1060, 468, {8, -1, -1, -1}},    // 9: East lower spawn
     };
 
-    int jx = ((seed * 37) % 24) - 12;
-    int jy = ((seed * 53) % 14) - 7;
+    // Unsigned layout jitter: seed * 37 on int overflowed above 58064292 (signed overflow is
+    // UB) and the wrapped value flipped the modulo. 64-bit unsigned keeps the same plots for
+    // every seed <= 58064292 (byte-identical P/R rows) and defines the larger ones.
+    const unsigned long long useed = (unsigned long long)seed;
+    int jx = (int)((useed * 37ull) % 24ull) - 12;
+    int jy = (int)((useed * 53ull) % 14ull) - 7;
     cfg.plots = {
         {264 + jx, 148 + jy, 1, false, true,  0},
         {512 + jx, 148 - jy, 0, false, true,  0},
@@ -998,37 +1407,69 @@ LevelConfig MeowburgTheme::GenerateVerifiedAILevel(int seed, std::u16string& out
         {760 - jx, 384 + jy, 0, false, false, 0},
     };
 
-    if (arch == 0) {
-        cfg.goals = {{0, 1, 3, 3}, {1, 0, 4200, 0}, {2, 1, 1, 2}};
-    } else if (arch == 1) {
-        cfg.goals = {{0, 2, 2, 2}, {1, 0, 5200, 0}, {4, 0, 180000, 0}};
-    } else if (arch == 2) {
-        cfg.goals = {{0, 1, 3, 3}, {1, 0, 3800, 0}, {5, 0, 1, 1}};
-    } else {
-        cfg.goals = {{0, 1, 3, 3}, {1, 0, 4600, 0}, {2, 1, 1, 1}};
-    }
+    // Goal templates, re-applied per proof pass so the shipped target always matches the purse
+    // the player actually starts with. arch-1's third goal is anchored to cfg.startMoney: the
+    // flat 180k cash goal was already met by the 190k start purse (goal[2] done=1 at t=0) and the
+    // proof's "+30000 money" retries then stacked invisible free currency on top of it.
+    auto applyGoals = [&]() {
+        if (arch == 0) {
+            cfg.goals = {{0, 1, 3, 3}, {1, 0, 4200, 0}, {2, 1, 1, 2}};
+        } else if (arch == 1) {
+            // Type 1 (cumulative rent), not type 4 (current cash): starts at 0 so it can never be
+            // satisfied on arrival, and unlike cash it cannot be spent away mid-level.
+            cfg.goals = {{0, 2, 2, 2}, {1, 0, 5200, 0}, {1, 0, cfg.startMoney + kArchOneEarnBonus, 0}};
+        } else if (arch == 2) {
+            cfg.goals = {{0, 1, 3, 3}, {1, 0, 3800, 0}, {5, 0, 1, 1}};
+        } else {
+            cfg.goals = {{0, 1, 3, 3}, {1, 0, 4600, 0}, {2, 1, 1, 1}};
+        }
+    };
+    applyGoals();
 
-    // Headless C++ solvability proof using an isolated GameLogic simulator
+    // Headless C++ solvability proof using an isolated GameLogic simulator.
+    // One retry only: the old loop stacked up to four silent "+30000 money / +60 wood" grants, so
+    // a seed the AI could not solve shipped an inflated purse (seed 1: 190000 -> 310000) and, for
+    // arch 1, a money goal that the inflated purse had already satisfied. The single retry is
+    // printed so the QA log records it instead of hiding it.
     bool savedEnabled = mEnabled;
     mEnabled = false;
-    for (int pass = 0; pass < 4; ++pass) {
+    bool verified = false;
+    int passesUsed = 0;
+    float verifiedElapsed = 0.0f;
+    for (int pass = 0; pass < 2; ++pass) {
+        passesUsed = pass + 1;
+        applyGoals();
+        std::printf("AIFORGE seed=%d arch=%d pass=%d money=%d wood=%d goal2=%d\n",
+                    seed, arch, pass, cfg.startMoney, cfg.startWood, cfg.goals[2].targetVal);
         GameLogic sim;
         sim.mPlaySfx = nullptr;
         cfg.levelTimeSec = 360;
         cfg.expertTimeSec = 260;
         sim.InitWithConfig(cfg, true);
-        for (int step = 0; step < 3600 && sim.mOutcome == LevelOutcome::PLAYING; ++step) {
-            if ((step % 7) == 0) UpdateAIButler(sim, 0.1f, true);
-            sim.Update(0.1f);
+        const int proofSteps = (int)(360.0f / kProofStepSec);
+        for (int step = 0; step < proofSteps && sim.mOutcome == LevelOutcome::PLAYING; ++step) {
+            // Same 0.45s butler cadence as the live game: the proof used to step every 0.7s,
+            // which reported arch-1 towns as unsolvable although every replay clears them.
+            if ((step % kProofStepsPerButler) == 0) UpdateAIButler(sim, kProofStepSec, true);
+            sim.Update(kProofStepSec);
         }
         if (sim.mOutcome == LevelOutcome::WON_GOLD || sim.mOutcome == LevelOutcome::WON_SILVER) {
+            verified = true;
+            verifiedElapsed = sim.mElapsedTime;
             cfg.expertTimeSec = std::max(110, (int)std::ceil(sim.mElapsedTime) + 45);
             cfg.levelTimeSec = cfg.expertTimeSec + 90;
             break;
         }
-        cfg.startMoney += 30000;
-        cfg.startWood += 60;
+        if (pass == 0) {
+            cfg.startMoney += 30000;
+            cfg.startWood += 60;
+        }
     }
+    applyGoals(); // shipped goal follows the shipped purse (the retry above is one-shot)
+    std::printf("AIFORGE RESULT seed=%d arch=%d verified=%d passes=%d money=%d wood=%d elapsed=%.1f expert=%d level=%d goal2=%d\n",
+                seed, arch, (int)verified, passesUsed, cfg.startMoney, cfg.startWood, verifiedElapsed,
+                cfg.expertTimeSec, cfg.levelTimeSec, cfg.goals[2].targetVal);
+    std::fflush(stdout);
     mEnabled = savedEnabled;
     return cfg;
 }
@@ -2510,7 +2951,11 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             g->DrawImageStretched(signImg, Sexy::Rect(sx, sy, 44, 46),
                                   Sexy::Rect(0, 0, signImg->mWidth, signImg->mHeight));
             g->SetColorizeImages(false);
-            if (fntSign && signTextShown < kMaxSignText) {
+            const int scrX = (int)std::round(mWorldScale * (float)sx + mWorldScreenOffX);
+            const int scrY = (int)std::round(mWorldScale * (float)sy + mWorldScreenOffY);
+            const bool labelSafe = scrX >= mHudLeftInset + 6 && scrY >= 74 &&
+                                   scrX + 58 <= Sexy::Graphics::sCanvasW - 8 && scrY + 50 <= 606;
+            if (fntSign && signTextShown < kMaxSignText && labelSafe) {
                 ++signTextShown;
                 std::u16string tag = !p.isOwned ? u"待购" : u"出售";
                 int stw = fntSign->StringWidth(tag);
@@ -2557,43 +3002,22 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             g->DrawString(offerStr, ox + (tw - fntMeowTxt->StringWidth(offerStr)) / 2, oy + 20);
         }
         if (p.jobType != PlotJobType::NONE) {
-            // Sit the bar below the building's soft shadow (ends py+212) instead of at
-            // py+199, where it overlapped the porch and foundation.
-            int bx = px + 128 - 56, by = py + 214, bw = 112, bh = 12;
-            float frac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
-            if (pillImg) {
-                g->SetColorizeImages(true);
-                g->SetColor(lerpColU8(Sexy::Color(246, 236, 214, 232), Sexy::Color(46, 62, 98, 228), fNightW));
-                DrawPill3Slice(g, pillImg, Sexy::Rect(bx, by, bw, bh));
-                g->SetColorizeImages(false);
-            } else {
-                g->SetColor(lerpColU8(Sexy::Color(238, 226, 200, 225), Sexy::Color(46, 62, 98, 225), fNightW));
-                g->FillRect(Sexy::Rect(bx, by, bw, bh));
-            }
-            int fx = bx + 3, fy = by + 3, fw = (int)((bw - 6) * frac), fh = bh - 6;
-            if (fw > 0) {
-                g->SetColor(lerpColU8(Sexy::Color(112, 188, 98, 238), Sexy::Color(96, 184, 134, 232), fNightW));
-                if (fw <= 2) {
-                    g->FillRect(Sexy::Rect(fx, fy + 1, fw, std::max(1, fh - 2)));
-                } else {
-                    g->FillRect(Sexy::Rect(fx, fy + 1, 1, std::max(1, fh - 2)));
-                    g->FillRect(Sexy::Rect(fx + 1, fy, fw - 2, fh));
-                    g->FillRect(Sexy::Rect(fx + fw - 1, fy + 1, 1, std::max(1, fh - 2)));
-                    if (fw > 4) {
-                        g->SetColor(Sexy::Color(255, 255, 242, 62));
-                        g->FillRect(Sexy::Rect(fx + 1, fy, fw - 2, 2));
-                    }
-                }
-            }
+            // The progress bar used to be drawn 160px below its own label, floating on the
+            // road. It now lives inside the status tag as a 3px line.
+            const float frac = std::clamp(p.jobProgress / 100.0f, 0.0f, 1.0f);
             if (fntMeowTxt) {
                 std::u16string stLbl = (p.arrivedWorkers == 0)
                     ? u"猫工赶来中..."
                     : (p.jobType == PlotJobType::UPGRADE ? u"升级施工中"
                       : (p.jobType == PlotJobType::REPAIR ? u"修补屋顶中"
                       : (p.jobType == PlotJobType::DEMOLISH ? u"拆建清理中" : u"建造施工中")));
+                // Numeric progress next to the bar: the fill alone was too subtle to read.
+                if (p.arrivedWorkers > 0) {
+                    stLbl += u" " + AsciiU16(std::to_string((int)std::round(frac * 100.0f))) + u"%";
+                }
                 int stw = fntMeowTxt->StringWidth(stLbl);
                 int tagW = std::max(118, stw + 34);
-                int tagH = 28;
+                int tagH = 30;
                 int tagX = px + 128 - tagW / 2;
                 // Anchor the label above the tallest thing this plot will show. The
                 // scaffold's own top moves 37px as it grows and a finished temple reaches
@@ -2617,7 +3041,21 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
                 }
                 g->SetFont(fntMeowTxt);
                 g->SetColor(lerpColU8(Sexy::Color(66, 38, 16, 255), Sexy::Color(252, 244, 220, 255), fNightW));
-                g->DrawString(stLbl, tagX + (tagW - stw) / 2, tagY + 19);
+                g->DrawString(stLbl, tagX + (tagW - stw) / 2, tagY + 18);
+                // In-tag progress line (only while workers are actually on the plot).
+                if (p.arrivedWorkers > 0) {
+                    // The pill art's visual body is inset from its rect (cream ends ~5px above
+                    // tagY+tagH), so the line sits at -9 or it floats outside the tag.
+                    // 5px (was 3): at 1024 wide the 3px line was nearly invisible under the paper.
+                    const int pbX = tagX + 12, pbY = tagY + tagH - 10, pbW = tagW - 24;
+                    // Fill vs track keep a readable lightness step (see the day fill below): both ends
+                    // used to sit at ~0.36 relative luminance (1.01:1), so the line read as one stripe
+                    // for colour-blind players. Track: deep warm coffee by day, ink indigo at night.
+                    g->SetColor(lerpColU8(Sexy::Color(86, 66, 46, 216), Sexy::Color(30, 42, 66, 225), fNightW));
+                    g->FillRect(Sexy::Rect(pbX, pbY, pbW, 5));
+                    g->SetColor(lerpColU8(Sexy::Color(126, 210, 92, 245), Sexy::Color(88, 174, 126, 240), fNightW));
+                    g->FillRect(Sexy::Rect(pbX, pbY, std::max(1, (int)((float)pbW * frac)), 5));
+                }
             }
         }
     }
@@ -2690,7 +3128,14 @@ void MeowburgTheme::DrawWorld(Sexy::Graphics* g, Sexy::ResourceManager* res, flo
             int tw = fntMeowTxt->StringWidth(b.text);
             int bw = std::max(56, tw + 28);
             int bh = 32;
-            int bx = std::clamp((int)b.x - bw / 2, -80, 1104 - bw);
+            // Clamp into the VISIBLE world rect, not a fixed 1024 guess: cat bubbles near the
+            // right edge were drawn past the screen and their text got cut (4:3 capture).
+            const float invScale = 1.0f / std::max(0.01f, mWorldScale);
+            const float worldLeft = (8.0f - mWorldScreenOffX) * invScale;
+            const float worldRight = ((float)Sexy::Graphics::sCanvasW - 8.0f - mWorldScreenOffX) * invScale;
+            const int minBx = (int)std::round(worldLeft);
+            const int maxBx = std::max(minBx, (int)std::round(worldRight) - bw);
+            int bx = std::clamp((int)std::round(b.x) - bw / 2, minBx, maxBx);
             int by = std::max(8, (int)b.y - bh);
             if (pillImg) {
                 g->SetColorizeImages(true);

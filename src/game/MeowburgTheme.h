@@ -89,10 +89,17 @@ public:
     std::u16string mAIButlerToast;
     float mAIButlerToastTimer = 0.0f;
     float mButlerStepTimer = 0.0f;
+    float mButlerDemolishCooldown = 0.0f;   // 0.45s cadence: stops refit churn (level 30)
     float mBubbleSpawnTimer = 2.0f;
     float mPawSpawnTimer = 0.0f;
     float mBonkCooldown = 0.0f;
     int mAISeedCounter = 1;
+    // World -> screen mapping for the current frame (set by Board::Draw) so world-space
+    // overlay labels can avoid the fixed HUD columns.
+    float mWorldScale = 1.0f;
+    float mWorldScreenOffX = 0.0f;
+    float mWorldScreenOffY = 0.0f;
+    int mHudLeftInset = 0;       // width of the left journal column in screen px
     int mBottomDockCenterX = -1; // Live horizontal center of active bottom action cards
     int mBottomDockLeft = 0;     // Left X of active bottom action button group (or -1 if empty)
     int mBottomDockWidth = 0;    // Width of active bottom action button group
@@ -143,6 +150,20 @@ public:
 
     void ResetLevelRuntime();
     void OnCatTapped(float x, float y, int variant);
+    // Phase-3 game feel: discrete-event juice that never touches the simulation.
+    void OnRentCollected(int plotIdx);
+    void OnPlotJobComplete(int plotIdx, bool wasUncurse);
+    // Tiered trauma shake (game-feel skill, Pattern 1): `amount` is the trauma impulse and
+    // `peakPx` the screen-x peak at trigger; offset = amp * trauma^2, amp = peakPx / amount^2.
+    // Tiers: 0.30/1.5 (routine finish), 0.60/4.0 (curse), 0.90/7.0 (uncurse) -> 0.15/0.30/0.45 s.
+    void AddShake(float amount, float peakPx);
+    float GetShakeOffsetX() const;
+    float GetShakeOffsetY() const;
+    bool mShakeEnabled = true;
+    float mShakeTrauma = 0.0f;
+    float mShakeTime = 0.0f;
+    float mShakeAmpX = 9.0f;   // px per trauma^2, kept in sync with the newest event
+    float mShakeAmpY = 6.0f;   // 2/3 of x, preserving the old 9:6 axis ratio
     void Update(GameLogic& gl, float dt);
     bool UpdateAIButler(GameLogic& gl, float dt, bool silent = false);
     LevelConfig GenerateVerifiedAILevel(int seed, std::u16string& outTitle);
@@ -162,5 +183,10 @@ private:
                        bool working, float phase, bool flipLeft, float hopY = 0.0f) const;
     void ComputeExteriorLight(float& outAmbR, float& outAmbG, float& outAmbB, float& outWarmLight) const;
 };
+
+// Strict QA parser for the "aiforge[:N]" script command. Returns false and fills outReason for
+// malformed seeds instead of silently degrading them (std::atoi used to fold -5/abc/""/"7:9"
+// into seed 1/0/7/7). Kept here so the forge seed rule lives next to GenerateVerifiedAILevel.
+bool ParseAIForgeSeedCommand(const std::string& cmd, int& outSeed, std::string& outReason);
 
 } // namespace Game

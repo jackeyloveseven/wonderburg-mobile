@@ -51,6 +51,20 @@ static Sexy::Color LerpColor(const Sexy::Color& a, const Sexy::Color& b, float t
     );
 }
 
+// Shared entrance curve for both modal skins (themed paper card + classic dialog):
+// ease-out with a small overshoot that lands exactly on 1.0. The old formulas were
+// 0.76 + 0.28 * sin(...) / 0.72 + 0.34 * sin(...): they peaked at 1.04 / 1.06 and then
+// snapped to the rest value on the next frame, a visible 4-6% card pop.
+static float ModalEntranceEase(float t) {
+    // Lands exactly on 1.0 at 85% of the entrance and holds it: the old curve lingered on a
+    // fractional scale for the last frames, where the squashed nine-slice art left a 1px
+    // vertical seam through the card.
+    t = std::clamp(t / 0.85f, 0.0f, 1.0f);
+    const float u = t - 1.0f;
+    const float back = 1.0f + 2.70158f * u * u * u + 1.70158f * u * u;
+    return 0.76f + 0.24f * back;
+}
+
 static void DrawHorizontalPill(Sexy::Graphics* g, Sexy::Image* img, const Sexy::Rect& dst) {
     if (!img || dst.mWidth <= 0 || dst.mHeight <= 0) return;
     int iw = img->mWidth, ih = img->mHeight;
@@ -647,6 +661,9 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
                     g->SetColorizeImages(true);
                     g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(58, 76, 118, 245), hudNight));
                 }
+                // Two passes: the pill art is ~92% alpha, so the curse vignette tinted the HUD
+                // while the rest of the screen stayed neutral.
+                DrawHorizontalPill(g, pill, r);
                 DrawHorizontalPill(g, pill, r);
                 g->SetColorizeImages(false);
             } else {
@@ -680,15 +697,21 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
                 g->DrawFittedString(txt, tx, x + w - tx - 12, y + h / 2 + 7, 0, 2, 0.72f);
             }
             if (barFrac >= 0.0f) {
-                int bw = w - 32;
+                // Keep the bar inside the capsule's rounded caps: the old 16px inset still let
+                // the green fill cover the pill outline at the bottom curve.
+                const int inset = h / 2 + 6;
+                int bw = std::max(8, w - inset * 2);
                 int fw = std::max(2, (int)(bw * barFrac));
+                // 4px higher: at -13 the 5px bar pressed the capsule's bottom outline (QA on 10
+                // frames). The pill art's visual body is inset from its rect.
+                const int barY = y + h - 17;
                 g->SetColor(lerpCol(Sexy::Color(150, 116, 78, 88), Sexy::Color(30, 44, 74, 175), hudNight));
-                g->FillRect(Sexy::Rect(x + 16, y + h - 10, bw, 4));
+                g->FillRect(Sexy::Rect(x + inset, barY, bw, 5));
                 g->SetColor(barCol);
-                g->FillRect(Sexy::Rect(x + 16, y + h - 10, fw, 4));
+                g->FillRect(Sexy::Rect(x + inset, barY, fw, 5));
                 if (fw > 4) {
                     g->SetColor(Sexy::Color(255, 255, 244, 58));
-                    g->FillRect(Sexy::Rect(x + 17, y + h - 10, fw - 2, 1));
+                    g->FillRect(Sexy::Rect(x + inset + 1, barY, fw - 2, 1));
                 }
             }
         };
@@ -720,19 +743,22 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
         }
 
         const int cw = Sexy::Graphics::sCanvasW;
-        if (cw >= 1180) {
-            // DrawBoardTopUI is invoked after Translate(160,0) on the wide layout, so
-            // DrawBoardTopUI is invoked after Translate(16,0) on the wide layout, so
-            // place weather pill cleanly to the left of the top-right utility row [cw - 320..cw].
-            int wpx = cw - 510 - 16;
-            int wpy = 10, wpw = 158, wph = 50;
+        // Wide screens park the weather pill left of the top-right utility cluster [cw-320..cw].
+        // 4:3 only leaves 64px between the resource pills and that cluster - less than this 158px
+        // capsule - so the pill drops to a second row under the cluster instead of the old
+        // cw>=1180 gate dropping the weather read. It starts at the cluster's left edge (not
+        // right-aligned) because the tutorial's "跳过教学" button sits at [cw-156, 96..152].
+        const int wpw = 158, wph = 50;
+        auto drawWeatherPill = [&](int wpx, int wpy) {
             drawPillBg(Sexy::Rect(wpx, wpy, wpw, wph));
             const auto& mt = MeowburgTheme::Inst();
             int icx = wpx + 22, icy = wpy + wph / 2;
             if (Sexy::Image* wBadge = GetImg(mRes, "IMAGE_MEOW_CARD_SLOT")) {
                 g->SetColorizeImages(true);
-                g->SetColor(lerpCol(Sexy::Color(226, 238, 250, 225), Sexy::Color(68, 92, 146, 235), hudNight));
-                g->DrawImageStretched(wBadge, Sexy::Rect(icx - 14, icy - 14, 28, 28),
+                // Warm paper badge that blends into the cream pill instead of a white
+                // "slider knob" plate that read as leftover chrome from the old HUD.
+                g->SetColor(lerpCol(Sexy::Color(247, 234, 210, 190), Sexy::Color(68, 92, 146, 200), hudNight));
+                g->DrawImageStretched(wBadge, Sexy::Rect(icx - 13, icy - 13, 26, 26),
                                       Sexy::Rect(0, 0, wBadge->mWidth, wBadge->mHeight));
                 g->SetColorizeImages(false);
             }
@@ -773,7 +799,9 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
                 g->SetColor(lerpCol(Sexy::Color(72, 42, 18, 255), Sexy::Color(254, 246, 224, 255), hudNight));
                 g->DrawFittedString(mt.GetWeatherLabel(), wpx + 38, wpw - 48, wpy + wph / 2 + 6, 0, 2, 0.72f);
             }
-        }
+        };
+        if (cw >= 1180) drawWeatherPill(cw - 510 - 16, 10);
+        else drawWeatherPill(cw - 348, 70);
         return;
     }
 
@@ -889,11 +917,13 @@ void Renderer::DrawBoardGoals(Sexy::Graphics* g, int startX, int headerY) {
     }
 }
 
-void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime) {
+void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime, bool hudHidden) {
     auto& gl = GameLogic::Inst();
     const auto& db = MetaDB::Inst();
     const int cw = Sexy::Graphics::sCanvasW;
-    const bool wide = (cw >= 1180);
+    // Meowburg's floating HUD needs the extra horizontal room, so it always uses the wide
+    // composition; 4:3 used to fall back to the legacy docked HUD with 36px chips.
+    const bool wide = (cw >= 1180) || MeowburgTheme::Inst().mEnabled;
 
     if (wide) {
         const int lW = 148;
@@ -902,6 +932,10 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
         const bool meow = MeowburgTheme::Inst().mEnabled;
 
         if (meow) {
+            // While a modal owns the screen the floating HUD is hidden, but the classic
+            // wing/HUD path must never take over: fall-through drew the old wooden HUD under
+            // the settlement cards.
+            if (hudHidden) return;
             const auto& mtDock = MeowburgTheme::Inst();
             const float hudNight = std::clamp(std::max(mtDock.GetWeatherFactor(CatWeatherType::STARLIGHT),
                 (LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx) == 6) ? 0.55f : 0.0f), 0.0f, 1.0f);
@@ -922,6 +956,9 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
                         g->SetColorizeImages(true);
                         g->SetColor(lerpCol(Sexy::Color(255, 252, 244, 224), Sexy::Color(34, 48, 82, 238), hudNight));
+                        // Two passes: one pass of the ~88% alpha paper let the curse vignette tint
+                        // the HUD panel while the rest of the HUD stayed neutral.
+                        DrawNineSlice(g, pCream, trayRect, 22);
                         DrawNineSlice(g, pCream, trayRect, 22);
                         g->SetColorizeImages(false);
                     }
@@ -933,6 +970,7 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
             if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
                 g->SetColorizeImages(true);
                 g->SetColor(lerpCol(Sexy::Color(255, 252, 244, 232), Sexy::Color(34, 48, 82, 238), hudNight));
+                DrawNineSlice(g, pCream, cardR, 24);
                 DrawNineSlice(g, pCream, cardR, 24);
                 g->SetColorizeImages(false);
             }
@@ -953,10 +991,18 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                     g->DrawImageStretched(pill, Sexy::Rect(rx, ry, rw, rh), Sexy::Rect(0, 0, pill->mWidth, pill->mHeight));
                     g->SetColorizeImages(false);
                 }
-                int barW = std::max(0, (int)((rw - 24) * std::clamp(gl.mRentProgress, 0.0f, 1.0f)));
-                if (barW > 0) {
-                    g->SetColor(Sexy::Color(112, 202, 86, 225));
-                    g->FillRect(Sexy::Rect(rx + 12, ry + rh - 6, barW, 3));
+                // Same cap-aware inset as the other HUD variant: the old 12px inset let a green
+                // sliver peek out under the capsule's rounded bottom.
+                // A gauge, not a sliver: a warm track across the capsule's flat part plus a 4px fill.
+                const int rentInsetA = rh / 2 + 6;
+                const int rentWA = std::max(8, rw - rentInsetA * 2);
+                const int rentBarY = ry + rh - 10;
+                g->SetColor(Sexy::Color(150, 118, 88, 110));
+                g->FillRect(Sexy::Rect(rx + rentInsetA, rentBarY, rentWA, 4));
+                const int barW = std::max(0, (int)(rentWA * std::clamp(gl.mRentProgress, 0.0f, 1.0f)));
+                if (barW >= 8) {   // a 2px fill read as a leftover green streak next to the "收" glyph
+                    g->SetColor(Sexy::Color(112, 196, 84, 235));
+                    g->FillRect(Sexy::Rect(rx + rentInsetA, rentBarY, barW, 4));
                 }
                 if (fntTxt) {
                     g->SetFont(fntTxt);
@@ -1064,6 +1110,7 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                         g->SetColor(lerpCol(Sexy::Color(255, 255, 255, 255), Sexy::Color(58, 76, 118, 245), hudNight));
                     }
                     DrawHorizontalPill(g, pill, Sexy::Rect(px, py, pw, 38));
+                    DrawHorizontalPill(g, pill, Sexy::Rect(px, py, pw, 38));
                     g->SetColorizeImages(false);
                 }
                 g->SetFont(fntTxt);
@@ -1071,11 +1118,15 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 g->DrawFittedString(hint, px + 16, pw - 32, py + 25, 0, 2, 0.72f);
             }
 
-            // Meowburg Top HUD Pills aligned crisply at (16, 0)
-            g->PushState();
-            g->Translate(16, 0);
-            DrawBoardTopUI(g);
-            g->PopState();
+            // Meowburg Top HUD Pills aligned crisply at (16, 0). Hidden together with the right
+            // hand cluster when a modal owns the screen: leaving the pills up while the buttons
+            // vanish made the modal state look lopsided.
+            if (!hudHidden) {
+                g->PushState();
+                g->Translate(16, 0);
+                DrawBoardTopUI(g);
+                g->PopState();
+            }
 
             if (gl.mTutorial.active) {
                 DrawBoardTutorial(g, bounceTime);
@@ -1274,10 +1325,12 @@ void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime
                 g->DrawImageStretched(pill, Sexy::Rect(rx, ry, rw, rh), Sexy::Rect(0, 0, pill->mWidth, pill->mHeight));
                 g->SetColorizeImages(false);
             }
-            int barW = std::max(0, (int)((rw - 24) * std::clamp(gl.mRentProgress, 0.0f, 1.0f)));
+            const int rentBarInset = rh / 2 + 6;
+            const int rentBarW = std::max(8, rw - rentBarInset * 2);
+            int barW = std::max(0, (int)(rentBarW * std::clamp(gl.mRentProgress, 0.0f, 1.0f)));
             if (barW > 0) {
                 g->SetColor(Sexy::Color(112, 202, 86, 225));
-                g->FillRect(Sexy::Rect(rx + 12, ry + rh - 6, barW, 3));
+                g->FillRect(Sexy::Rect(rx + rentBarInset, ry + rh - 11, barW, 3));
             }
             if (fntTxt) {
                 g->SetFont(fntTxt);
@@ -1477,7 +1530,7 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
     const auto& db = MetaDB::Inst();
     const auto& tut = gl.mTutorial;
     const int cw = Sexy::Graphics::sCanvasW;
-    const bool wide = (cw >= 1180);
+    const bool wide = (cw >= 1180) || MeowburgTheme::Inst().mEnabled;
 
     if (MeowburgTheme::Inst().mEnabled) {
         Sexy::ImageFont* fnt = GetFnt(mRes, "FONT_MEOW_BTN");
@@ -1501,6 +1554,9 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
         Sexy::Rect boxR(boxX, boxY, boxW, boxH);
 
         if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
+            // Two passes: the cream paper asset is ~88% alpha and a single pass let the
+            // bright meadow ghost through the tutorial copy.
+            DrawNineSlice(g, pCream, boxR, 26);
             DrawNineSlice(g, pCream, boxR, 26);
         }
 
@@ -1520,8 +1576,8 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
                 g->SetFont(fntTxt);
                 std::u16string cont = u"点击任意处继续 >>";
                 int tw = fntTxt->StringWidth(cont);
-                int pulseA = (int)(175.0f + 75.0f * (0.5f + 0.5f * std::sin(bounceTime * 5.0f)));
-                g->SetColor(Sexy::Color(168, 82, 18, pulseA));
+                int pulseA = (int)(230.0f + 25.0f * (0.5f + 0.5f * std::sin(bounceTime * 5.0f)));
+                g->SetColor(Sexy::Color(88, 42, 14, pulseA));
                 g->DrawString(cont, boxR.mX + boxR.mWidth - tw - 24, boxR.mY + boxR.mHeight - 22);
             }
         }
@@ -1531,15 +1587,36 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
             int ty = gl.mTutorialArrowTarget.y;
             if (tx >= 0 && ty >= 0) {
                 float bob = std::sin(bounceTime * 6.0f) * 8.0f;
-                if (ty < 88) {
-                    // Point upward toward Top HUD pills so arrow is never clipped off top of screen!
-                    Sexy::Transform tr;
-                    tr.Scale(1.0f, -1.0f);
-                    g->DrawImageTransformF(arrow, tr, (float)tx, (float)ty + (float)arrow->mHeight * 0.5f + 4.0f - bob);
-                } else {
-                    int drawY = std::max(8, (int)(ty - arrow->mHeight + bob));
-                    g->DrawImage(arrow, tx - arrow->mWidth / 2, drawY);
-                }
+                // The arrow art is a flat red/gold vector, which reads as a foreign asset next to
+                // the paper-and-coffee UI. Emitting it four times with a dark multiply at +-1px
+                // first gives it the same 1px coffee outline every other element has.
+                auto emitArrow = [&](float ox, float oy) {
+                    if (gl.mTutorialArrowDir == 1) {
+                        // Journal cards live in the left column: rotate the downward arrow to
+                        // point left and park it just right of the card (never over the top HUD).
+                        Sexy::Transform tr;
+                        tr.RotateRad(1.5707963f);
+                        g->DrawImageTransformF(arrow, tr,
+                                               (float)tx + (float)arrow->mWidth * 0.5f + 12.0f + ox,
+                                               (float)ty + std::cos(bounceTime * 6.0f) * 6.0f + oy);
+                    } else if (ty < 88) {
+                        // Point upward toward Top HUD pills so arrow is never clipped off top!
+                        Sexy::Transform tr;
+                        tr.Scale(1.0f, -1.0f);
+                        g->DrawImageTransformF(arrow, tr, (float)tx + ox,
+                                               (float)ty + (float)arrow->mHeight * 0.5f + 4.0f - bob + oy);
+                    } else {
+                        int drawY = std::max(8, (int)(ty - arrow->mHeight + bob));
+                        g->DrawImage(arrow, tx - arrow->mWidth / 2 + (int)ox, drawY + (int)oy);
+                    }
+                };
+                // The 4x offset "outline" was invisible under the art's own black shadow, so it
+                // read as a fake rim. A single warm amber-brown tint sits the arrow inside the
+                // paper palette instead (the sprite already has its own dark drop shadow).
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(224, 176, 132, 255));
+                emitArrow(0.0f, 0.0f);
+                g->SetColorizeImages(false);
             }
         }
         return;
@@ -1638,6 +1715,15 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
     auto& gl = GameLogic::Inst();
     const int cw = Sexy::Graphics::sCanvasW;
 
+    // Tier-0 loss copy wrapped as "…或开启" / "AI 喵管家…": the second line opened with the
+    // orphan word AI. Break the clause at "或开启" so line 2 starts with 或 and "AI 喵管家" stays on one
+    // line (measured 246px / 306px inside the 356px theme body column).
+    std::u16string bodyTxt = body;
+    if (medalTier == 0) {
+        const std::u16string::size_type orPos = bodyTxt.find(u"或开启 AI 喵管家");
+        if (orPos != std::u16string::npos) bodyTxt.insert(orPos, u"\n");
+    }
+
     if (MeowburgTheme::Inst().mEnabled) {
         float modalScale = 1.0f;
         int bgAlpha = 148;
@@ -1646,7 +1732,7 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
             if (t < 0.85f) return;
             float ent = std::clamp((t - 0.85f) / 0.40f, 0.0f, 1.0f);
             bgAlpha = (int)(148.0f * ent);
-            modalScale = (ent < 1.0f) ? (0.76f + 0.28f * std::sin(ent * 1.570796f)) : 1.0f;
+            modalScale = ModalEntranceEase(ent);
         }
         g->SetColor(Sexy::Color(36, 20, 8, bgAlpha));
         g->FillRect(Sexy::Rect(0, 0, cw, 768));
@@ -1662,10 +1748,15 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
         }
 
         if (Sexy::Image* pCream = GetImg(mRes, "IMAGE_MEOW_PANEL_CREAM")) {
+            // Two passes: the paper asset is ~88% alpha and a single pass let the dimmed
+            // village silhouette ghost through the modal.
+            DrawNineSlice(g, pCream, Sexy::Rect(bx, by, bw, bh), 30);
             DrawNineSlice(g, pCream, Sexy::Rect(bx, by, bw, bh), 30);
         }
         if (Sexy::Image* catHero = GetImg(mRes, "IMAGE_MEOW_CAT_HERO")) {
-            g->DrawImage(catHero, bx - 108, by + bh - 168);
+            // Sit fully beside the card: at -108 the sprite overlapped the card's lower-left
+            // corner and read as an un-dimmed cut-out on top of the paper.
+            g->DrawImage(catHero, bx - 152, by + bh - 168);
         }
 
         Sexy::ImageFont* fntHdr = GetFnt(mRes, "FONT_MEOW_HDR");
@@ -1675,7 +1766,9 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
         if (fntHdr) {
             g->SetFont(fntHdr);
             g->SetColor(Sexy::Color(66, 38, 16, 255));
-            g->DrawFittedString(title, bx + 28, bw - 56, by + 56, 0, 4, 0.72f);
+            // Tier-0 modals (pause / loss) carry less content than the medal card, so their
+            // title starts lower to keep the card visually centred.
+            g->DrawFittedString(title, bx + 28, bw - 56, by + (medalTier > 0 ? 56 : 86), 0, 4, 0.72f);
         }
 
         if (medalTier > 0) {
@@ -1702,8 +1795,10 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
                 g->SetColor(isGold ? Sexy::Color(186, 102, 14, 255) : Sexy::Color(92, 106, 128, 255));
                 g->DrawFittedString(isGold ? u"★ 金爪章过关 ★" : u"☆ 银爪章过关 ☆", bx + 40, bw - 80, by + 124, 0, 4, 0.80f);
             }
-            if (fntBtn) {
-                g->SetFont(fntBtn);
+            if (fntTxt) {
+                // The bold button face merges dense glyphs (累/建/线 read as blobs at 0.75x);
+                // the regular text face with more side padding stays crisp.
+                g->SetFont(fntTxt);
                 int el = (int)gl.mElapsedTime;
                 int ex = gl.mConfig.expertTimeSec;
                 char elBuf[16], exBuf[16];
@@ -1717,13 +1812,14 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
                 };
                 g->SetColor(Sexy::Color(68, 40, 18, 255));
                 for (int i = 0; i < 4; ++i) {
-                    g->DrawFittedString(rows[i], bx + 34, bw - 68, by + 160 + i * 28, 0, 4, 0.75f);
+                    g->DrawFittedString(rows[i], bx + 34, bw - 68, by + 160 + i * 28, 0, 6, 0.80f);
                 }
             }
             if (fntTxt) {
                 g->SetFont(fntTxt);
-                g->SetColor(Sexy::Color(152, 74, 18, 255));
-                g->DrawFittedString(MeowburgTheme::Inst().BuildCatDiaryLine(gl), bx + 24, bw - 48, by + 276, 0, 4, 0.72f);
+                // QA measured 2.4:1 for this 12-14px line; darker ink + one step bigger.
+                g->SetColor(Sexy::Color(96, 52, 16, 255));
+                g->DrawFittedString(MeowburgTheme::Inst().BuildCatDiaryLine(gl), bx + 34, bw - 68, by + 270, 0, 4, 0.66f);
             }
             g->PopState();
             return;
@@ -1732,7 +1828,7 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
         if (fntBtn) {
             g->SetFont(fntBtn);
             g->SetColor(Sexy::Color(72, 42, 18, 255));
-            g->WriteWordWrapped(Sexy::Rect(bx + 42, by + 104, bw - 84, 96), body, 28, 0);
+            g->WriteWordWrapped(Sexy::Rect(bx + 42, by + (medalTier > 0 ? 104 : 132), bw - 84, 96), bodyTxt, 28, 0);
         }
         g->PopState();
         return;
@@ -1748,7 +1844,7 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
         if (t < 0.85f) return;
         float ent = std::clamp((t - 0.85f) / 0.40f, 0.0f, 1.0f);
         bgAlpha = (int)(155.0f * ent);
-        modalScale = wideScale * ((ent < 1.0f) ? (0.72f + 0.34f * std::sin(ent * 1.570796f)) : 1.0f);
+        modalScale = wideScale * ModalEntranceEase(ent);
     }
 
     g->SetColor(Sexy::Color(0, 0, 0, bgAlpha));
@@ -1837,7 +1933,7 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
     if (fntBody) {
         g->SetFont(fntBody);
         g->SetColor(Sexy::Color(55, 32, 14, 255));
-        g->WriteWordWrapped(Sexy::Rect(bx + 48, by + 158, bw - 96, 120), body, 24, 0);
+        g->WriteWordWrapped(Sexy::Rect(bx + 48, by + 158, bw - 96, 120), bodyTxt, 24, 0);
     }
     g->PopState();
 }

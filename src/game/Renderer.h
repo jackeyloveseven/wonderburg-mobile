@@ -58,7 +58,7 @@ public:
 
     // Board (M3) rendering
     void DrawBoardWorld(Sexy::Graphics* g, float gearAngle);
-    void DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime);
+    void DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime, bool hudHidden = false);
     void DrawBoardTopUI(Sexy::Graphics* g);
     void DrawBoardRadialTimer(Sexy::Graphics* g);
     void DrawBoardRentClock(Sexy::Graphics* g);

@@ -226,9 +226,32 @@ void MapScreen::LayoutWidgets() {
         styleBtn(mDialogYesBtn, "GREEN", fBtn, u"开始重玩");
         styleBtn(mDialogNoBtn,  "CREAM", fBtn, u"取消");
         styleBtn(mDialogOkBtn,  "GREEN", fBtn, u"知道了");
-        mDialogYesBtn->Resize(mWidth / 2 - dw - 14, 468, dw, dh);
-        mDialogNoBtn->Resize(mWidth / 2 + 14,       468, dw, dh);
-        mDialogOkBtn->Resize(mWidth / 2 - dw / 2,   468, dw, dh);
+        mDialogYesBtn->Resize(mWidth / 2 - dw - 14, 448, dw, dh);
+        mDialogNoBtn->Resize(mWidth / 2 + 14,       448, dw, dh);
+        mDialogOkBtn->Resize(mWidth / 2 - dw / 2,   448, dw, dh);
+
+        // Dim the background CTA pills while a modal owns the screen (they are already disabled
+        // for input; without the tint the top bar and the bottom CTA stayed at full brightness
+        // and the modal screen showed two equally loud green buttons).
+        // The tint has to be *cleared* on the way out as well: Open/CloseDialogs both funnel
+        // through LayoutWidgets(), and the old code only ever set mUseImageTint, so after
+        // tapping 「取消」 the menu / theme / play pills stayed grey for the rest of the visit
+        // (20:9 sweep: 0.45-0.53x of their idle brightness, permanent).
+        const bool dimBg = mShowConfirmDialog || mShowNoticeDialog;
+        auto paintBgPill = [&](Sexy::ButtonWidget* b, bool primary) {
+            if (!b) return;
+            b->mUseImageTint = dimBg;
+            b->mImageTint = Sexy::Color(116, 112, 104, 255);
+            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL,
+                        dimBg ? Sexy::Color(126, 118, 102, 255)
+                              : (primary ? Sexy::Color(255, 253, 246, 255) : darkInk));
+            b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE,
+                        primary ? Sexy::Color(255, 255, 255, 255) : hiInk);
+        };
+        paintBgPill(mPlayBtn, true);
+        paintBgPill(mAiForgeBtn, true);
+        paintBgPill(mMenuBtn, false);
+        paintBgPill(mThemeBtn, false);
     } else {
         auto* hdrFont = mRes->GetFont("FONT_HEADER");
         auto* btnFont = mRes->GetFont("FONT_BUTTON");
@@ -321,6 +344,7 @@ void MapScreen::OpenConfirmDialog(int levelIdx) {
     if (mMenuBtn) mMenuBtn->mDisabled = true;
     if (mThemeBtn) mThemeBtn->mDisabled = true;
     if (mAiForgeBtn) mAiForgeBtn->mDisabled = true;
+    LayoutWidgets();
 }
 
 void MapScreen::OpenNoticeDialog(const std::u16string& msg) {
@@ -334,6 +358,7 @@ void MapScreen::OpenNoticeDialog(const std::u16string& msg) {
     if (mMenuBtn) mMenuBtn->mDisabled = true;
     if (mThemeBtn) mThemeBtn->mDisabled = true;
     if (mAiForgeBtn) mAiForgeBtn->mDisabled = true;
+    LayoutWidgets();
 }
 
 void MapScreen::CloseDialogs() {
@@ -347,6 +372,7 @@ void MapScreen::CloseDialogs() {
     if (mMenuBtn) mMenuBtn->mDisabled = false;
     if (mThemeBtn) mThemeBtn->mDisabled = false;
     if (mAiForgeBtn) mAiForgeBtn->mDisabled = false;
+    LayoutWidgets();
 }
 
 void MapScreen::Update() {
@@ -1020,6 +1046,15 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
     int tabGap = 8;
     int tabW = (boardW - 44 - tabGap * 7) / 8;
     int tabStartX = boardX + 22;
+    // 4:3 squeezes tabW to 108px: the cream label fits at ~0.759 scale, its glyph cores
+    // only carry ~63% ink, and the darkest-5% core washes to (113,100,88) = 5.2:1 on the
+    // cream capsule, short of the 5.5:1 chapter-pill target. Only the 4:3 pills get the
+    // pure-black ink below; 16:9/20:9 keep 32,16,4 and stay pixel-identical.
+    const bool squeezedPill = (tabW <= 112);
+    // Raising the fitted floor past the padded box pushes the label outwards; at 4:3 that
+    // overhang is only ~2.4px per side and still clears the capsule's ~6px side inset.
+    // Below tabW=104 it would eat through that inset, so those narrower pills keep 0.75.
+    const bool raisePillFloor = squeezedPill && (tabW >= 104);
     for (int c = 0; c < 8; ++c) {
         int tx = tabStartX + c * (tabW + tabGap);
         bool sel = (c == mSelectedChapter);
@@ -1027,8 +1062,19 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
         if (bg) DrawMapHorizontalPill(g, bg, Sexy::Rect(tx, 108, tabW, 54));
         if (fTxt) {
             g->SetFont(fTxt);
-            g->SetColor(sel ? Sexy::Color(255, 253, 246, 255) : Sexy::Color(102, 64, 34, 255));
-            g->DrawFittedString(kChapters[c].name, tx + 8, tabW - 16, 141, 0, 2, 0.68f);
+            g->SetColor(sel ? Sexy::Color(255, 253, 246, 255)
+                            : (squeezedPill ? Sexy::Color(0, 0, 0, 255) : Sexy::Color(32, 16, 4, 255)));
+            // The amber capsule art carries a gold star on its left shoulder, so the selected
+            // label starts further in; the cream pills keep the normal inset.
+            const int lx = tx + (sel ? 24 : 8);
+            const int lw = tabW - (sel ? 34 : 16);
+            // 4:3: raising the fitted floor to 0.80 (the fit alone is ~0.759) adds the last
+            // ink-strength step - 92.8px wide, still inside the capsule's 96px inner face
+            // (measured ink columns stop ~2px short of the fill edge). Delivered cores:
+            // 4:3 unselected 7.4-8.9:1; selected amber stays 0.68/white 6.6:1; narrow
+            // (<104px) pills and 16:9/20:9 keep the 0.75 floor and their normal scale.
+            g->DrawFittedString(kChapters[c].name, lx, lw, 141, 0, 2,
+                                sel ? 0.68f : (raisePillFloor ? 0.80f : 0.75f));
         }
     }
 
@@ -1084,7 +1130,12 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
         // Level title
         if (fBtn) {
             g->SetFont(fBtn);
-            g->SetColor(unlocked ? Sexy::Color(68, 38, 16, 255) : Sexy::Color(135, 118, 102, 255));
+            // Locked card titles were 135,118,102 on the dimmed card face (208,198,180):
+            // only 2.6:1 true contrast (the delivery audit read 3.84:1) at 12-13px, below the
+            // 4.5:1 small-text floor. A darker cocoa 88,70,54 reaches ~5.3:1 on that face
+            // while staying clearly lighter/warmer than the unlocked 68,38,16 title, so a
+            // locked card still reads as the "quieter" one.
+            g->SetColor(unlocked ? Sexy::Color(68, 38, 16, 255) : Sexy::Color(88, 70, 54, 255));
             std::u16string lTitle = (lvl < 32)
                 ? (u"第 " + AsciiU16(std::to_string(lvl + 1)) + u" 关")
                 : (u"番外 " + AsciiU16(std::to_string(lvl - 31)));
@@ -1121,7 +1172,14 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
         if (badgeBg) DrawMapHorizontalPill(g, badgeBg, badgeR);
         if (fTxt) {
             g->SetFont(fTxt);
-            g->SetColor((badgeBg != btnCr) ? Sexy::Color(255, 253, 246, 255) : Sexy::Color(130, 112, 96, 255));
+            // The locked variant used to share one grey-brown ink (130,112,96) for both the
+            // "未解锁" label and the pill; measured on the delivered 4:3 render that is
+            // 3.79:1 against the cream capsule (ideal for that RGB would be 4.32:1), below the
+            // 4.5:1 small-text floor that the accessibility rule in the mobile design skill
+            // asks for - the label is the only thing that tells you the card is locked. Darken
+            // it to (108,88,70) = 6.1:1 ideal / ~5.4:1 as rendered, still visibly softer than
+            // the card title ink (68,38,16) so "locked" keeps reading as "quieter".
+            g->SetColor((badgeBg != btnCr) ? Sexy::Color(255, 253, 246, 255) : Sexy::Color(108, 88, 70, 255));
             g->DrawFittedString(badgeTxt, badgeR.mX + 8, badgeR.mWidth - 16, badgeR.mY + 24, 0, 2, 0.72f);
         }
     }
@@ -1171,6 +1229,8 @@ void MapScreen::DrawModalDialog(Sexy::Graphics* g) {
         int bx = (mWidth - bw) / 2;
         int by = 250;
         if (auto* panel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM")) {
+            // Two passes: the ~88% alpha paper let the chapter cards ghost through the modal.
+            DrawMapNineSlice(g, panel, Sexy::Rect(bx, by, bw, bh), 24);
             DrawMapNineSlice(g, panel, Sexy::Rect(bx, by, bw, bh), 24);
         }
         if (auto* fHdr = mRes->GetFont("FONT_MEOW_HDR")) {

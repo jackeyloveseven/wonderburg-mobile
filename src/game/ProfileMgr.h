@@ -14,6 +14,7 @@ public:
     bool mMusicEnabled = true;
     bool mSfxEnabled = true;
     int mGameSpeedMul = 1;
+    bool mShakeEnabled = true;
     // Set by Load(): when running headless (--self-test / --headless / --script),
     // Save() must never touch the real profile on disk.
     bool mHeadless = false;

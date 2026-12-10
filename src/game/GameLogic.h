@@ -151,6 +151,7 @@ public:
     bool StartPermit(int plotIdx);
     bool CastSpell(int spellIdx); // 0=Speed, 1=Euphoria, 2=Charm
     void TriggerCurseOnPlot(int plotIdx);
+    void RunCurseEventOnce();   // one chapter-curse tick (QA hook curseev:N reuses it)
     bool TapVillagerAt(int x, int y);
     void SpawnFireworkBurst(float cx, float cy);
 
@@ -159,6 +160,9 @@ public:
     void AdvanceTutorialClick();
     void SetTutorialArrowTarget(int x, int y) { mTutorialArrowTarget = {x, y}; }
     Sexy::Point mTutorialArrowTarget{-1, -1};
+    // 0 = arrow sits above the target pointing down; 1 = arrow sits right of the target
+    // pointing left (used for the left-wing journal tab cards).
+    int mTutorialArrowDir = 0;
 
     // Helpers
     int GetTotalRentPerCycle() const;

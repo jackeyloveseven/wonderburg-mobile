@@ -1,5 +1,6 @@
 #include "game/ComicsScreen.h"
 #include "game/WonderburgApp.h"
+#include "game/MeowburgTheme.h"
 #include "game/MetaDB.h"
 #include "game/Renderer.h"
 #include "sexy/ResourceManager.h"
@@ -12,6 +13,38 @@
 namespace Game {
 
 namespace {
+
+// Meow story page geometry. Draw() pastes the illustration at this fixed spot on the 1024x768
+// sheet; the cream nine-slice overhangs it by 26px, so the paper card's right edge sits at
+// kMeowCardRight (962) inside the sheet. 「跳过」 is parked from that edge, never from a
+// 1024-absolute x, so one rule holds on every canvas width.
+constexpr int kMeowPageX = 88;
+constexpr int kMeowPageY = 96;
+constexpr int kMeowPageW = 848;
+constexpr int kMeowPageH = 487;
+constexpr int kMeowCardOutset = 26;                              // nine-slice overhang
+constexpr int kMeowCardRight = kMeowPageX + kMeowPageW + kMeowCardOutset;   // 962 (sheet-relative)
+constexpr int kSkipCardInset = 24;      // CTA right edge = paper card right edge - 24px
+constexpr int kSkipScreenInset = 26;    // never closer than this to the screen's right edge
+constexpr int kSkipDeskGap = 7;         // breathing gap under the mount rim (kept)
+constexpr int kSkipY = kMeowPageY + kMeowPageH + 46 + kSkipDeskGap;         // 636 (kept)
+
+// Horizontal park of the skip CTA: one paper-relative rule, then two guards.
+//  (a) Keep the whole pill inside the canvas and at least kSkipScreenInset from the screen's
+//      right edge, so a future wing width can never swallow the only CTA.
+//  (b) If that paper-relative spot sits outside the bottom-right thumb arc (farther than
+//      0.75 x screen height from the screen corner), slide it to the screen-right thumb arc.
+//      Measured today: 20:9 lands 521px (0.679H) from the corner, so the shared rule holds at
+//      all three aspects; the guard only fires for canvases wider than this build needs.
+int SkipParkX(int canvasW, int sheetX, int bw, int bh) {
+    int x = sheetX + kMeowCardRight - kSkipCardInset - bw;
+    const int screenEdgeX = canvasW - kSkipScreenInset - bw;
+    const int dx = canvasW - (x + bw / 2);
+    const int dy = Sexy::SexyAppBase::LOGICAL_H - (kSkipY + bh / 2);
+    const int arcR = (Sexy::SexyAppBase::LOGICAL_H * 3) / 4;    // 0.75 x screen height
+    if (x > screenEdgeX || dx * dx + dy * dy > arcR * arcR) x = screenEdgeX;
+    return std::max(0, x);
+}
 
 static std::string U16ToAscii(const std::u16string& s) {
     std::string out;
@@ -82,22 +115,77 @@ ComicsScreen::ComicsScreen(WonderburgApp* app, int comicIdx, int nextLevelIdx)
         mLines.push_back(u"艾丽莎来到了奇迹小镇...");
     }
 
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    if (meow) {
+        // Phase-4 copy pass: the story page used to print the classic 奇迹小镇 cast verbatim
+        // and used half-width punctuation. Map it onto the 喵喵筑梦镇 cast instead.
+        auto replaceAll = [](std::u16string& s, const std::u16string& from, const std::u16string& to) {
+            if (from.empty()) return;
+            size_t pos = 0;
+            while ((pos = s.find(from, pos)) != std::u16string::npos) {
+                s.replace(pos, from.size(), to);
+                pos += to.size();
+            }
+        };
+        for (auto& line : mLines) {
+            replaceAll(line, u"艾丽莎", u"喵镇长");
+            replaceAll(line, u"鲁迪", u"团子铲屎官");
+            replaceAll(line, u"奇迹小镇", u"喵喵筑梦镇");
+            replaceAll(line, u"奇迹镇长", u"喵镇长");
+            for (auto& ch : line) {
+                if (ch == u',') ch = u'，';
+                else if (ch == u'!') ch = u'！';
+                else if (ch == u'?') ch = u'？';
+                else if (ch == u';') ch = u'；';
+                else if (ch == u':') ch = u'：';
+            }
+        }
+    }
+
     auto* res = &mApp->mResourceMgr;
-    auto* fntBtn = res->GetFont("FONT_BUTTON");
+    auto* fntBtn = res->GetFont(meow ? "FONT_MEOW_BTN" : "FONT_BUTTON");
     mSkipBtn = new Sexy::ButtonWidget(1, this);
     mSkipBtn->SetFont(fntBtn);
     mSkipBtn->mLabel = db.GetStr(0xd4); // 跳过
     if (mSkipBtn->mLabel.empty()) mSkipBtn->mLabel = u"跳过";
-    mSkipBtn->mButtonImage = res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL");
-    mSkipBtn->mOverImage = res->GetImage("IMAGE_DIALOG_BUTTON_OVER");
-    mSkipBtn->mDownImage = res->GetImage("IMAGE_DIALOG_BUTTON_DOWN");
-    mSkipBtn->mTextOffsetY = -4;
-    mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color::White);
-    mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 190));
-    int bw = 184;
-    int bh = 52;
-    mSkipBtn->mFontScale = 1.16f;
-    mSkipBtn->Resize(1024 - bw - 28, 768 - bh - 22, bw, bh);
+    int bw = meow ? 168 : 184;
+    int bh = meow ? 56 : 52;
+    if (meow) {
+        // v1.9.0 chrome: cream paper capsule with coffee ink, never the legacy
+        // gold high-gloss gradient button.
+        mSkipBtn->mButtonImage = res->GetImage("IMAGE_MEOW_BTN_CREAM");
+        mSkipBtn->mOverImage = res->GetImage("IMAGE_MEOW_BTN_CREAM_OVER");
+        mSkipBtn->mDownImage = res->GetImage("IMAGE_MEOW_BTN_CREAM_DOWN");
+        mSkipBtn->mTextOffsetY = -2;
+        mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color(66, 38, 16, 255));
+        mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(34, 18, 6, 255));
+        mSkipBtn->mFontScale = 1.0f;
+    } else {
+        mSkipBtn->mButtonImage = res->GetImage("IMAGE_DIALOG_BUTTON_NORMAL");
+        mSkipBtn->mOverImage = res->GetImage("IMAGE_DIALOG_BUTTON_OVER");
+        mSkipBtn->mDownImage = res->GetImage("IMAGE_DIALOG_BUTTON_DOWN");
+        mSkipBtn->mTextOffsetY = -4;
+        mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color::White);
+        mSkipBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 190));
+        mSkipBtn->mFontScale = 1.16f;
+    }
+    // Park it below the dialogue card and on the desk band below the paper mount. The mount's
+    // dark rim ends at wy + wh + 46 = 629, so the old "+26+14" kept the pill's rounded top
+    // straddling that rim by ~5px (row 625-629 read the mount brown through the pill's
+    // antialiased edge). The 7px gap below that rim is kept; only the horizontal rule changed.
+    if (meow) {
+        // One paper-relative rule at every aspect: the pill's right edge sits 24px inside the
+        // cream paper card's right edge. The old "wing >= 240 -> screen-right corner" branch
+        // put 20:9 ~377px past the card (a second, detached corner button) while 16:9/4:3 sat
+        // 26px inside; SkipParkX also keeps it off the canvas edge and inside the thumb arc.
+        const int canvasW = mApp ? mApp->mLogicalW : Sexy::SexyAppBase::LOGICAL_W;
+        const int sheetX = std::max(0, (canvasW - Sexy::SexyAppBase::LOGICAL_W) / 2);
+        mSkipBtn->Resize(SkipParkX(canvasW, sheetX, bw, bh), kSkipY, bw, bh);
+    } else {
+        // Classic keeps the HEAD spot: clear of the 858x646 window frame's bottom-left dialogue
+        // (card bottom 686), in the corner of the 1024 canvas.
+        mSkipBtn->Resize(1024 - bw - 28, 768 - bh - 22, bw, bh);
+    }
 
     mApp->mSoundMgr.PlayMusic("Music/Storyline.ogg", true);
 }
@@ -116,9 +204,24 @@ void ComicsScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
     if (mSkipBtn) wm->RemoveWidget(mSkipBtn);
 }
 
+// Public entry for the resize path: WonderburgApp::OnWindowResized calls it immediately after
+// re-centring the sheet, so the first frame after a drag-resize already shows the CTA on the
+// paper-relative spot instead of waiting for a next-frame correction.
+void ComicsScreen::LayoutSkipButton() {
+    if (!mSkipBtn || !MeowburgTheme::Inst().mEnabled) return;
+    const int canvasW = mApp ? mApp->mLogicalW : Sexy::SexyAppBase::LOGICAL_W;
+    const int x = SkipParkX(canvasW, std::max(0, mX), mSkipBtn->mWidth, mSkipBtn->mHeight);
+    if (mSkipBtn->mX != x || mSkipBtn->mY != kSkipY) {
+        mSkipBtn->Resize(x, kSkipY, mSkipBtn->mWidth, mSkipBtn->mHeight);
+    }
+}
+
 void ComicsScreen::UpdateF(float dtFrac) {
     float dt = dtFrac * 0.01f;
     mPulseTime += dt;
+    // Belt and braces for any sheet move that does not go through OnWindowResized; the compare
+    // inside keeps the steady state free.
+    LayoutSkipButton();
     // Wrap each layer by its own image width. The sky sheets are 800px wide, so the
     // old fixed 1024 modulus made the scroll phase jump by (1024 % 800) every cycle.
     static const char* kSkyIds[3] = {
@@ -136,8 +239,16 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
     auto* res = &mApp->mResourceMgr;
     const auto& db = MetaDB::Inst();
 
-    g->SetColor(Sexy::Color(18, 12, 8, 255));
-    g->FillRect(Sexy::Rect(0, 0, 1024, 768));
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    if (meow) {
+        // Warm coffee desk-felt: the old near-black fill (18,12,8) showed up as pure black
+        // letterbox bars above and below the story frame on tall/narrow screens.
+        g->SetColor(Sexy::Color(54, 37, 23, 255));
+        g->FillRect(Sexy::Rect(0, 0, 1024, 768));
+    } else {
+        g->SetColor(Sexy::Color(18, 12, 8, 255));
+        g->FillRect(Sexy::Rect(0, 0, 1024, 768));
+    }
 
     // Clip sky clouds & comic scene strictly inside the comic window frame
     int wx = 112, wy = 116, ww = 800, wh = 460;
@@ -146,6 +257,24 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         wy = (768 - win->mHeight) / 2;
         ww = win->mWidth;
         wh = win->mHeight;
+    }
+    if (meow) {
+        // The classic window art is ~605px tall, which left no desk band under the paper for the
+        // skip button (it straddled the card edge). A slightly smaller page fits the paper look
+        // and leaves a real margin.
+        // Fitted to the episode art's 1376x768 aspect (clip = ww-32 x wh-32) so the cover fit no
+        // longer slices the globe or the dress hem, while still leaving a desk band for 「跳过」.
+        wx = kMeowPageX; wy = kMeowPageY; ww = kMeowPageW; wh = kMeowPageH;
+    }
+
+    // Paper mount behind the illustration so the story reads as a page pasted into the
+    // journal. It has to be laid down BEFORE the clipped comic art, or it paints over it.
+    if (meow) {
+        g->SetColor(Sexy::Color(70, 49, 31, 255));
+        g->FillRect(Sexy::Rect(wx - 46, wy - 46, ww + 92, wh + 92));
+        if (Sexy::Image* panel = res->GetImage("IMAGE_MEOW_PANEL_CREAM")) {
+            DrawComicNineSlice(g, panel, Sexy::Rect(wx - 26, wy - 26, ww + 52, wh + 52), 26);
+        }
     }
 
     g->PushState();
@@ -189,17 +318,64 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
     const std::u16string* bgIds = db.GetStrArray(0x24d);
     int nBg = db.GetArrayLen(0x24d);
     std::string bgId = (bgIds && mComicIdx < nBg) ? U16ToAscii(bgIds[mComicIdx]) : "IMAGE_COMICS_BG_EP_0";
-    if (Sexy::Image* bg = res->GetImage(bgId)) {
-        g->DrawImage(bg, (1024 - bg->mWidth) / 2, (768 - bg->mHeight) / 2);
+    const int clipX = wx + 16, clipY = wy + 16;
+    const int clipW = std::max(1, ww - 32), clipH = std::max(1, wh - 32);
+    auto drawCover = [&](Sexy::Image* art) {
+        if (!art || art->mWidth <= 0 || art->mHeight <= 0) return;
+        // Scale-to-cover instead of native-size centring: the episode art is shorter than the
+        // window, which left a pale sky-gradient band along the bottom edge.
+        float cover = std::max((float)clipW / (float)art->mWidth, (float)clipH / (float)art->mHeight);
+        int dw = std::max(clipW, (int)std::round((float)art->mWidth * cover));
+        int dh = std::max(clipH, (int)std::round((float)art->mHeight * cover));
+        g->DrawImageStretched(art, Sexy::Rect(clipX + (clipW - dw) / 2, clipY + (clipH - dh) / 2, dw, dh),
+                              Sexy::Rect(0, 0, art->mWidth, art->mHeight));
+    };
+    if (meow) {
+        if (Sexy::Image* bg = res->GetImage(bgId)) drawCover(bg);
+        if (Sexy::Image* mask = res->GetImage(bgId + "_MASK")) drawCover(mask);
+    } else {
+        // Classic keeps the HEAD 1:1 centring: the 800x532 episode art (ep0.jpg) is drawn at
+        // native size and cropped by the window clip, never scaled to cover (that scaling was a
+        // meow-only fix for the pale sky band under the shorter paper page).
+        if (Sexy::Image* bg = res->GetImage(bgId)) {
+            g->DrawImage(bg, (1024 - bg->mWidth) / 2, (768 - bg->mHeight) / 2);
+        }
+        if (Sexy::Image* mask = res->GetImage(bgId + "_MASK")) {
+            g->DrawImage(mask, (1024 - mask->mWidth) / 2, (768 - mask->mHeight) / 2);
+        }
     }
-    if (Sexy::Image* mask = res->GetImage(bgId + "_MASK")) {
-        g->DrawImage(mask, (1024 - mask->mWidth) / 2, (768 - mask->mHeight) / 2);
+    if (meow) {
+        // Print-on-paper treatment. The episode art is a glossy digital painting that reads as a
+        // foreign asset inside the paper card; a faint warm veil plus 3px inner edge shading sits
+        // it "under" the paper rim. The asset itself is untouched (classic theme keeps it as-is).
+        g->SetColor(Sexy::Color(255, 232, 196, 26));
+        g->FillRect(Sexy::Rect(clipX, clipY, clipW, clipH));
+        // (A 3px inner hairline was dropped: the paper rim is painted after the clip and simply
+        // covers the clip's edge pixels, so it measured zero darkening. The warm veil above does
+        // the print integration.)
     }
     g->PopState();
 
-    // Comic outer window frame
-    if (Sexy::Image* win = res->GetImage("IMAGE_COMICS_WINDOW")) {
-        g->DrawImage(win, wx, wy);
+    // Outer frame: the classic gold/bevelled window with silver corner ornaments and gems is
+    // skipped in meow mode. The cream mount plus a coffee hairline and paper rim carry the
+    // v1.9.0 storybook look instead.
+    if (!meow) {
+        if (Sexy::Image* win = res->GetImage("IMAGE_COMICS_WINDOW")) {
+            g->DrawImage(win, wx, wy);
+        }
+    } else {
+        const int rimL = wx + 15, rimT = wy + 15;
+        const int rimW = std::max(1, ww - 30), rimH = std::max(1, wh - 30);
+        g->SetColor(Sexy::Color(250, 242, 226, 235));
+        g->FillRect(Sexy::Rect(rimL, rimT, rimW, 7));
+        g->FillRect(Sexy::Rect(rimL, rimT + rimH - 7, rimW, 7));
+        g->FillRect(Sexy::Rect(rimL, rimT, 7, rimH));
+        g->FillRect(Sexy::Rect(rimL + rimW - 7, rimT, 7, rimH));
+        g->SetColor(Sexy::Color(96, 62, 36, 255));
+        g->FillRect(Sexy::Rect(wx + 12, wy + 12, ww - 24, 2));
+        g->FillRect(Sexy::Rect(wx + 12, wy + wh - 14, ww - 24, 2));
+        g->FillRect(Sexy::Rect(wx + 12, wy + 12, 2, wh - 24));
+        g->FillRect(Sexy::Rect(wx + ww - 14, wy + 12, 2, wh - 24));
     }
 
     // Character portrait on bottom-left (cel 0 only, sprites are multi-row sheets)
@@ -209,10 +385,28 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         "IMAGE_COMICS_CH_ALICE"
     };
     int ep = std::clamp(mComicIdx / 3, 0, 6);
+    // The portrait used to be screen-anchored, so on the smaller meow page her shoes hung ~47px
+    // over the paper's white margin. She is scaled to 0.62 and stood ON the illustration frame
+    // instead: feet 18px above the frame bottom, top well inside it.
     if (Sexy::Image* ch = res->GetImage(chIds[ep])) {
-        g->DrawImageCel(ch, 54, 768 - ch->GetCelHeight() - 40, 0);
+        if (meow) {
+            constexpr float kScale = 0.62f;
+            const int feetY = wy + wh - 18;
+            const int celH = ch->GetCelHeight();
+            const int drawY = (int)std::round((float)feetY / kScale) - celH;
+            g->SetClipRect(wx - 26, wy - 26, ww + 52, wh + 52);   // stay on the paper card
+            g->PushState();
+            g->SetScale(kScale, kScale, 0, 0);
+            g->DrawImageCel(ch, (int)std::round(54.0f / kScale), drawY, 0);
+            g->PopState();
+            g->ClearClipRect();
+        } else {
+            g->DrawImageCel(ch, 54, 768 - ch->GetCelHeight() - 40, 0);
+        }
     }
 
+    // Keep the printed-story serif for the dialogue: the meow UI font does not carry every
+    // classical glyph (e.g. 嗨 renders as a hole), so story text stays on FONT_GEORGIA.
     Sexy::ImageFont* fnt = res->GetFont("FONT_GEORGIA");
     if (!fnt) fnt = res->GetFont("FONT_BUTTON");
     if (!fnt) fnt = res->GetFont("FONT_TEXT");
@@ -228,7 +422,7 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         int cw = fnt->StringWidth(cont);
         if (lineW <= 490) {
             boxW = std::clamp(std::max(lineW + 84, cw + 180), 420, 560);
-            boxH = 84;
+            boxH = meow ? 96 : 84;
         } else {
             boxW = 560;
             int estLines = std::clamp((lineW + 480) / 480, 2, 4);
@@ -236,31 +430,55 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         }
     }
     int boxX = 270 + (560 - boxW) / 2;
-    Sexy::Rect boxR(boxX, 686 - boxH, boxW, boxH);
-    if (Sexy::Image* glow = res->GetImage("IMAGE_COMICS_BOX_GLOW")) {
-        int a = (int)(130.0f + 90.0f * (0.5f + 0.5f * std::sin(mPulseTime * 4.5f)));
-        g->SetColorizeImages(true);
-        g->SetColor(Sexy::Color(255, 255, 255, a));
-        DrawComicNineSlice(g, glow, Sexy::Rect(boxR.mX - 10, boxR.mY - 10, boxR.mWidth + 20, boxR.mHeight + 20), 32);
-        g->SetColorizeImages(false);
-    }
-    if (Sexy::Image* box = res->GetImage("IMAGE_COMICS_BOX")) {
-        DrawComicNineSlice(g, box, boxR, 28);
-    }
-    if (Sexy::Image* corner = res->GetImage("IMAGE_COMICS_BOX_CORNER")) {
-        g->DrawImage(corner, boxR.mX - 26, boxR.mY + std::max(18, boxR.mHeight / 2 - 18));
+    // Anchor the bubble to the card's bottom edge (min with the classic 686 line) so the smaller
+    // meow page never leaves the bubble hanging outside the paper.
+    const int cardBottomY = std::min(686, wy + wh - 6);
+    Sexy::Rect boxR(boxX, cardBottomY - boxH, boxW, boxH);
+    if (meow) {
+        // Cream journal card; drawn twice because the paper asset carries ~88% alpha and
+        // one pass let the moving scenery ghost through the dialogue.
+        if (Sexy::Image* panel = res->GetImage("IMAGE_MEOW_PANEL_CREAM")) {
+            DrawComicNineSlice(g, panel, boxR, 24);
+            DrawComicNineSlice(g, panel, boxR, 24);
+        }
+    } else {
+        if (Sexy::Image* glow = res->GetImage("IMAGE_COMICS_BOX_GLOW")) {
+            int a = (int)(130.0f + 90.0f * (0.5f + 0.5f * std::sin(mPulseTime * 4.5f)));
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 255, 255, a));
+            DrawComicNineSlice(g, glow, Sexy::Rect(boxR.mX - 10, boxR.mY - 10, boxR.mWidth + 20, boxR.mHeight + 20), 32);
+            g->SetColorizeImages(false);
+        }
+        if (Sexy::Image* box = res->GetImage("IMAGE_COMICS_BOX")) {
+            DrawComicNineSlice(g, box, boxR, 28);
+        }
+        if (Sexy::Image* corner = res->GetImage("IMAGE_COMICS_BOX_CORNER")) {
+            g->DrawImage(corner, boxR.mX - 26, boxR.mY + std::max(18, boxR.mHeight / 2 - 18));
+        }
     }
 
     if (fnt && mStep < (int)mLines.size()) {
         g->SetFont(fnt);
-        g->SetColor(Sexy::Color(55, 32, 14, 255));
+        g->SetColor(meow ? Sexy::Color(62, 36, 16, 255) : Sexy::Color(55, 32, 14, 255));
         g->WriteWordWrapped(Sexy::Rect(boxR.mX + 22, boxR.mY + 18, boxR.mWidth - 44, boxR.mHeight - 40),
                             mLines[mStep], 24, -1);
 
-        int cw = fnt->StringWidth(cont);
-        int pa = (int)(175.0f + 75.0f * (0.5f + 0.5f * std::sin(mPulseTime * 5.0f)));
-        g->SetColor(Sexy::Color(150, 82, 18, pa));
-        g->DrawString(cont, boxR.mX + boxR.mWidth - cw - 20, boxR.mY + boxR.mHeight - 14);
+        // The hint only uses characters the UI font carries, so it can wear the v1.9.0 face
+        // while the story body keeps the printed serif (which has full glyph coverage).
+        Sexy::ImageFont* hintFnt = meow ? res->GetFont("FONT_MEOW_TXT") : nullptr;
+        if (!hintFnt) hintFnt = fnt;
+        int cw = hintFnt->StringWidth(cont);
+        // Raised the alpha floor and darkened the ink: the pulsing hint bottomed out near 3:1 on
+        // the cream card, below the 4.5:1 needed for small text.
+        const float paFloor = meow ? 226.0f : 175.0f;   // classic keeps the HEAD pulse range
+        const float paAmp = meow ? 29.0f : 75.0f;
+        int pa = (int)(paFloor + paAmp * (0.5f + 0.5f * std::sin(mPulseTime * 5.0f)));
+        g->SetFont(hintFnt);
+        g->SetColor(meow ? Sexy::Color(94, 48, 16, pa) : Sexy::Color(150, 82, 18, pa));
+        // Meow uses a 20px bottom inset (the hint used to sit 1px above the card edge and read as
+        // clipped); classic keeps the HEAD 14px line.
+        const int hintInset = meow ? 20 : 14;
+        g->DrawString(cont, boxR.mX + boxR.mWidth - cw - hintInset, boxR.mY + boxR.mHeight - hintInset);
     }
 }
 

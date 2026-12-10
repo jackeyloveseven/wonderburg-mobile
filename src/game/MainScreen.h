@@ -16,12 +16,14 @@ public:
     Sexy::ButtonWidget* mThemeBtn = nullptr;                                    // ID 7
     Sexy::ButtonWidget* mAiQuickBtn = nullptr;                                  // ID 8 (Meowburg AI Quick Town)
     Sexy::ButtonWidget* mUpdateBtn = nullptr;                                   // ID 9 (Manual OTA update check)
+    Sexy::ButtonWidget* mCreditsBtn = nullptr;                                  // ID 26 (credits panel CTA)
 
     // Working Options Modal (IDs 21..24)
     bool mShowOptionsModal = false;
     Sexy::ButtonWidget* mOptMusicBtn = nullptr;                                 // ID 21
     Sexy::ButtonWidget* mOptSfxBtn = nullptr;                                   // ID 22
     Sexy::ButtonWidget* mOptSpeedBtn = nullptr;                                 // ID 23
+    Sexy::ButtonWidget* mOptShakeBtn = nullptr;                                 // ID 25
     Sexy::ButtonWidget* mOptCloseBtn = nullptr;                                 // ID 24
 
     // State matching Classic 0x0047adb0 / 0x0047cf90 / 0x0047d1c0 / 0x0047d570
@@ -65,6 +67,11 @@ public:
     int mCreditsTick = 0;
     float mMeowAnimTime = 0.0f;
     int mMayorNameIdx = 0;
+
+    // Meowburg secondary row backing plate (cocoa contour behind "声音与选项" + "制作手账").
+    // Filled by LayoutWidgets so Draw() and hit-test geometry never drift apart.
+    Sexy::Rect mSecondaryTray;
+    bool mSecondaryTrayOn = false;
 
     explicit MainScreen(WonderburgApp* app);
     ~MainScreen() override;

@@ -343,17 +343,7 @@ void GameLogic::Update(float dt) {
         mCurseEventTimer -= dt;
         if (mCurseEventTimer <= 0.0f) {
             mCurseEventTimer = 24.0f + (float)(std::rand() % 12);
-            std::vector<int> candidates;
-            for (const auto& p : mPlots) {
-                if (p.isOwned && p.buildingType > 0 && p.buildingType <= 6 &&
-                    !p.isCursed && !p.isProtected && p.jobType == PlotJobType::NONE) {
-                    candidates.push_back(p.index);
-                }
-            }
-            if (!candidates.empty()) {
-                int pick = candidates[std::rand() % candidates.size()];
-                TriggerCurseOnPlot(pick);
-            }
+            RunCurseEventOnce();
         }
     }
 
@@ -630,6 +620,11 @@ void GameLogic::CompletePlotJob(PlotState& p) {
     }
     mFreeWorkers = std::min(mFreeWorkers, mTotalWorkers);
 
+    if (MeowburgTheme::Inst().mEnabled &&
+        (doneJob == PlotJobType::BUILD || doneJob == PlotJobType::UPGRADE ||
+         doneJob == PlotJobType::REPAIR || doneJob == PlotJobType::UNCURSE)) {
+        MeowburgTheme::Inst().OnPlotJobComplete(p.index, doneJob == PlotJobType::UNCURSE);
+    }
     if (doneJob == PlotJobType::BUILD) {
         PlaySfx("SOUND_GAME_HOUSE_BUILDING_READY");
         TriggerTutorialEvent(TEVT_FINISH_BUILD);
@@ -806,6 +801,9 @@ void GameLogic::UpdateRentCycle(float dt) {
                     fx.pos = {p.pos.x + 128.0f, p.pos.y + 88.0f};
                     fx.amount = r;
                     mRentEffects.push_back(fx);
+                    if (MeowburgTheme::Inst().mEnabled) {
+                        MeowburgTheme::Inst().OnRentCollected(p.index);
+                    }
                 }
             }
         }
@@ -1477,6 +1475,33 @@ void GameLogic::TriggerCurseOnPlot(int plotIdx) {
     char snd[48];
     std::snprintf(snd, sizeof(snd), "SOUND_GAME_HOUSE_CURSED_EP%d", std::clamp(ep + 1, 2, 7));
     PlaySfx(snd);
+    if (MeowburgTheme::Inst().mEnabled) {
+        MeowburgTheme::Inst().AddShake(0.60f, 4.0f); // medium tier: house cursed (0.30 s, 4 px peak)
+    }
+}
+
+void GameLogic::RunCurseEventOnce() {
+    std::vector<int> candidates;
+    for (const auto& p : mPlots) {
+        if (p.isOwned && p.buildingType > 0 && p.buildingType <= 6 &&
+            !p.isCursed && !p.isProtected && p.jobType == PlotJobType::NONE) {
+            candidates.push_back(p.index);
+        }
+    }
+    // Never curse the town's last income source. With every house cursed the rent drops to zero
+    // while uncursing costs cash, which soft-locked both the player and the AI (level 27: three
+    // cursed houses, 300 cash left, frozen for 600s).
+    int incomeHouses = 0;
+    for (const auto& p : mPlots) {
+        if (p.isOwned && p.buildingType > 0 && !p.isCursed && !p.isBroken) ++incomeHouses;
+    }
+    // Experiment note: letting the curse event ignore this guard on levels whose goal is an uncurse
+    // count (type 16/17/18) left level 32 at 0/5 all game (its AI never reaches its uncurse step -
+    // the town has 70 workers and 93k wood sitting idle while only 3 houses exist), so the guard
+    // is back to unconditional and the level is recorded as an AI-unreachable case.
+    if (!candidates.empty() && incomeHouses > 1) {
+        TriggerCurseOnPlot(candidates[std::rand() % candidates.size()]);
+    }
 }
 
 std::u16string GameLogic::FormatGoalText(const GoalRuntime& g) const {

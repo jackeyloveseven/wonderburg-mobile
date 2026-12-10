@@ -85,6 +85,9 @@ public:
     bool mDoFinger = true;
     bool mUseImageTint = false;
     Color mImageTint = Color::White;
+    // Squash/release spring for touch feedback (0 = rest, 1 = pressed in).
+    float mPressPhase = 0.0f;
+    float mPressVel = 0.0f;
 
     ButtonWidget(int id, ButtonListener* listener);
 
@@ -94,6 +97,7 @@ public:
     }
 
     void Draw(Graphics* g) override;
+    void UpdateF(float frac) override;
     void MouseDown(int x, int y, int btn) override;
     void MouseUp(int x, int y, int btn) override;
 };

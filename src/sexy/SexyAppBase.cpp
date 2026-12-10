@@ -18,6 +18,11 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
         std::string a = argv[i];
         if (a == "--self-test") mSelfTest = true;
         else if (a == "--headless") mHeadless = true;
+        else if (a == "--timeload") mTimeLoad = true;
+        else if (a == "--faststart") mFastStart = true;
+        else if (a == "--eagerstart") mEagerStart = true;
+        else if (a == "--hidden-window") mHiddenWindow = true;
+        else if (a == "--frames" && i + 1 < argc) mFrameLimit = std::atoi(argv[++i]);
         else if (a == "--screenshot" && i + 1 < argc) mScreenshotPath = argv[++i];
         else if (a == "--screen" && i + 1 < argc) mStartScreen = argv[++i];
         else if (a == "--level" && i + 1 < argc) mStartLevel = std::atoi(argv[++i]);
@@ -75,7 +80,7 @@ bool SexyAppBase::Init() {
     AssetIndex::Load("asset_index.txt");
 
     Uint32 winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
-    if (mHeadless) winFlags |= SDL_WINDOW_HIDDEN;
+    if (mHeadless || mHiddenWindow) winFlags |= SDL_WINDOW_HIDDEN;
 #ifdef __ANDROID__
     winFlags = SDL_WINDOW_FULLSCREEN;
 #endif
@@ -142,6 +147,77 @@ void SexyAppBase::SetLogicalWidth(int w) {
         mBackBuffer = SDL_CreateTexture(mRenderer, SDL_PIXELFORMAT_ABGR8888,
                                         SDL_TEXTUREACCESS_TARGET, mLogicalW, LOGICAL_H);
     }
+}
+
+void SexyAppBase::HandleWindowEvent(const SDL_WindowEvent& wev) {
+    if (wev.event == SDL_WINDOWEVENT_SIZE_CHANGED || wev.event == SDL_WINDOWEVENT_RESIZED) {
+        OnWindowResized();
+    } else if (wev.event == SDL_WINDOWEVENT_FOCUS_LOST || wev.event == SDL_WINDOWEVENT_MINIMIZED) {
+        // Park the music bus while backgrounded; SoundManager's ramp fades it out.
+        if (mFocusedMusicVol <= 0.0f) mFocusedMusicVol = mSoundMgr.mMusicVolume;
+        mSoundMgr.SetMusicVolume(0.0f);
+    } else if (wev.event == SDL_WINDOWEVENT_FOCUS_GAINED || wev.event == SDL_WINDOWEVENT_RESTORED) {
+        if (mFocusedMusicVol > 0.0f) { mSoundMgr.SetMusicVolume(mFocusedMusicVol); mFocusedMusicVol = 0.0f; }
+    }
+}
+
+// Strict WxH parse: std::atoi would fold "abc"/"0x0" to 0 and "1365x768x2" to 1365 silently.
+static bool ParseResizeSpec(const std::string& spec, int& w, int& h) {
+    const size_t x = spec.find_first_of("xX");
+    if (x == std::string::npos || x == 0 || x + 1 >= spec.size()) return false;
+    auto digits = [](const std::string& s) {
+        return !s.empty() && s.size() <= 5 && s.find_first_not_of("0123456789") == std::string::npos;
+    };
+    if (!digits(spec.substr(0, x)) || !digits(spec.substr(x + 1))) return false;
+    w = std::atoi(spec.substr(0, x).c_str());
+    h = std::atoi(spec.substr(x + 1).c_str());
+    return true;
+}
+
+bool SexyAppBase::SimulateWindowResize(int w, int h) {
+    // A real window outside this range cannot be laid out for, and 0 would divide by zero in
+    // GetDesiredBoardWidth. Refuse loudly rather than clamping to a plausible-looking size.
+    if (w < 16 || h < 16 || w > 8192 || h > 8192) {
+        SDL_Log("[resize] rejected %dx%d: each axis must be 16..8192", w, h);
+        return false;
+    }
+    if (!mWindow || !mRenderer) {
+        SDL_Log("[resize] rejected %dx%d: no window/renderer (Init failed?)", w, h);
+        return false;
+    }
+    const int prevCanvas = mLogicalW;
+    // Resize the real window, then mirror its ratio into the --aspect override: the headless
+    // software renderer may not report a synthetic client size, and GetDesiredBoardWidth has to
+    // stay deterministic. (SDL2's SDL_SetWindowSize returns void.)
+    SDL_SetWindowSize(mWindow, w, h);
+    mAspectW = w;
+    mAspectH = h;
+    // Feed the same dispatch a drag-resize produces: prefer the event SDL queues for it and
+    // synthesize the identical struct only when the headless backend sends none.
+    SDL_PumpEvents();
+    bool fromEvent = false;
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+        if (ev.type != SDL_WINDOWEVENT) continue;
+        if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev.window.event == SDL_WINDOWEVENT_RESIZED) fromEvent = true;
+        HandleWindowEvent(ev.window);
+    }
+    if (!fromEvent) {
+        SDL_WindowEvent wev;
+        SDL_zero(wev);
+        wev.event = SDL_WINDOWEVENT_RESIZED;
+        wev.data1 = w;
+        wev.data2 = h;
+        HandleWindowEvent(wev);
+    }
+    int winW = 0, winH = 0, bufW = 0, bufH = 0;
+    SDL_GetWindowSize(mWindow, &winW, &winH);
+    if (mBackBuffer) SDL_QueryTexture(mBackBuffer, nullptr, nullptr, &bufW, &bufH);
+    // Texture size, not pointer: SDL may reuse the destroyed texture's address.
+    SDL_Log("[resize] %dx%d -> window %dx%d canvas %dx%d (was %dx%d) backbuffer=%dx%d src=%s",
+            w, h, winW, winH, mLogicalW, LOGICAL_H, prevCanvas, LOGICAL_H, bufW, bufH,
+            fromEvent ? "event" : "synthetic");
+    return true;
 }
 
 void SexyAppBase::WindowToLogical(int wx, int wy, int& lx, int& ly) const {
@@ -292,6 +368,35 @@ int SexyAppBase::Run() {
                         mWidgetMgr.UpdateF(1.0f);
                         ++mUpdateCnt;
                     }
+                } else if (tok.rfind("drag:", 0) == 0) {
+                    // drag:x1:y1:x2:y2 - press, move, release. Lets the headless sweep verify
+                    // the tap-vs-pan dead zone without a real touch screen.
+                    int vals[4] = {0, 0, 0, 0};
+                    std::string rest = tok.substr(5);
+                    size_t start = 0;
+                    for (int k = 0; k < 4; ++k) {
+                        size_t col = rest.find(':', start);
+                        std::string part = (col == std::string::npos) ? rest.substr(start)
+                                                                     : rest.substr(start, col - start);
+                        vals[k] = std::atoi(part.c_str());
+                        if (col == std::string::npos) break;
+                        start = col + 1;
+                    }
+                    mWidgetMgr.MouseMove(vals[0], vals[1]);
+                    mWidgetMgr.MouseDown(vals[0], vals[1], 0);
+                    int midX = (vals[0] + vals[2]) / 2, midY = (vals[1] + vals[3]) / 2;
+                    mWidgetMgr.MouseMove(midX, midY);
+                    mWidgetMgr.MouseMove(vals[2], vals[3]);
+                    mWidgetMgr.MouseUp(vals[2], vals[3], 0);
+                } else if (tok.rfind("down:", 0) == 0) {
+                    std::string rest = tok.substr(5);
+                    size_t col = rest.find(':');
+                    if (col != std::string::npos) {
+                        int cx = std::atoi(rest.substr(0, col).c_str());
+                        int cy = std::atoi(rest.substr(col + 1).c_str());
+                        mWidgetMgr.MouseMove(cx, cy);
+                        mWidgetMgr.MouseDown(cx, cy, 0);
+                    }
                 } else if (tok.rfind("click:", 0) == 0) {
                     std::string rest = tok.substr(6);
                     size_t col = rest.find(':');
@@ -306,6 +411,15 @@ int SexyAppBase::Run() {
                         auto fn = std::move(mPendingTransition);
                         mPendingTransition = nullptr;
                         fn();
+                    }
+                } else if (tok.rfind("resize:", 0) == 0) {
+                    // QA: resize:WxH - run the real resize path (SDL_WINDOWEVENT_RESIZED ->
+                    // OnWindowResized) on demand, so the comics/board/map resize branches are
+                    // testable headless at any aspect. A bad size fails the run (exit 2).
+                    int rw = 0, rh = 0;
+                    if (!ParseResizeSpec(tok.substr(7), rw, rh) || !SimulateWindowResize(rw, rh)) {
+                        SDL_Log("[script] resize rejected: '%s' (want WxH, positive ints)", tok.c_str());
+                        ++mResizeRejects;
                     }
                 } else if (!tok.empty()) {
                     RunScriptCommand(tok);
@@ -331,6 +445,11 @@ int SexyAppBase::Run() {
             ++mUpdateCnt;
         }
         if (!mScriptActions.empty() || mTargetTicks >= 0) RunScriptCommand("status");
+        if (mDeferredInit) {
+            auto fn = std::move(mDeferredInit);
+            mDeferredInit = nullptr;
+            fn();
+        }
         SDL_SetRenderTarget(mRenderer, mBackBuffer);
         SDL_SetRenderDrawColor(mRenderer, 0, 0, 0, 255);
         SDL_RenderClear(mRenderer);
@@ -338,6 +457,10 @@ int SexyAppBase::Run() {
         mWidgetMgr.DrawScreen(&g);
         SDL_SetRenderTarget(mRenderer, nullptr);
 
+        if (mResizeRejects > 0) {
+            SDL_Log("[script] %d resize:WxH command(s) rejected", mResizeRejects);
+            return 2;
+        }
         if (!mScreenshotPath.empty()) {
             bool ok = SaveScreenshotPNG(mScreenshotPath);
             SDL_Log("Saved screenshot %s: %s", mScreenshotPath.c_str(), ok ? "OK" : "FAIL");
@@ -346,6 +469,9 @@ int SexyAppBase::Run() {
         return 0;
     }
 
+    int frameNo = 0;
+    double frameAccumMs = 0.0, frameMaxMs = 0.0;
+    Uint64 lastFrameTick = SDL_GetTicks64();
     while (mRunning) {
         if (mPendingTransition) {
             auto fn = std::move(mPendingTransition);
@@ -357,9 +483,7 @@ int SexyAppBase::Run() {
             if (ev.type == SDL_QUIT) {
                 mRunning = false;
             } else if (ev.type == SDL_WINDOWEVENT) {
-                if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || ev.window.event == SDL_WINDOWEVENT_RESIZED) {
-                    OnWindowResized();
-                }
+                HandleWindowEvent(ev.window);
             } else if (ev.type == SDL_MOUSEWHEEL) {
                 if (ev.wheel.y != 0) OnZoomInput(static_cast<float>(ev.wheel.y) * 0.15f);
             } else if (ev.type == SDL_FINGERDOWN) {
@@ -434,6 +558,37 @@ int SexyAppBase::Run() {
         Graphics g(mRenderer);
         mWidgetMgr.DrawScreen(&g);
         PresentToWindow();
+        {
+            const Uint64 nowTick = SDL_GetTicks64();
+            const double ms = (double)(nowTick - lastFrameTick);
+            lastFrameTick = nowTick;
+            frameAccumMs += ms;
+            if (ms > frameMaxMs) frameMaxMs = ms;
+        }
+        ++frameNo;
+        if (frameNo == 1 && mTimeLoad) {
+            std::printf("LOAD first frame presented +%llums\n",
+                        (unsigned long long)SDL_GetTicks64());
+            std::fflush(stdout);
+        }
+        if (mDeferredInit) {
+            auto fn = std::move(mDeferredInit);
+            mDeferredInit = nullptr;
+            fn();
+        }
+        if (mFrameLimit > 0 && frameNo >= mFrameLimit) {
+            if (mTimeLoad) {
+                const int n = std::max(1, frameNo - 1);
+                std::printf("FRAMES frames=%d avg=%.1fms max=%.1fms\n", frameNo,
+                            frameAccumMs / (double)n, frameMaxMs);
+                std::fflush(stdout);
+            }
+            if (!mScreenshotPath.empty()) {
+                const bool ok = SaveScreenshotPNG(mScreenshotPath);
+                SDL_Log("Saved frame-limit screenshot %s: %s", mScreenshotPath.c_str(), ok ? "OK" : "FAIL");
+            }
+            break;
+        }
     }
     return 0;
 }

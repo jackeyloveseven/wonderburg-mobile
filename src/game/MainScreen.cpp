@@ -106,6 +106,8 @@ MainScreen::~MainScreen() {
     delete mOptMusicBtn;
     delete mOptSfxBtn;
     delete mOptSpeedBtn;
+    delete mCreditsBtn;
+    delete mOptShakeBtn;
     delete mOptCloseBtn;
 }
 
@@ -196,13 +198,18 @@ void MainScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mUpdateBtn = new Sexy::ButtonWidget(9, this);
     wm->AddWidget(mUpdateBtn);
 
+    mCreditsBtn = new Sexy::ButtonWidget(26, this);
+    wm->AddWidget(mCreditsBtn);
+
     mOptMusicBtn = new Sexy::ButtonWidget(21, this);
     mOptSfxBtn   = new Sexy::ButtonWidget(22, this);
     mOptSpeedBtn = new Sexy::ButtonWidget(23, this);
+    mOptShakeBtn = new Sexy::ButtonWidget(25, this);
     mOptCloseBtn = new Sexy::ButtonWidget(24, this);
     wm->AddWidget(mOptMusicBtn);
     wm->AddWidget(mOptSfxBtn);
     wm->AddWidget(mOptSpeedBtn);
+    wm->AddWidget(mOptShakeBtn);
     wm->AddWidget(mOptCloseBtn);
 
     LayoutWidgets();
@@ -217,9 +224,11 @@ void MainScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
     if (mThemeBtn) wm->RemoveWidget(mThemeBtn);
     if (mAiQuickBtn) wm->RemoveWidget(mAiQuickBtn);
     if (mUpdateBtn) wm->RemoveWidget(mUpdateBtn);
+    if (mCreditsBtn) wm->RemoveWidget(mCreditsBtn);
     if (mOptMusicBtn) wm->RemoveWidget(mOptMusicBtn);
     if (mOptSfxBtn) wm->RemoveWidget(mOptSfxBtn);
     if (mOptSpeedBtn) wm->RemoveWidget(mOptSpeedBtn);
+    if (mOptShakeBtn) wm->RemoveWidget(mOptShakeBtn);
     if (mOptCloseBtn) wm->RemoveWidget(mOptCloseBtn);
 }
 
@@ -233,6 +242,10 @@ void MainScreen::RefreshOptionLabels() {
         mOptSpeedBtn->mLabel = (spd == 1) ? u"默认倍速：1x 标准"
                              : (spd == 2 ? u"默认倍速：2x 轻快" : u"默认倍速：3x 极速");
     }
+    if (mOptShakeBtn) {
+        bool shakeOn = ProfileMgr::Inst().mShakeEnabled;
+        mOptShakeBtn->mLabel = shakeOn ? u"屏幕震动：开启" : u"屏幕震动：关闭";
+    }
     if (mOptCloseBtn) mOptCloseBtn->mLabel = u"完成并返回";
 }
 
@@ -240,6 +253,7 @@ void MainScreen::LayoutWidgets() {
     if (!mMenuButtons[0]) return;
     const bool meow = MeowburgTheme::Inst().mEnabled;
     const bool hideMain = mShowingCredits || mShowOptionsModal;
+    mSecondaryTrayOn = false;
 
     auto& db = MetaDB::Inst();
     const Sexy::Rect& r28 = db.GetRect(0x28);
@@ -274,59 +288,83 @@ void MainScreen::LayoutWidgets() {
                         isPrimaryCta ? Sexy::Color(255, 255, 255, 255) : meowHiInk);
         };
 
-        // Flush-aligned modern editorial hierarchy on bottom-right (312px total width)
+        // Flush-aligned modern editorial hierarchy on bottom-right (312px total width).
+        // r33/wb23 focus pass: one primary only, and every rect keeps the column's right edge.
         int rightX = mWidth - 344;
         styleMeowBtn(mMenuButtons[0], "GREEN", fBtn, u"开始筑梦");
         mMenuButtons[0]->Resize(rightX, 462, 312, 74);
+        // Deepen the forest green ~15% on the image only (no asset edit, no neon shift): the
+        // warm-white label goes 3.93:1 -> ~5.1:1, still a matte forest capsule, not a highlight pill.
+        mMenuButtons[0]->mUseImageTint = true;
+        mMenuButtons[0]->mImageTint = Sexy::Color(219, 219, 219, 255);
         mMenuButtons[0]->mVisible = !hideMain;
 
-        styleMeowBtn(mAiQuickBtn, "AMBER", fBtn, u"   AI 随机喵镇");
-        mAiQuickBtn->Resize(rightX, 548, 312, 66);
+        styleMeowBtn(mAiQuickBtn, "AMBER", fBtn, u"   AI 随机新喵镇");
+        // 312x66 read as a second primary (0.89 of the CTA). 256x54 keeps the CTA's 4.73:1 capsule
+        // aspect, drops the area to 0.60 of it and preserves the midnight-teal fill plus the star.
+        mAiQuickBtn->Resize(rightX + 56, 548, 256, 54);
         mAiQuickBtn->mVisible = !hideMain;
 
-        styleMeowBtn(mMenuButtons[1], "CREAM", fBtn, u"声音与设置");
-        mMenuButtons[1]->Resize(rightX, 626, 150, 50);
+        styleMeowBtn(mMenuButtons[1], "CREAM", fBtn, u"声音与选项");
+        // Settings sits on the column's right edge now (was 162px short of it, i.e. 194px off the
+        // screen edge); the scrapbook tab takes the freed left slot instead.
+        mMenuButtons[1]->Resize(rightX + 162, 624, 150, 52);
         mMenuButtons[1]->mFontScale = 0.82f;
         mMenuButtons[1]->mVisible = !hideMain;
 
         styleMeowBtn(mMenuButtons[2], "CREAM", fBtn, u"制作手账");
-        mMenuButtons[2]->Resize(rightX + 162, 626, 150, 50);
+        mMenuButtons[2]->Resize(rightX, 624, 150, 52);
         mMenuButtons[2]->mFontScale = 0.82f;
         mMenuButtons[2]->mVisible = !hideMain;
+
+        // Cocoa contour plate behind both cream tabs: raises their 1.54:1 meadow contrast past
+        // 2.0:1 and gives the secondary row a tactile edge without touching the CTA column.
+        mSecondaryTray = Sexy::Rect(rightX, 608, 312, 88);
+        mSecondaryTrayOn = !hideMain;
 
         mMenuButtons[3]->mVisible = false;
 
         styleMeowBtn(mProfileBtn, "CREAM", fTxt, u"换称呼");
-        mProfileBtn->Resize(296, 672, 102, 44);
+        mProfileBtn->Resize(296, 666, 106, 52);
         mProfileBtn->mVisible = !hideMain;
 
         styleMeowBtn(mThemeBtn, "CREAM", fTxt, u"切换：经典奇迹版");
-        mThemeBtn->Resize(mWidth - 252, 20, 224, 48);
+        mThemeBtn->Resize(mWidth - 252, 18, 224, 52);
         styleMeowBtn(mUpdateBtn, "CREAM", fTxt, u"检查更新");
+        // The credits panel used to end on a text hint only; give it the same forest-green
+        // primary CTA as every other modal so the exit affordance is explicit.
+        int credW = 620, credH = 464;
+        int credX = (mWidth - credW) / 2, credY = (768 - credH) / 2;
+        styleMeowBtn(mCreditsBtn, "GREEN", fBtn, u"返回喵镇主菜单");
+        mCreditsBtn->Resize(credX + (credW - 320) / 2, credY + 340, 320, 58);
+        mCreditsBtn->mFontScale = 1.0f;
+        mCreditsBtn->mVisible = mShowingCredits;
 #if defined(__ANDROID__)
         mThemeBtn->mVisible = false;
         mUpdateBtn->Resize(mWidth - 188, 20, 160, 48);
         mUpdateBtn->mVisible = !hideMain;
 #else
         mThemeBtn->mVisible = !hideMain;
-        mUpdateBtn->Resize(mWidth - 420, 20, 156, 48);
+        mUpdateBtn->Resize(mWidth - 420, 18, 156, 52);
         mUpdateBtn->mVisible = !hideMain;
 #endif
 
-        // Options modal buttons
-        int mw = 480, mh = 410;
+        // Options modal buttons (five rows: music / sfx / speed / vibration / close)
+        int mw = 480, mh = 470;
         int mx = (mWidth - mw) / 2;
         int my = (768 - mh) / 2;
-        int obw = 320, obh = 60;
+        int obw = 328, obh = 56;
         int obx = mx + (mw - obw) / 2;
         styleMeowBtn(mOptMusicBtn, "CREAM", fBtn, u"");
         styleMeowBtn(mOptSfxBtn,   "CREAM", fBtn, u"");
-        styleMeowBtn(mOptSpeedBtn, "AMBER", fBtn, u"");
+        styleMeowBtn(mOptSpeedBtn, "CREAM", fBtn, u"");
+        styleMeowBtn(mOptShakeBtn, "CREAM", fBtn, u"");
         styleMeowBtn(mOptCloseBtn, "GREEN", fBtn, u"");
-        mOptMusicBtn->Resize(obx, my + 86,  obw, obh);
-        mOptSfxBtn->Resize(obx,   my + 158, obw, obh);
-        mOptSpeedBtn->Resize(obx, my + 230, obw, obh);
-        mOptCloseBtn->Resize(obx, my + 314, obw, obh);
+        mOptMusicBtn->Resize(obx, my + 96,  obw, obh);
+        mOptSfxBtn->Resize(obx,   my + 160, obw, obh);
+        mOptSpeedBtn->Resize(obx, my + 224, obw, obh);
+        mOptShakeBtn->Resize(obx, my + 288, obw, obh);
+        mOptCloseBtn->Resize(obx, my + 354, obw, obh);
     } else {
         auto* hdrFont = mRes->GetFont("FONT_HEADER");
         auto* btnFont = mRes->GetFont("FONT_BUTTON");
@@ -356,6 +394,9 @@ void MainScreen::LayoutWidgets() {
         ApplyButtonColors(mLabelAlpha);
         if (mAiQuickBtn) mAiQuickBtn->mVisible = false;
         if (mUpdateBtn) mUpdateBtn->mVisible = false;
+        // Classic has no credits CTA (HEAD parity); leaving the meow-only button at its default
+        // mVisible=true exposed a 0x0 ghost widget to the UI audit.
+        if (mCreditsBtn) mCreditsBtn->mVisible = false;
 
         mProfileBtn->SetFont(btnFont);
         mProfileBtn->mLabel = (db.GetArrayLen(0x2d9) > 4 && labels) ? labels[4] : u"更换";
@@ -415,11 +456,13 @@ void MainScreen::LayoutWidgets() {
     mOptMusicBtn->mVisible = mShowOptionsModal;
     mOptSfxBtn->mVisible   = mShowOptionsModal;
     mOptSpeedBtn->mVisible = mShowOptionsModal;
+    if (mOptShakeBtn) mOptShakeBtn->mVisible = meow && mShowOptionsModal;
     mOptCloseBtn->mVisible = mShowOptionsModal;
     if (mShowOptionsModal && mWidgetManager) {
         mWidgetManager->BringToFront(mOptMusicBtn);
         mWidgetManager->BringToFront(mOptSfxBtn);
         mWidgetManager->BringToFront(mOptSpeedBtn);
+        if (mOptShakeBtn) mWidgetManager->BringToFront(mOptShakeBtn);
         mWidgetManager->BringToFront(mOptCloseBtn);
     }
 }
@@ -854,10 +897,12 @@ void MainScreen::DrawMeowburgCredits(Sexy::Graphics* g) {
     g->SetColor(Sexy::Color(28, 18, 10, 155));
     g->FillRect(Sexy::Rect(0, 0, mWidth, 768));
 
-    int cw = 620, ch = 440;
+    int cw = 620, ch = 464;
     int cx = (mWidth - cw) / 2;
     int cy = (768 - ch) / 2;
     if (auto* panel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM")) {
+        // Two passes: one pass of the ~88% alpha paper let the village cat ghost through.
+        DrawNineSliceCard(g, panel, Sexy::Rect(cx, cy, cw, ch), 26);
         DrawNineSliceCard(g, panel, Sexy::Rect(cx, cy, cw, ch), 26);
     }
     auto* fHdr = mRes->GetFont("FONT_MEOW_HDR");
@@ -884,9 +929,14 @@ void MainScreen::DrawMeowburgCredits(Sexy::Graphics* g) {
     }
     if (fTxt) {
         g->SetFont(fTxt);
-        int a = 155 + (int)(90.0f * (0.5f + 0.5f * std::sin(mMeowAnimTime * 5.0f)));
-        g->SetColor(Sexy::Color(146, 84, 34, a));
-        g->DrawFittedString(u"— 点击屏幕任意位置返回主菜单 —", cx + 40, cw - 80, cy + ch - 34, 0, 4, 0.85f);
+        // QA measured 1.8:1 on the paper at the old alpha floor; the pulse now stays high and the
+        // ink is darker so the small hint clears the 4.5:1 line.
+        int a = 236 + (int)(19.0f * (0.5f + 0.5f * std::sin(mMeowAnimTime * 5.0f)));
+        g->SetColor(Sexy::Color(88, 48, 18, a));
+        // 置 is one of the dense glyphs the meow atlas renders as a solid block, so the
+        // meow credits hint uses 处 instead.
+        // Below the CTA: at cy+332 it collided with the last credit line.
+        g->DrawFittedString(u"— 点击屏幕任意处也可返回 —", cx + 40, cw - 80, cy + 424, 0, 4, 0.85f);
     }
 }
 
@@ -895,16 +945,18 @@ void MainScreen::DrawOptionsModal(Sexy::Graphics* g) {
     g->FillRect(Sexy::Rect(0, 0, mWidth, 768));
 
     if (MeowburgTheme::Inst().mEnabled) {
-        int mw = 480, mh = 410;
+        int mw = 480, mh = 470;
         int mx = (mWidth - mw) / 2;
         int my = (768 - mh) / 2;
         if (auto* panel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM")) {
+            // Double pass for the same reason as the board modals: the paper is ~88% alpha.
+            DrawNineSliceCard(g, panel, Sexy::Rect(mx, my, mw, mh), 24);
             DrawNineSliceCard(g, panel, Sexy::Rect(mx, my, mw, mh), 24);
         }
         if (auto* fHdr = mRes->GetFont("FONT_MEOW_HDR")) {
             g->SetFont(fHdr);
             g->SetColor(Sexy::Color(72, 40, 16, 255));
-            g->DrawFittedString(u"声音与游戏设置", mx + 30, mw - 60, my + 56, 0, 4, 0.85f);
+            g->DrawFittedString(u"声音与游戏选项", mx + 30, mw - 60, my + 70, 0, 4, 0.85f);
         }
     } else {
         int my = (768 - 430) / 2;
@@ -939,6 +991,19 @@ void MainScreen::Draw(Sexy::Graphics* g) {
 
     if (meow) {
         DrawMeowburgHome(g);
+        // r33/wb23: the two cream tabs used to float on the meadow at 1.54:1. This translucent
+        // cocoa plate (drawn from the cream capsule art, so the silhouette matches the pills) is
+        // the "deepened outline" that takes the secondary row past 2.0:1. Drawn before the button
+        // widgets, so it always stays behind them.
+        if (mSecondaryTrayOn && !mShowOptionsModal) {
+            if (auto* cream = mRes->GetImage("IMAGE_MEOW_BTN_CREAM")) {
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(68, 40, 18, 96));
+                DrawHorizontalPill(g, cream, mSecondaryTray);
+                g->SetColorizeImages(false);
+                g->SetColor(Sexy::Color(255, 255, 255, 255));
+            }
+        }
         if (mShowOptionsModal) {
             DrawOptionsModal(g);
         }
@@ -1149,6 +1214,16 @@ void MainScreen::ButtonDepress(int id) {
         mApp->mGameSpeedMul = (mApp->mGameSpeedMul == 1) ? 2 : (mApp->mGameSpeedMul == 2 ? 3 : 1);
         ProfileMgr::Inst().mGameSpeedMul = mApp->mGameSpeedMul;
         ProfileMgr::Inst().Save(mApp->mHeadless);
+        RefreshOptionLabels();
+    } else if (id == 26) {
+        mShowingCredits = false;
+        LayoutWidgets();
+    } else if (id == 25) {
+        auto& prof = ProfileMgr::Inst();
+        prof.mShakeEnabled = !prof.mShakeEnabled;
+        MeowburgTheme::Inst().mShakeEnabled = prof.mShakeEnabled;
+        if (!prof.mShakeEnabled) MeowburgTheme::Inst().mShakeTrauma = 0.0f;
+        prof.Save(mApp->mHeadless);
         RefreshOptionLabels();
     } else if (id == 24) {
         mShowOptionsModal = false;

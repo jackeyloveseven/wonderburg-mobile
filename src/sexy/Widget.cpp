@@ -14,8 +14,27 @@ ButtonWidget::ButtonWidget(int id, ButtonListener* listener)
     mColors[COLOR_BKG] = Color(0, 0, 0, 0);
 }
 
+void ButtonWidget::UpdateF(float frac) {
+    // Lightly damped spring so a tap reads as a real press with a tiny recoil.
+    const float target = mIsDown ? 1.0f : 0.0f;
+    const float h = 0.01f * std::max(0.01f, frac);
+    mPressVel += (-260.0f * (mPressPhase - target) - 26.0f * mPressVel) * h;
+    mPressPhase += mPressVel * h;
+    if (mPressPhase < -0.06f) { mPressPhase = -0.06f; mPressVel = 0.0f; }
+    if (mPressPhase > 1.08f) { mPressPhase = 1.08f; mPressVel = 0.0f; }
+}
+
 void ButtonWidget::Draw(Graphics* g) {
     if (!mVisible) return;
+
+    const bool squishing = std::fabs(mPressPhase) > 0.01f;
+    if (squishing) {
+        // Never changes the widget rect: only the painted art shrinks, so hit-testing
+        // and layout stay identical to the untouched v1.9.0 geometry.
+        const float s = 1.0f - 0.045f * mPressPhase;
+        g->PushState();
+        g->SetScale(s, s, mWidth * 0.5f, mHeight * 0.5f);
+    }
 
     if (!mFrameNoDraw) {
         Image* img = mButtonImage;
@@ -79,6 +98,10 @@ void ButtonWidget::Draw(Graphics* g) {
             g->SetColor(lblCol);
             g->DrawFittedString(mLabel, mTextOffsetX, mWidth, ty, mLabelJustify, 6, 0.55f);
         }
+    }
+
+    if (squishing) {
+        g->PopState();
     }
 }
 

@@ -6,3 +6,10 @@ android/local.properties
 *.tmp
 *.user
 .vs/
+
+# QA / iteration artifacts (not shipped)
+scratch/
+shots/
+backups/
+*.pyc
+__pycache__/

@@ -32,6 +32,17 @@ public:
 
     // CLI test automation
     bool mSelfTest = false;
+    bool mTimeLoad = false; // --timeload: print per-stage startup timings
+    bool mFastStart = false; // --faststart: force the deferred classic load for any screen
+    bool mEagerStart = false; // --eagerstart: keep the old eager load (for A/B measurement)
+    bool mHiddenWindow = false; // --hidden-window: run the real-time loop without showing it
+    int mFrameLimit = -1;       // --frames N: real-time loop runs N frames, then screenshots + quits
+    std::function<void()> mDeferredInit;
+    // Classic "Game" group loaded at first use instead of on frame 2 (see WonderburgApp):
+    // the task is run by the first screen transition that needs classic assets, with the
+    // HUD capsule below shown for one presented frame so the 1.15s decode is not a silent freeze.
+    std::function<void()> mClassicLoadTask;
+    bool mClassicLoadDone = false;
     std::string mScreenshotPath;
     std::string mStartScreen = "main";
     int mStartLevel = 0;
@@ -46,6 +57,8 @@ public:
     int mAspectW = 0, mAspectH = 0; // e.g., --aspect 20:9 for widescreen phone preview
     int mThemeArg = 0; // 1=--meowburg, -1=--classic
     bool mMultiTouchActive = false;
+    // Music volume parked while the window is unfocused/minimized (0 = nothing parked).
+    float mFocusedMusicVol = 0.0f;
 
     virtual ~SexyAppBase();
 
@@ -68,7 +81,15 @@ public:
     void Quit() { mRunning = false; }
     bool SaveScreenshotPNG(const std::string& path);
 
+    // QA: `resize:WxH` runs the real resize path (SDL_WINDOWEVENT_RESIZED -> OnWindowResized)
+    // under --headless. A bad size is logged and fails the run (exit 2), never skipped silently.
+    bool SimulateWindowResize(int w, int h);
+    int mResizeRejects = 0; // refused resize:WxH tokens this run
+
 protected:
+    // One dispatch for window events, shared by the real SDL event pump and the resize hook.
+    void HandleWindowEvent(const SDL_WindowEvent& wev);
+
     void WindowToLogical(int wx, int wy, int& lx, int& ly) const;
     void PresentToWindow();
     void DrawWidescreenBackdrop(int outW, int outH, float offX, float offY, float dstW, float dstH, float scale);

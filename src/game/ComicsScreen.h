@@ -30,6 +30,10 @@ public:
     bool KeyDown(int keyCode) override;
     void ButtonDepress(int id) override;
 
+    // Re-park 「跳过」 with the same paper-relative rule the constructor and UpdateF use.
+    // WonderburgApp::OnWindowResized calls this right after it re-centres the sheet.
+    void LayoutSkipButton();
+
 private:
     void Finish();
 };

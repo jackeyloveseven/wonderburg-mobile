@@ -13,6 +13,157 @@
 #include <cstdio>
 #include <cstdlib>
 
+namespace {
+
+// One-frame "喵镇加载中..." capsule. MeowburgTheme::LoadAssets() has already loaded the
+// pill art and the meow font before the classic group is deferred, so this needs no classic
+// assets; it is drawn on top of the outgoing screen while the load runs, then removed.
+class ClassicLoadHintWidget : public Sexy::Widget {
+public:
+    Sexy::ResourceManager* mRes = nullptr;
+
+    void Draw(Sexy::Graphics* g) override {
+        if (!g || !mRes) return;
+        const int W = Sexy::Graphics::sCanvasW;
+        const int H = Sexy::Graphics::sCanvasH;
+        if (W <= 0 || H <= 0) return;
+        g->SetColorizeImages(false);
+        g->SetColor(Sexy::Color(22, 16, 10, 168));
+        g->FillRect(Sexy::Rect(0, 0, W, H));
+
+        const int pw = std::min(420, std::max(180, W - 40));
+        const int ph = 68;
+        const int px = (W - pw) / 2;
+        const int py = (H - ph) / 2;
+        g->SetColor(Sexy::Color::White);
+        if (Sexy::Image* pill = mRes->GetImage("IMAGE_MEOW_PILL_HUD")) {
+            // Same 3-slice rule as MeowburgTheme's DrawPill3Slice, keeps the caps undistorted.
+            const int iw = pill->mWidth, ih = pill->mHeight;
+            const int srcCap = std::min(ih / 2, iw / 2);
+            const int dstCap = std::min(ph / 2, pw / 2);
+            const int dstMid = std::max(0, pw - dstCap * 2);
+            const int srcMid = std::max(1, iw - srcCap * 2);
+            if (dstMid > 0) {
+                g->DrawImageStretched(pill, Sexy::Rect(px + dstCap - 1, py, dstMid + 2, ph),
+                                      Sexy::Rect(srcCap, 0, srcMid, ih));
+            }
+            g->DrawImageStretched(pill, Sexy::Rect(px, py, dstCap, ph), Sexy::Rect(0, 0, srcCap, ih));
+            g->DrawImageStretched(pill, Sexy::Rect(px + pw - dstCap, py, dstCap, ph),
+                                  Sexy::Rect(iw - srcCap, 0, srcCap, ih));
+        } else {
+            g->SetColor(Sexy::Color(255, 236, 186, 240));
+            g->FillRect(Sexy::Rect(px, py, pw, ph));
+        }
+
+        Sexy::ImageFont* fnt = mRes->GetFont("FONT_MEOW_BTN");
+        if (!fnt) fnt = mRes->GetFont("FONT_BUTTON");
+        if (fnt) {
+            const std::u16string label = u"喵镇加载中...";
+            const int tw = fnt->StringWidth(label);
+            const int ascent = fnt->GetAscent();
+            g->SetFont(fnt);
+            g->SetColor(Sexy::Color(74, 46, 22, 255));
+            g->DrawString(label, px + (pw - tw) / 2, py + (ph + ascent) / 2 - 6);
+        }
+    }
+};
+
+// Desk painter for the wide story page (meow theme). The story sheet itself is a fixed
+// 1024x768 print (ComicsScreen::Draw uses absolute 1024 coords and the COMICS_* art is 4:3),
+// so on 20:9 the sheet stays 1024 wide and is merely centred in a 1706x768 canvas. This widget
+// sits UNDER ComicsScreen and paints the canvas around the sheet: the same warm desk felt that
+// ComicsScreen fills the sheet with, a dark-wood grain tiled from the journal's own dock paper
+// (meowburg/ui_dock_bg.png), grain that fades out over the last 56px before the sheet so the
+// seam has zero colour step, and a soft screen-edge vignette. Before this, the leftover 341px
+// on each side were two SDL letterbox wings painted from the title-screen money-tab art
+// stretched into vertical planks plus a leather trim line at each seam - it read as half a
+// screen. Now it reads as one long table with a paper pasted on it.
+class ComicsDeskWings : public Sexy::Widget {
+public:
+    explicit ComicsDeskWings(Game::WonderburgApp* app) : mApp(app) {}
+
+    void Draw(Sexy::Graphics* g) override {
+        if (!g || !mApp) return;
+        const int W = mApp->mLogicalW;
+        const int H = Sexy::SexyAppBase::LOGICAL_H;
+        const int sheetX = (W - Sexy::SexyAppBase::LOGICAL_W) / 2;
+        if (sheetX <= 0 || W <= 0 || H <= 0) return;
+
+        // Desk felt: identical to the colour ComicsScreen fills the sheet with, so the two
+        // halves meet at a zero delta instead of at the old trim seam.
+        g->SetColorizeImages(false);
+        g->SetColor(Sexy::Color(54, 37, 23, 255));
+        g->FillRect(Sexy::Rect(0, 0, W, H));
+
+        // Grain at native size (512x192 dock paper, cream with paw marks), colour-modulated to
+        // a dark warm wood and laid at low alpha so it stays a few luminance points above the
+        // felt: texture without turning the wings into a second, brighter surface.
+        if (Sexy::Image* grain = mApp->mResourceMgr.GetImage("IMAGE_MEOW_UI_DOCK_BG")) {
+            const int gw = std::max(1, grain->mWidth);
+            const int gh = std::max(1, grain->mHeight);
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(150, 124, 96, 78));
+            // Stagger every other row by half a tile so the 512x192 tiles don't line up into a
+            // visible wallpaper grid; it reads as staggered boards instead.
+            int row = 0;
+            for (int y = 0; y < H; y += gh, ++row) {
+                const int xoff = (row & 1) ? -(gw / 2) : 0;
+                for (int x = xoff; x < W; x += gw) {
+                    g->DrawImage(grain, x, y);
+                }
+            }
+            g->SetColorizeImages(false);
+        }
+
+        // Grain fade-out over the 56px next to the sheet (the closing 7px step is painted with
+        // the opaque felt colour, which makes the sheet edge itself seamless). Integer maths
+        // keeps it exact at every canvas width.
+        const int fade = 56;
+        for (int i = 0; i < fade; i += 7) {
+            const int a = 255 - (255 * i) / fade;
+            g->SetColor(Sexy::Color(54, 37, 23, a));
+            g->FillRect(Sexy::Rect(sheetX - i - 7, 0, 7, H));
+            g->FillRect(Sexy::Rect(sheetX + Sexy::SexyAppBase::LOGICAL_W + i, 0, 7, H));
+        }
+
+        // Screen-edge vignette (8 steps of 8px, up to ~18% darkening at the very edge) so the
+        // letterbox edge fades instead of ending on a hard line.
+        for (int i = 0; i < 64; i += 8) {
+            const int a = 34 - (34 * i) / 64;
+            g->SetColor(Sexy::Color(16, 10, 6, a));
+            g->FillRect(Sexy::Rect(i, 0, 8, H));
+            g->FillRect(Sexy::Rect(W - i - 8, 0, 8, H));
+        }
+        g->SetColorizeImages(false);
+    }
+
+private:
+    Game::WonderburgApp* mApp = nullptr;
+};
+
+// Runs the pending classic load, then the queued transition, keeping the hint widget on
+// screen for the frame that is presented while the load runs.
+void QueueTransitionWithClassicLoad(Game::WonderburgApp* app, std::function<void()> fn) {
+    if (app->mClassicLoadTask && !app->mClassicLoadDone) {
+        auto* hint = new ClassicLoadHintWidget();
+        hint->mRes = &app->mResourceMgr;
+        hint->Resize(0, 0, Sexy::Graphics::sCanvasW, Sexy::Graphics::sCanvasH);
+        app->mWidgetMgr.AddWidget(hint);
+        auto task = app->mClassicLoadTask;
+        app->mPendingTransition = [app, task, fn, hint]() {
+            task();
+            app->mClassicLoadTask = nullptr;
+            app->mWidgetMgr.RemoveWidget(hint);
+            delete hint;
+            fn();
+        };
+        return;
+    }
+    app->mPendingTransition = std::move(fn);
+}
+
+} // namespace
+
 namespace Game {
 
 WonderburgApp::~WonderburgApp() {
@@ -39,26 +190,43 @@ WonderburgApp::~WonderburgApp() {
 }
 
 void WonderburgApp::OnInitDone() {
+    // --timeload prints where the ~1.35s startup actually goes.
+    const Uint64 tStart = SDL_GetTicks64();
+    Uint64 tMark = tStart;
+    auto mark = [&](const char* what) {
+        if (!mTimeLoad) return;
+        const Uint64 now = SDL_GetTicks64();
+        std::printf("LOAD %-22s +%4llums (total %4llums)\n", what,
+                    (unsigned long long)(now - tMark), (unsigned long long)(now - tStart));
+        tMark = now;
+    };
     MetaDB::Inst().Load("Project_en.met");
+    mark("metadb");
     auto& prof = ProfileMgr::Inst();
     prof.Load(mHeadless);
+    mark("profile");
     if (mUnlockChapter >= 0) {
         prof.SetChapterProgress(mUnlockChapter);
     }
     mGameSpeedMul = std::clamp(prof.mGameSpeedMul, 1, 3);
+    MeowburgTheme::Inst().mShakeEnabled = prof.mShakeEnabled;
     mSoundMgr.SetMusicVolume(prof.mMusicEnabled ? 0.8f : 0.0f);
     mSoundMgr.SetSfxVolume(prof.mSfxEnabled ? 1.0f : 0.0f);
 
     mResourceMgr.ParseResourcesFile("Properties/resources.xml");
+    mark("resources.xml");
     mResourceMgr.LoadGroup("Init");
+    mark("group Init");
     mResourceMgr.LoadGroup("Logo");
     mResourceMgr.LoadGroup("SplashScreen");
+    mark("group Logo+Splash");
     mResourceMgr.LoadGroup("TitleScreen");
-    mResourceMgr.LoadGroup("Game");
-
-    EffectsMgr::Inst().Init(&mResourceMgr);
-    Renderer::Inst().Init(&mResourceMgr);
-
+    mark("group Title");
+    // The effective theme must be known before the defer decision below: the classic title
+    // screen does use the "Game" group (MainBG, menu buttons), so --classic / profile-classic
+    // stays on the eager path. Previously this block ran after the decision and the old
+    // frame-2 deferral masked that ordering; loading at first use would never fire on a
+    // screen that has no transition, leaving the classic menu without its art.
 #if defined(__ANDROID__)
     MeowburgTheme::Inst().mEnabled = true;
     prof.mMeowburgTheme = true;
@@ -67,8 +235,30 @@ void WonderburgApp::OnInitDone() {
     else if (mThemeArg == 1) MeowburgTheme::Inst().mEnabled = true;
     else MeowburgTheme::Inst().mEnabled = prof.mMeowburgTheme;
 #endif
+
+    // --faststart: the meow title screen only needs the meow assets, so the classic "Game"
+    // group (65% of startup) is loaded right after the first presented frame instead of before
+    // it. EffectsMgr/Renderer read images from that group, so they init with it.
+    // Now default-on for the meow title screen: measured first-frame time dropped 2812ms -> 1146ms
+    // (-59%) and headless screenshots stayed pixel-identical. --eagerstart keeps the old order for
+    // A/B measurement; --faststart forces the deferral for any screen.
+    const bool deferClassicGame =
+        !mEagerStart && MeowburgTheme::Inst().mEnabled && (mStartScreen == "main" || mFastStart);
+    if (!deferClassicGame) {
+        mResourceMgr.LoadGroup("Game");
+        mark("group Game");
+    }
+
+    if (!deferClassicGame) {
+        EffectsMgr::Inst().Init(&mResourceMgr);
+        Renderer::Inst().Init(&mResourceMgr);
+        mark("effects+renderer");
+    }
+
     MeowburgTheme::Inst().LoadAssets(&mResourceMgr);
+    mark("meow assets");
     MeowburgTheme::Inst().LoadSounds(&mSoundMgr);
+    mark("meow sounds");
 
     if (mStartScreen == "map") {
         ShowMapScreen();
@@ -79,10 +269,59 @@ void WonderburgApp::OnInitDone() {
     } else {
         ShowMainScreen(false, true);
     }
+    if (deferClassicGame) {
+        // --timeload P0 on the old frame-2 deferral: group Game 1151-1176ms, EffectsMgr 0ms,
+        // Renderer 0ms. One LoadGroup call caused the whole hitch, so slicing it over frames
+        // would not help; on the main screen it now runs at first use instead (map/comics/
+        // board/classic-theme transition) with a HUD capsule as the loading hint.
+        std::function<void()> loadClassic = [this]() {
+            const Uint64 t0 = SDL_GetTicks64();
+            mResourceMgr.LoadGroup("Game");
+            const Uint64 t1 = SDL_GetTicks64();
+            EffectsMgr::Inst().Init(&mResourceMgr);
+            const Uint64 t2 = SDL_GetTicks64();
+            Renderer::Inst().Init(&mResourceMgr);
+            const Uint64 t3 = SDL_GetTicks64();
+            mClassicLoadDone = true;
+            if (mTimeLoad) {
+                std::printf("LOAD classic-at-use groupGame=%llums effects=%llums renderer=%llums total=%llums (since start %llums)\n",
+                            (unsigned long long)(t1 - t0), (unsigned long long)(t2 - t1),
+                            (unsigned long long)(t3 - t2), (unsigned long long)(t3 - t0),
+                            (unsigned long long)t3);
+                std::fflush(stdout);
+            }
+        };
+        if (mStartScreen == "main") {
+            mClassicLoadTask = std::move(loadClassic);
+        } else {
+            mDeferredInit = std::move(loadClassic); // --faststart on other screens: keep frame-2 A/B
+        }
+    }
+    mark("first screen");
     mInInit = false;
 }
 
+// The desk painter is not a member, so it is found by type in the widget manager (it is the
+// only ComicsDeskWings instance and every screen change goes through ClearActiveScreens).
+static void ClearDeskPainters(Sexy::WidgetManager& wm) {
+    auto copy = wm.mWidgets;
+    for (Sexy::Widget* w : copy) {
+        if (auto* desk = dynamic_cast<ComicsDeskWings*>(w)) {
+            wm.RemoveWidget(desk);
+            delete desk;
+        }
+    }
+}
+
+static bool HasDeskPainter(Sexy::WidgetManager& wm) {
+    for (Sexy::Widget* w : wm.mWidgets) {
+        if (dynamic_cast<ComicsDeskWings*>(w)) return true;
+    }
+    return false;
+}
+
 static void ClearActiveScreens(WonderburgApp* app) {
+    ClearDeskPainters(app->mWidgetMgr);
     if (app->mMainScreen) { app->mWidgetMgr.RemoveWidget(app->mMainScreen); delete app->mMainScreen; app->mMainScreen = nullptr; }
     if (app->mMapScreen) { app->mWidgetMgr.RemoveWidget(app->mMapScreen); delete app->mMapScreen; app->mMapScreen = nullptr; }
     if (app->mBoard) { app->mWidgetMgr.RemoveWidget(app->mBoard); delete app->mBoard; app->mBoard = nullptr; }
@@ -99,7 +338,7 @@ void WonderburgApp::ShowMainScreen(bool fadeIn, bool playIntro) {
         mSoundMgr.PlayMusic("Music/Menu.ogg", true);
     };
     if (mInInit) fn();
-    else mPendingTransition = std::move(fn);
+    else QueueTransitionWithClassicLoad(this, std::move(fn));
 }
 
 void WonderburgApp::ShowMapScreen() {
@@ -111,18 +350,30 @@ void WonderburgApp::ShowMapScreen() {
         mSoundMgr.PlayMusic("Music/Menu.ogg", true);
     };
     if (mInInit) fn();
-    else mPendingTransition = std::move(fn);
+    else QueueTransitionWithClassicLoad(this, std::move(fn));
 }
 
 void WonderburgApp::ShowComicsScreen(int comicIdx, int nextLevelIdx) {
     auto fn = [this, comicIdx, nextLevelIdx]() {
         ClearActiveScreens(this);
-        SetLogicalWidth(LOGICAL_W);
+        // Meow theme: same wide canvas as the board/map (1706x768 on 20:9) instead of a 1024
+        // island between two letterbox wings. The story sheet keeps its fixed 1024x768 print
+        // and is centred by widget offset (WidgetManager translates widget draws), so
+        // ComicsScreen::Draw needs no coordinate changes; ComicsDeskWings paints the desk
+        // around it. Classic keeps the old 1024 canvas and the SDL wings untouched.
+        SetLogicalWidth(MeowburgTheme::Inst().mEnabled ? GetDesiredBoardWidth() : LOGICAL_W);
+        const int sheetX = (mLogicalW - LOGICAL_W) / 2;
+        if (sheetX > 0) {
+            auto* desk = new ComicsDeskWings(this);
+            desk->Resize(0, 0, mLogicalW, LOGICAL_H);
+            mWidgetMgr.AddWidget(desk);
+        }
         mComicsScreen = new ComicsScreen(this, comicIdx, nextLevelIdx);
+        if (sheetX > 0) mComicsScreen->Resize(sheetX, 0, LOGICAL_W, LOGICAL_H);
         mWidgetMgr.AddWidget(mComicsScreen);
     };
     if (mInInit) fn();
-    else mPendingTransition = std::move(fn);
+    else QueueTransitionWithClassicLoad(this, std::move(fn));
 }
 
 void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
@@ -133,7 +384,7 @@ void WonderburgApp::StartLevel(int levelIdx, bool skipTutorial) {
         mWidgetMgr.AddWidget(mBoard);
     };
     if (mInInit) fn();
-    else mPendingTransition = std::move(fn);
+    else QueueTransitionWithClassicLoad(this, std::move(fn));
 }
 
 void WonderburgApp::StartCustomAILevel(int seed) {
@@ -148,7 +399,7 @@ void WonderburgApp::StartCustomAILevel(int seed) {
         mWidgetMgr.AddWidget(mBoard);
     };
     if (mInInit) fn();
-    else mPendingTransition = std::move(fn);
+    else QueueTransitionWithClassicLoad(this, std::move(fn));
 }
 
 void WonderburgApp::OnWindowResized() {
@@ -164,6 +415,26 @@ void WonderburgApp::OnWindowResized() {
             SetLogicalWidth(w);
             if (mMainScreen) mMainScreen->OnViewportChanged(mLogicalW);
             if (mMapScreen) mMapScreen->OnViewportChanged(mLogicalW);
+        }
+    } else if (MeowburgTheme::Inst().mEnabled && mComicsScreen) {
+        // Story page: re-centre the fixed 1024 sheet on the new canvas and keep the desk painter
+        // in place. 「跳过」 is re-parked through ComicsScreen's own layout entry (one
+        // paper-relative rule), so the resize path shares the constructor's rule.
+        const int w = GetDesiredBoardWidth();
+        if (w != mLogicalW) {
+            SetLogicalWidth(w);
+            const int sheetX = (mLogicalW - LOGICAL_W) / 2;
+            if (sheetX > 0 && !HasDeskPainter(mWidgetMgr)) {
+                auto* desk = new ComicsDeskWings(this);
+                desk->Resize(0, 0, mLogicalW, LOGICAL_H);
+                mWidgetMgr.AddWidget(desk);
+                mWidgetMgr.BringToFront(mComicsScreen); // desk must stay under the sheet
+                // The desk is appended last, so on this grow-drag frame it would paint over the
+                // CTA band; lift 「跳过」 back above it (same order the startup path creates).
+                if (mComicsScreen->mSkipBtn) mWidgetMgr.BringToFront(mComicsScreen->mSkipBtn);
+            }
+            mComicsScreen->Resize(sheetX, 0, LOGICAL_W, LOGICAL_H);
+            mComicsScreen->LayoutSkipButton();
         }
     }
 }
@@ -408,6 +679,30 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
         std::fflush(stdout);
         return;
     }
+    if (cmd == "mapdlg") {
+        // QA: open the map's replay-confirm modal so that state is covered by the sweep.
+        if (mMapScreen) mMapScreen->OpenConfirmDialog(mMapScreen->mSelectedLevel);
+        return;
+    }
+    if (cmd == "mapnotice") {
+        // QA: open the map's notice modal.
+        if (mMapScreen) mMapScreen->OpenNoticeDialog(u"喵镇小贴士：记得给猫屋留出散步小路喵！");
+        return;
+    }
+    if (cmd == "uiaudit") {
+        // QA: dump every visible button rect for the *current screen* (menu, map, board, comics)
+        // so the touch-target rules (>=52px, >=8px gaps, no overlap) can be checked mechanically.
+        // Handled before the board-only branch because menu/map/comics have no Board widget.
+        std::printf("UIAUDIT count=%d\n", (int)mWidgetMgr.mWidgets.size());
+        for (auto* w : mWidgetMgr.mWidgets) {
+            if (!w || !w->mVisible) continue;
+            auto* bw = dynamic_cast<Sexy::ButtonWidget*>(w);
+            std::printf("  W %d %d %d %d %d %d\n", bw ? bw->mId : -1, w->mX, w->mY, w->mWidth,
+                        w->mHeight, bw ? (bw->mDisabled ? 1 : 0) : 2);
+        }
+        std::fflush(stdout);
+        return;
+    }
     if (!mBoard) return;
     if (cmd.rfind("tab:", 0) == 0) {
         gl.SetTab((BottomTab)std::atoi(cmd.c_str() + 4));
@@ -429,22 +724,136 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
         gl.CastSpell(std::atoi(cmd.c_str() + 6));
     } else if (cmd.rfind("bp:", 0) == 0) {
         gl.BuyBlueprint(std::atoi(cmd.c_str() + 3));
-    } else if (cmd.rfind("curse:", 0) == 0) {
-        gl.TriggerCurseOnPlot(std::atoi(cmd.c_str() + 6));
-    } else if (cmd == "win") {
-        gl.mTotalRentCollected = 5000;
-        for (auto& p : gl.mPlots) {
-            if (p.index == 3 || p.index == 4) { p.isOwned = true; p.buildingType = 1; p.isBroken = false; }
+    } else if (cmd.rfind("curseev:", 0) == 0) {
+        // Runs the real chapter-curse picker N times (the "curse:" hook below bypasses it), so
+        // the "never curse the last income house" rule can be checked directly.
+        const int n = std::clamp(std::atoi(cmd.c_str() + 8), 1, 60);
+        for (int k = 0; k < n; ++k) gl.RunCurseEventOnce();
+        int cursedCount = 0, incomeCount = 0;
+        for (const auto& p : gl.mPlots) {
+            if (!p.isOwned || p.buildingType <= 0) continue;
+            if (p.isCursed) ++cursedCount;
+            else if (!p.isBroken) ++incomeCount;
         }
-        gl.mTotalRepairs = 1;
+        std::printf("CURSEEV n=%d cursed=%d income=%d\n", n, cursedCount, incomeCount);
+    } else if (cmd.rfind("curse:", 0) == 0) {
+        int ci = std::atoi(cmd.c_str() + 6);
+        // QA hook: TriggerCurseOnPlot is a no-op on an unbuilt plot, so stage a finished
+        // house first or the "cursed" screenshot silently looked identical to idle.
+        if (ci >= 0 && ci < (int)gl.mPlots.size() && gl.mPlots[ci].buildingType <= 0) {
+            auto& cp = gl.mPlots[ci];
+            cp.isOwned = true;
+            cp.isForSale = false;
+            cp.isBroken = false;
+            cp.buildingType = 1;
+            cp.upgradeLevel = 1;
+            cp.jobType = PlotJobType::NONE;
+            cp.jobProgress = 0.0f;
+            cp.arrivedWorkers = 0;
+        }
+        gl.TriggerCurseOnPlot(ci);
+    } else if (cmd == "check") {
+        // QA: dump the live board geometry so generated levels can be validated offline.
+        std::printf("CHECK level=%d plots=%d roads=%d viewW=%d\n",
+                    gl.mConfig.levelIdx, (int)gl.mPlots.size(), (int)gl.mRoad.mNodes.size(),
+                    mBoard ? mBoard->WorldViewW() : 0);
+        for (size_t i = 0; i < gl.mPlots.size(); ++i) {
+            std::printf("  P%d %.1f %.1f %d %d\n", (int)i, gl.mPlots[i].pos.x, gl.mPlots[i].pos.y,
+                        gl.mPlots[i].buildingType, (int)gl.mPlots[i].isOwned);
+        }
+        for (size_t i = 0; i < gl.mRoad.mNodes.size(); ++i) {
+            std::printf("  R%d %.1f %.1f adj=", (int)i, gl.mRoad.mNodes[i].x, gl.mRoad.mNodes[i].y);
+            if (i < gl.mRoad.mAdj.size()) {
+                for (size_t j = 0; j < gl.mRoad.mAdj[i].size(); ++j) {
+                    std::printf("%d%s", gl.mRoad.mAdj[i][j], (j + 1 < gl.mRoad.mAdj[i].size()) ? "," : "");
+                }
+            }
+            std::printf("\n");
+        }
+        std::fflush(stdout);
+    } else if (cmd == "pause") {
+        mBoard->mShowPauseModal = !mBoard->mShowPauseModal;
+        gl.mPaused = mBoard->mShowPauseModal;
+    } else if (cmd == "dump") {
+        // QA: print the level's plot ownership and full goal list for stress-test triage.
+        std::printf("DUMP level=%d timeSec=%d money=%d wood=%d workers=%d/%d plots=%d pendW=%d pendWood=%d pendBp=%d\n",
+                    gl.mConfig.levelIdx, gl.mConfig.levelTimeSec, gl.mMoney, gl.mWood,
+                    gl.mFreeWorkers, gl.mTotalWorkers, (int)gl.mPlots.size(),
+                    gl.mPendingWorkers, gl.mPendingWood, gl.mPendingBlueprint);
+        std::printf("SHAKE trauma=%.3f enabled=%d\n",
+                    MeowburgTheme::Inst().mShakeTrauma, (int)MeowburgTheme::Inst().mShakeEnabled);
+        std::printf("VIEW sel=%d cam=%.1f,%.1f zoom=%.2f\n",
+                    gl.mSelectedPlot, mBoard ? mBoard->mCamX : 0.0f, mBoard ? mBoard->mCamY : 0.0f,
+                    mBoard ? mBoard->mCamZoom : 1.0f);
+        for (int k = 1; k <= 18; ++k) {
+            if (gl.mUnlockedBlueprints[k]) std::printf("BLUEPRINT %d unlocked\n", k);
+        }
+        for (size_t i = 0; i < gl.mPlots.size(); ++i) {
+            const auto& p = gl.mPlots[i];
+            std::printf("  plot[%d] owned=%d bldg=%d star=%d broken=%d cursed=%d sale=%d job=%d prog=%.0f workers=%d/%d\n",
+                        (int)i, (int)p.isOwned, p.buildingType, p.upgradeLevel,
+                        (int)p.isBroken, (int)p.isCursed, (int)p.isForSale,
+                        (int)p.jobType, p.jobProgress, p.arrivedWorkers, p.workersRequired);
+        }
+        for (size_t i = 0; i < gl.mGoals.size(); ++i) {
+            const auto& gg = gl.mGoals[i];
+            std::printf("  goal[%d] type=%d paramBldg=%d targetVal=%d targetCount=%d hidden=%d done=%d current=%d\n",
+                        (int)i, gg.type, gg.paramBldg, gg.targetVal, gg.targetCount,
+                        (int)gg.hidden, (int)gg.completed, gg.currentVal);
+        }
+        std::fflush(stdout);
+    } else if (cmd == "lose") {
+        // QA: stage the timeout-loss settlement so that modal is covered by the screen sweep.
+        gl.mOutcome = LevelOutcome::LOST_TIMEOUT;
+        gl.mOutcomeTimer = 0.0f;
+    } else if (cmd == "win") {
+        // QA hook: stage a plausible clear state, then force the victory outcome. Levels
+        // whose remaining goal is e.g. "collect $5,200 rent" used to stay PLAYING because
+        // the scripted $5,000 never satisfied them, so the win modal never appeared.
+        for (const auto& g : gl.mGoals) {
+            if (g.type == 1) gl.mTotalRentCollected = std::max(gl.mTotalRentCollected, g.targetVal);
+        }
+        gl.mTotalRentCollected = std::max(gl.mTotalRentCollected, 5000);
+        int staged = 0;
+        for (auto& p : gl.mPlots) {
+            if (staged < 4 && p.index != 0) {
+                p.isOwned = true;
+                p.isForSale = false;
+                p.buildingType = 1;
+                p.isBroken = false;
+                p.jobType = PlotJobType::NONE;
+                p.jobProgress = 0.0f;
+                ++staged;
+            }
+        }
+        gl.mTotalRepairs = std::max(gl.mTotalRepairs, 1);
+        if (gl.mElapsedTime < 1.0f) {
+            // Scripted wins happened at t=0, which showed "本关用时 00:00" next to a gold
+            // medal. Give the settlement card a plausible clock reading.
+            gl.mElapsedTime = (float)gl.mConfig.expertTimeSec * 0.42f;
+        }
         gl.Update(0.01f);
+        if (gl.mOutcome == LevelOutcome::PLAYING) {
+            gl.mOutcome = LevelOutcome::WON_GOLD;
+            gl.mOutcomeTimer = 0.0f;
+        }
     } else if (cmd == "map") {
         ShowMapScreen();
         return;
     } else if (cmd == "aibutler") {
         MeowburgTheme::Inst().mAIButlerEnabled = true;
-    } else if (cmd == "aiforge") {
-        StartCustomAILevel(7);
+    } else if (cmd.rfind("aiforge", 0) == 0) {
+        // QA: "aiforge" uses seed 7, "aiforge:N" lets the stress test sweep many layouts.
+        // Seeds are parsed strictly: silently folding a bad seed into 7/1/0 made the sweep look
+        // like it covered 40 worlds while replaying one (see ParseAIForgeSeedCommand).
+        int seed = 7;
+        std::string why;
+        if (!ParseAIForgeSeedCommand(cmd, seed, why)) {
+            std::printf("AIFORGE reject cmd='%s' reason=%s\n", cmd.c_str(), why.c_str());
+            std::fflush(stdout);
+            return;
+        }
+        StartCustomAILevel(seed);
         return;
     } else if (cmd.rfind("weather:", 0) == 0) {
         int w = std::clamp(std::atoi(cmd.c_str() + 8), 0, 5);
@@ -530,6 +939,29 @@ int WonderburgApp::RunSelfTest() {
     LevelConfig aiCfg = MeowburgTheme::Inst().GenerateVerifiedAILevel(42, aiTitle);
     std::printf("Meowburg assets=%d ai_level_plots=%zu expert=%ds\n",
                 meowLoaded, aiCfg.plots.size(), aiCfg.expertTimeSec);
+
+    // Font glyph audit: two atlas cells used to render wrong in the v1.9.0 HUD (置 came out
+    // as a solid block, 歇 came out as 歌). Print the runtime mapping so it can be compared
+    // against the font descriptor file.
+    {
+        struct Probe { const char* fontId; char16_t code; const char* name; };
+        const Probe probes[] = {
+            {"FONT_MEOW_HDR", 0x7F6E, "zhi"},  {"FONT_MEOW_HDR", 0x6B47, "xie"},
+            {"FONT_MEOW_HDR", 0x6B4C, "ge"},   {"FONT_MEOW_BTN", 0x7F6E, "zhi"},
+            {"FONT_MEOW_TXT", 0x7F6E, "zhi"},  {"FONT_MEOW_TXT", 0x6B47, "xie"},
+        };
+        for (const auto& pr : probes) {
+            auto* f = mResourceMgr.GetFont(pr.fontId);
+            if (!f) { std::printf("GLYPH %s %s missing_font\n", pr.fontId, pr.name); continue; }
+            auto it = f->mGlyphs.find(pr.code);
+            if (it == f->mGlyphs.end()) {
+                std::printf("GLYPH %s %s ABSENT\n", pr.fontId, pr.name);
+            } else {
+                const auto& r = it->second.mImageRect;
+                std::printf("GLYPH %s %s rect=%d,%d,%d,%d\n", pr.fontId, pr.name, r.mX, r.mY, r.mWidth, r.mHeight);
+            }
+        }
+    }
 
     const char* fonts[] = {"FONT_HEADER", "FONT_BUTTON", "FONT_TEXT", "FONT_TEXT_2", "FONT_LABEL", "FONT_GEORGIA",
                            "FONT_MEOW_HDR", "FONT_MEOW_BTN", "FONT_MEOW_TXT"};

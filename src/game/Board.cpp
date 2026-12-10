@@ -91,6 +91,14 @@ static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy
     return b;
 }
 
+// Meowburg 主题在 4:3（1024 逻辑宽）上也走宽屏 HUD 排版，所以 "meow 开启" 与
+// "mWidth >= 1180" 合成同一个判断：Board.cpp 里所有 meow 宽屏/窄屏的取舍只认这一处。
+// 【恢复 meow 的 4:3 窄屏排版】只改本函数（去掉 mEnabled 项即回到纯比例判断），
+// 再按 LayoutHudWidgets() 里 "meow-narrow 恢复点" 注释补回 3 处尺寸覆盖。
+inline bool IsMeowWideHud(const Board& b) {
+    return MeowburgTheme::Inst().mEnabled || b.IsWideLayout();
+}
+
 } // namespace
 
 Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelConfig* customCfg)
@@ -137,12 +145,19 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelCon
 
         mMenuBtn = MakeStyledBtn(BTN_MENU, this, fntBtn, u"暂停菜单", cN, cO, cD, true);
         mSkipTutBtn = MakeStyledBtn(BTN_SKIP_TUTORIAL, this, fntBtn, u"跳过教学", aN, aO, aD, true);
+        // Midnight-teal pill + coffee ink measured 1.29:1; every other teal pill uses cream ink.
+        mSkipTutBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color(255, 253, 246, 255));
+        mSkipTutBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 255, 255));
         mSkipTutBtn->mVisible = GameLogic::Inst().mTutorial.active;
 
         mZoomBtn = MakeStyledBtn(BTN_ZOOM_TOGGLE, this, fntBtn, u"全景视野", cN, cO, cD, true);
         mSpeedBtn = MakeStyledBtn(BTN_SPEED_TOGGLE, this, fntBtn, initSpdLbl, cN, cO, cD, true);
 
         mQuickActBtn = MakeStyledBtn(BTN_QUICK_ACT, this, fntBtn, u"", gN, gO, gD, true);
+        // Coloured CTA pill: white ink (the darkInk flag left coffee text on dark green at
+        // roughly 2.3:1 contrast).
+        mQuickActBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color(255, 253, 246, 255));
+        mQuickActBtn->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 255, 255));
         mQuickActBtn->mVisible = false;
 
         mAiButlerBtn = MakeStyledBtn(BTN_AI_BUTLER, this, fntBtn,
@@ -819,15 +834,23 @@ void Board::RebuildActionButtons() {
     }
     if (meow && !mActionBtns.empty()) {
         int n = (int)mActionBtns.size();
-        if (IsWideLayout()) {
-            int areaL = meow ? 360 : 502;
-            int areaR = meow ? (mWidth - 154) : (mWidth - 160);
+        // 外层已保证 meow==true，meow 主题恒走宽布局，故原 "IsWideLayout() || meow" 恒真：
+        // 其 4:3 窄屏 else（areaL=208 / areaR=826 / cardY=636 / 卡宽 74..110）不可达，已删除。
+        // 【恢复 4:3 窄屏】只改匿名命名空间的 IsMeowWideHud() 单点。
+        if (IsMeowWideHud(*this)) {
+            int areaL = 360;
+            // Keep a 12px breathing gap to the bottom-right AI 喵管家 button (mWidth - 164).
+            int areaR = mWidth - 176;
             int availW = std::max(200, areaR - areaL);
             int gapW = 12;
             int maxCardW = std::max(72, (availW - gapW * (n - 1)) / std::max(1, n));
             int nw = std::clamp(maxCardW, 82, 126);
+            if (n * nw + (n - 1) * gapW > availW) {
+                // 4:3 docks six cards in ~490px: shrink rather than run under the HUD.
+                nw = std::max(64, (availW - gapW * (n - 1)) / std::max(1, n));
+            }
             int nh = 124;
-            int cardY = meow ? 626 : 621;
+            int cardY = 626;
             if (n == 1 && mActionBtns[0].id == BTN_CANCEL_ORDER) {
                 int barW = std::clamp(availW - nw - 64, 200, 380);
                 int groupW = barW + 18 + nw;
@@ -854,24 +877,6 @@ void Board::RebuildActionButtons() {
                 MeowburgTheme::Inst().mBottomDockLeft = startX;
                 MeowburgTheme::Inst().mBottomDockWidth = totalW;
             }
-        } else {
-            int areaL = 208;
-            int areaR = 826;
-            int availW = areaR - areaL;
-            int gapW = 8;
-            int maxCardW = std::max(64, (availW - gapW * (n - 1)) / std::max(1, n));
-            int nw = std::clamp(maxCardW, 74, 110);
-            int nh = 112;
-            int cardY = 636;
-            int totalW = n * nw + (n - 1) * gapW;
-            int cx = areaL + (availW - totalW) / 2;
-            for (auto& a : mActionBtns) {
-                a.btn->Resize(cx, cardY, nw, nh);
-                cx += nw + gapW;
-            }
-            MeowburgTheme::Inst().mBottomDockCenterX = areaL + availW / 2;
-            MeowburgTheme::Inst().mBottomDockLeft = -1;
-            MeowburgTheme::Inst().mBottomDockWidth = 0;
         }
     } else if (meow) {
         MeowburgTheme::Inst().mBottomDockCenterX = IsWideLayout() ? (mWidth / 2) : 517;
@@ -1029,7 +1034,17 @@ void Board::UpdateLeftPanelInfo() {
         info.title = AsciiU16(std::to_string(qty)) + uWood;
         info.costRows.push_back({icCoin, u"$" + gl.FormatMoney(cost), gl.mMoney >= cost});
     } else {
-        if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
+        if (gl.mActiveTab == BottomTab::BLUEPRINTS) {
+            // The left journal card used to stay blank on the blueprint tab because this
+            // branch only handled PLOT_HOUSES. Always give the tab its own header copy.
+            int ownedBp = 0;
+            for (int b = 1; b <= 18; ++b) {
+                if (gl.mUnlockedBlueprints[b]) ++ownedBp;
+            }
+            info.title = meow ? u"猫屋蓝图" : u"建筑蓝图";
+            info.descLines.push_back(meow ? u"挑一张蓝图解锁新猫屋" : u"解锁蓝图后可建造新建筑");
+            info.descLines.push_back(u"已解锁: " + AsciiU16(std::to_string(ownedBp)) + u" / 18");
+        } else if (gl.mActiveTab == BottomTab::PLOT_HOUSES) {
             int b = 1;
             for (int k = 1; k <= 6; ++k) { if (gl.mUnlockedBlueprints[k]) { b = k; break; } }
             std::u16string name = (b < (int)gl.mEcon.buildingNames.size()) ? gl.mEcon.buildingNames[b] : u"木屋";
@@ -1041,7 +1056,7 @@ void Board::UpdateLeftPanelInfo() {
             info.costRows.push_back({icWood, AsciiU16(std::to_string(wood)) + uWood, gl.mWood >= wood});
             info.costRows.push_back({icWork, AsciiU16(std::to_string(reqW)) + uWork, gl.mFreeWorkers >= reqW});
         } else if (gl.mActiveTab == BottomTab::SPELLS) {
-            info.title = meow ? u"橘猫木匠与魔法" : u"矮人与法术";
+            info.title = meow ? u"猫工与魔法" : u"矮人与法术";
             info.descLines.push_back((meow ? u"空闲橘猫: " : u"矮人: ") +
                                      AsciiU16(std::to_string(gl.mFreeWorkers)) + u"/" +
                                      AsciiU16(std::to_string(gl.mTotalWorkers)));
@@ -1074,11 +1089,13 @@ void Board::UpdateLeftPanelInfo() {
 }
 
 int Board::LeftDockW() const {
-    return (IsWideLayout() && !MeowburgTheme::Inst().mEnabled) ? 148 : 0;
+    // 反向判断：只有经典（非 meow）宽屏才留 148px 侧翼栏；meow 恒走宽布局且不用侧翼栏。
+    // (meow || wide) && !meow 恒等于 wide && !meow，把宽屏半边收敛到 IsMeowWideHud() 单点。
+    return (IsMeowWideHud(*this) && !MeowburgTheme::Inst().mEnabled) ? 148 : 0;
 }
 
 int Board::RightDockW() const {
-    return (IsWideLayout() && !MeowburgTheme::Inst().mEnabled) ? 148 : 0;
+    return (IsMeowWideHud(*this) && !MeowburgTheme::Inst().mEnabled) ? 148 : 0;
 }
 
 int Board::HudTopY() const {
@@ -1119,12 +1136,18 @@ void Board::SetZoomMode(int mode, bool instant) {
         mTargetZoom = (mZoomMode == 0) ? 1.0f : (mZoomMode == 1 ? 1.32f : 1.65f);
     }
     mTargetZoom = std::clamp(mTargetZoom, 0.88f, 2.0f);
+    // Re-anchor on the screen centre for BOTH paths. The non-instant path (the zoom
+    // button) used to only change mTargetZoom, so drawing scaled about the world
+    // origin and the town slid ~264px sideways / ~128px vertically on every press
+    // (the zoom: QA hook forces instant=true, so the sweep never saw it).
+    const float anchorCx = mCamX + (WorldViewW() / std::max(0.1f, mCamZoom)) * 0.5f;
+    const float anchorCy = mCamY + (HudTopY() / std::max(0.1f, mCamZoom)) * 0.5f;
+    mTargetCamX = anchorCx - (WorldViewW() / mTargetZoom) * 0.5f;
+    mTargetCamY = (meow && IsWideLayout() && mZoomMode == 0) ? meowTopY
+                                                             : (anchorCy - (HudTopY() / mTargetZoom) * 0.5f);
     if (instant) {
-        float oldCx = mCamX + (WorldViewW() / std::max(0.1f, mCamZoom)) * 0.5f;
-        float oldCy = mCamY + (HudTopY() / std::max(0.1f, mCamZoom)) * 0.5f;
+        // Keep the original hard cut for viewport changes / restarts / the QA hook.
         mCamZoom = mTargetZoom;
-        mTargetCamX = oldCx - (WorldViewW() / mCamZoom) * 0.5f;
-        mTargetCamY = (meow && IsWideLayout() && mZoomMode == 0) ? meowTopY : (oldCy - (HudTopY() / mCamZoom) * 0.5f);
         mCamX = mTargetCamX;
         mCamY = mTargetCamY;
     }
@@ -1228,7 +1251,8 @@ void Board::LayoutHudWidgets() {
     else if (gl.mActiveTab == BottomTab::MATERIALS) activeIdx = 2;
     else if (gl.mActiveTab == BottomTab::BLUEPRINTS) activeIdx = 3;
 
-    if (IsWideLayout()) {
+    // meow 主题在 4:3 也走宽屏（IsMeowWideHud）；else 只剩经典主题（--classic / 设置关 meow）的 4:3 路径。
+    if (IsMeowWideHud(*this)) {
         const bool meow = MeowburgTheme::Inst().mEnabled;
         for (int i = 0; i < 4; ++i) {
             if (!mTabBtns[i]) continue;
@@ -1239,22 +1263,25 @@ void Board::LayoutHudWidgets() {
             }
         }
         if (mSpeedBtn) {
-            if (meow) mSpeedBtn->Resize(mWidth - 320, 12, 96, 46);
+            if (meow) mSpeedBtn->Resize(mWidth - 332, 8, 100, 52);
             else mSpeedBtn->Resize(12, 694, 124, 58);
             mSpeedBtn->mFontScale = meow ? 0.88f : 1.15f;
         }
         if (mMenuBtn) {
-            if (meow) mMenuBtn->Resize(mWidth - 112, 12, 96, 46);
+            if (meow) mMenuBtn->Resize(mWidth - 116, 8, 100, 52);
             else mMenuBtn->Resize(mWidth - 136, 16, 124, 56);
             mMenuBtn->mFontScale = meow ? 0.90f : 1.25f;
         }
         if (mZoomBtn) {
-            if (meow) mZoomBtn->Resize(mWidth - 216, 12, 96, 46);
+            if (meow) mZoomBtn->Resize(mWidth - 224, 8, 100, 52);
             else mZoomBtn->Resize(mWidth - 136, 82, 124, 56);
             mZoomBtn->mFontScale = meow ? 0.86f : 1.12f;
         }
         if (mSkipTutBtn) {
-            mSkipTutBtn->Resize(mWidth - 136, 368, 124, 56);
+            // Tucked under the top-right utility cluster; at 4:3 the old y=368 slot
+            // collided with the tutorial speech card.
+            if (meow) mSkipTutBtn->Resize(mWidth - 156, 96, 140, 56);
+            else mSkipTutBtn->Resize(mWidth - 136, 368, 124, 56);
             mSkipTutBtn->mFontScale = meow ? 1.0f : 1.12f;
         }
         if (mQuickActBtn) {
@@ -1273,7 +1300,9 @@ void Board::LayoutHudWidgets() {
         // but these coordinates were still the ones tuned for the small art, which is
         // why the tab cards overlapped each other by ~96px and the menu button ran
         // 127px off the right edge and under the avatar disc.
-        const bool meowNarrow = MeowburgTheme::Inst().mEnabled;
+        // 进入本分支必为 !meow（上方条件含 mEnabled），原 meowNarrow 专属覆盖恒不执行，已删除：
+        // 【meow-narrow 恢复点】tab 84x96；menu 784-min(w,128)-10 / y=768-h-10 / w=min(w,128)；
+        // skip 784-sw-10 / y=640（sw=min(w,128)）。改 IsMeowWideHud() 让 meow 走 4:3 后需补回这三处。
         const int tabX[4] = {20, 102, 186, 268};
         for (int i = 0; i < 4; ++i) {
             if (!mTabBtns[i]) continue;
@@ -1281,10 +1310,6 @@ void Board::LayoutHudWidgets() {
             int h = mTabBtns[i]->mButtonImage ? mTabBtns[i]->mButtonImage->mHeight : 100;
             // tabX spacing is 82-84px, so cap the card width to that pitch to stop the
             // cards from overlapping. Also lift them above the goals card (top y=617).
-            if (meowNarrow) {
-                w = 84;
-                h = 96;
-            }
             int tabY = std::max(430, 612 - h);
             mTabBtns[i]->Resize(tabX[i], (i == activeIdx) ? tabY - 12 : tabY, w, h);
         }
@@ -1293,16 +1318,14 @@ void Board::LayoutHudWidgets() {
         if (mMenuBtn) {
             int w = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelWidth() : 104;
             int h = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelHeight() : 32;
-            int mx = meowNarrow ? (784 - std::min(w, 128) - 10) : 871;
-            mMenuBtn->Resize(mx, meowNarrow ? (768 - h - 10) : 695,
-                             meowNarrow ? std::min(w, 128) : w, h);
+            int mx = 871;
+            mMenuBtn->Resize(mx, 695, w, h);
             mMenuBtn->mFontScale = 1.0f;
         }
         if (mSkipTutBtn) {
             int w = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelWidth() : 138;
             int h = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelHeight() : 36;
-            int sw = meowNarrow ? std::min(w, 128) : w;
-            mSkipTutBtn->Resize(meowNarrow ? (784 - sw - 10) : 534, meowNarrow ? 640 : 540, sw, h);
+            mSkipTutBtn->Resize(534, 540, w, h);
             mSkipTutBtn->mFontScale = 1.0f;
         }
         // Compact control row. The HUD pill chain ends at x=622, so start after it.
@@ -1365,20 +1388,25 @@ void Board::UpdateModalButtons() {
         for (int i = 0; i < 3; ++i) mModalBtns[i]->mFontScale = 1.0f;
         if (mShowPauseModal) {
             mModalBtns[0]->mLabel = u"继续筑梦";
-            mModalBtns[0]->Resize(cx, by + 188, bw, bh);
+            mModalBtns[0]->Resize(cx, by + 216, bw, bh);
             mModalBtns[0]->mVisible = true;
             mModalBtns[1]->mLabel = u"重玩本关";
-            mModalBtns[1]->Resize(cx, by + 256, bw, bh);
+            mModalBtns[1]->Resize(cx, by + 284, bw, bh);
             mModalBtns[1]->mVisible = true;
             mModalBtns[2]->mLabel = u"喵镇地图";
-            mModalBtns[2]->Resize(cx, by + 324, bw, bh);
+            mModalBtns[2]->Resize(cx, by + 352, bw, bh);
             mModalBtns[2]->mVisible = true;
         } else {
+            // The medal card carries four stat rows plus the diary line, so its buttons sit
+            // lower than the timeout card's; lifting both broke the win layout (the CTA covered
+            // the diary line).
+            const bool medalCard = (gl.mOutcome == LevelOutcome::WON_GOLD ||
+                                    gl.mOutcome == LevelOutcome::WON_SILVER);
             mModalBtns[0]->mLabel = (gl.mOutcome == LevelOutcome::LOST_TIMEOUT) ? u"再试一次" : u"喵镇地图";
-            mModalBtns[0]->Resize(cx, by + 298, bw, bh);
+            mModalBtns[0]->Resize(cx, by + (medalCard ? 306 : 280), bw, bh);
             mModalBtns[0]->mVisible = true;
             mModalBtns[1]->mLabel = u"重玩本关";
-            mModalBtns[1]->Resize(cx, by + 364, bw, bh);
+            mModalBtns[1]->Resize(cx, by + (medalCard ? 372 : 346), bw, bh);
             mModalBtns[1]->mVisible = true;
         }
         return;
@@ -1435,7 +1463,25 @@ void Board::UpdateF(float dtFrac) {
     bool prevPendB = gl.mPendingBlueprint > 0;
 
     gl.Update(dt);
-    MeowburgTheme::Inst().Update(gl, dt);
+    // Game-feel Pattern 1 (and its Gotcha): shake decay must run on REAL time. The trauma tiers are
+    // tuned at 1x (0.30/0.60/0.90 trauma at 2.0/s -> 0.15/0.30/0.45 s), and MeowburgTheme::Update
+    // decays them with the dt it is handed. Above 1x that dt is speed-scaled, which used to cut the
+    // visible shake to 1/2 and 1/3 of its real duration. The theme still ticks on the scaled dt
+    // (weather, particles, butler cadence); only the shake fields are rewound and re-advanced by
+    // rawDt. AddShake() fires from GameLogic::Update / OnPlotJobComplete, never from inside
+    // Theme::Update, so this snapshot cannot swallow an event. At 1x rawDt == dt exactly, so the
+    // block is float-identical there (tier stays 30 ticks).
+    auto& mt = MeowburgTheme::Inst();
+    const float shakeTraumaBefore = mt.mShakeTrauma;
+    const float shakeTimeBefore = mt.mShakeTime;
+    mt.Update(gl, dt);
+    if (shakeTraumaBefore > 0.0f && mt.mShakeTrauma < shakeTraumaBefore) { // theme's decay ran
+        mt.mShakeTrauma = shakeTraumaBefore;
+        mt.mShakeTime = shakeTimeBefore + rawDt;
+        // 2.0/s is MeowburgTheme::Update's own decay constant: trauma / 2.0 s = tier duration.
+        mt.mShakeTrauma = std::max(0.0f, mt.mShakeTrauma - 2.0f * rawDt);
+        if (mt.mShakeTrauma == 0.0f) mt.mShakeTime = 0.0f;
+    }
     if (mAiButlerBtn && MeowburgTheme::Inst().mEnabled) {
         bool act = MeowburgTheme::Inst().mAIButlerEnabled;
         mAiButlerBtn->mLabel = act ? u"AI 代管中" : u"AI 喵管家";
@@ -1444,8 +1490,10 @@ void Board::UpdateF(float dtFrac) {
         mAiButlerBtn->mDownImage = mApp->mResourceMgr.GetImage(act ? "IMAGE_MEOW_BTN_GREEN_DOWN" : "IMAGE_MEOW_BTN_AMBER_DOWN");
     }
 
-    // Smooth camera lerp
-    float camAlpha = std::min(1.0f, rawDt * 10.0f);
+    // Smooth camera lerp: 1 - exp(-rate*dt) holds the same time constant if the tick
+    // ever becomes variable. min(1, dt*10) only equalled it at the fixed 100 Hz step;
+    // rate 10.5 reproduces the previous 0.1/frame at dt = 0.01.
+    float camAlpha = 1.0f - std::exp(-10.5f * rawDt);
     mCamZoom += (mTargetZoom - mCamZoom) * camAlpha;
     mCamX += (mTargetCamX - mCamX) * camAlpha;
     mCamY += (mTargetCamY - mCamY) * camAlpha;
@@ -1462,16 +1510,32 @@ void Board::UpdateF(float dtFrac) {
 
     // Update Right Wing Quick-Action button
     if (mQuickActBtn) {
-        if (IsWideLayout() && !mShowPauseModal && gl.mOutcome == LevelOutcome::PLAYING &&
+        if (IsMeowWideHud(*this) && !mShowPauseModal && gl.mOutcome == LevelOutcome::PLAYING &&
             gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
             const auto& sp = gl.mPlots[gl.mSelectedPlot];
             std::u16string qLbl;
-            if (!sp.isOwned) qLbl = u"购买地产";
-            else if (sp.isBroken && sp.jobType == PlotJobType::NONE) qLbl = u"一键修理";
-            else if (sp.buildingType >= 1 && sp.buildingType <= 6 && sp.jobType == PlotJobType::NONE &&
-                     sp.upgradeLevel < gl.GetMaxUpgradeLevel(sp)) qLbl = u"快速升级";
+            int dupActionId = -1;
+            if (!sp.isOwned) {
+                qLbl = u"购买地产";
+                dupActionId = BTN_BUY_PLOT;
+            } else if (sp.isBroken && sp.jobType == PlotJobType::NONE) {
+                qLbl = u"一键修理";
+                dupActionId = BTN_ACT_REPAIR;
+            } else if (sp.buildingType >= 1 && sp.buildingType <= 6 && sp.jobType == PlotJobType::NONE &&
+                       sp.upgradeLevel < gl.GetMaxUpgradeLevel(sp)) {
+                qLbl = u"快速升级";
+                dupActionId = BTN_ACT_UPGRADE;
+            }
+            // The tray already carries this exact action on its card: showing the same verb twice
+            // on one screen read as two competing purchase entries.
+            bool trayAlreadyHasIt = false;
+            if (dupActionId >= 0) {
+                for (const auto& ab : mActionBtns) {
+                    if (ab.btn && ab.btn->mVisible && ab.id == dupActionId) { trayAlreadyHasIt = true; break; }
+                }
+            }
             mQuickActBtn->mLabel = qLbl;
-            mQuickActBtn->mVisible = !qLbl.empty();
+            mQuickActBtn->mVisible = !qLbl.empty() && !trayAlreadyHasIt;
         } else {
             mQuickActBtn->mVisible = false;
         }
@@ -1517,8 +1581,28 @@ void Board::UpdateF(float dtFrac) {
             }
             return -1;
         };
+        // Meowburg keeps the tab cards in the left column at every aspect, so the
+        // arrow target must use the wide-layout coordinates there too.
+        const bool tutWide = IsMeowWideHud(*this);
         int ax = -1, ay = -1;
         int wxTarget = -1, wyTarget = -1;
+        int arrowDir = 0;
+        auto aimTab = [&](int idx) {
+            if (!mTabBtns[idx]) return;
+            if (MeowburgTheme::Inst().mEnabled) {
+                // Left-wing journal cards: park the arrow right of the card, pointing left,
+                // instead of stacking it over the top HUD pills.
+                ax = mTabBtns[idx]->mX + mTabBtns[idx]->mWidth;
+                ay = mTabBtns[idx]->mY + mTabBtns[idx]->mHeight / 2;
+                arrowDir = 1;
+            } else if (tutWide) {
+                ax = mTabBtns[idx]->mX + mTabBtns[idx]->mWidth / 2;
+                ay = mTabBtns[idx]->mY + 14;
+            } else {
+                ax = mTabBtns[idx]->mX + mTabBtns[idx]->mWidth / 2;
+                ay = mTabBtns[idx]->mY;
+            }
+        };
         switch (gl.mTutorial.step) {
             case 1:
                 if (mSkipTutBtn && mSkipTutBtn->mVisible) {
@@ -1528,10 +1612,7 @@ void Board::UpdateF(float dtFrac) {
                 break;
             case 2:
             case 26:
-                if (mTabBtns[0]) {
-                    if (IsWideLayout()) { ax = mTabBtns[0]->mX + mTabBtns[0]->mWidth / 2; ay = mTabBtns[0]->mY + 14; }
-                    else { ax = mTabBtns[0]->mX + mTabBtns[0]->mWidth / 2; ay = mTabBtns[0]->mY; }
-                }
+                aimTab(0);
                 break;
             case 3:
             case 16: {
@@ -1563,31 +1644,23 @@ void Board::UpdateF(float dtFrac) {
                 }
                 break;
             case 10:
-                if (mTabBtns[1]) {
-                    if (IsWideLayout()) { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY + 14; }
-                    else { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY; }
-                }
+                aimTab(1);
                 break;
             case 11:
                 if (const auto* b = findBtn(BTN_HIRE_1)) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
-                } else if (mTabBtns[1]) {
-                    if (IsWideLayout()) { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY + 14; }
-                    else { ax = mTabBtns[1]->mX + mTabBtns[1]->mWidth / 2; ay = mTabBtns[1]->mY; }
+                } else {
+                    aimTab(1);
                 }
                 break;
             case 13:
-                if (mTabBtns[2]) {
-                    if (IsWideLayout()) { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY + 14; }
-                    else { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY; }
-                }
+                aimTab(2);
                 break;
             case 14:
                 if (const auto* b = findBtn(BTN_MAT_BASE + 1)) {
                     ax = b->btn->mX + b->btn->mWidth / 2; ay = b->btn->mY;
-                } else if (mTabBtns[2]) {
-                    if (IsWideLayout()) { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY + 14; }
-                    else { ax = mTabBtns[2]->mX + mTabBtns[2]->mWidth / 2; ay = mTabBtns[2]->mY; }
+                } else {
+                    aimTab(2);
                 }
                 break;
             case 21: {
@@ -1637,6 +1710,7 @@ void Board::UpdateF(float dtFrac) {
         } else {
             mLastFocusTutStep = gl.mTutorial.step;
         }
+        gl.mTutorialArrowDir = arrowDir;
         gl.SetTutorialArrowTarget(ax, ay);
     }
 
@@ -1653,15 +1727,99 @@ void Board::Draw(Sexy::Graphics* g) {
     g->SetClipRect(WorldViewX(), 0, WorldViewW(), HudTopY());
     g->TranslateF((float)WorldViewX(), 0.0f);
     g->SetScale(mCamZoom, mCamZoom, 0.0f, 0.0f);
-    g->TranslateF(-mCamX, -mCamY);
+    // Visual-only shake: the camera offset never touches simulation coordinates.
+    float shakeX = 0.0f, shakeY = 0.0f;
     if (MeowburgTheme::Inst().mEnabled) {
-        MeowburgTheme::Inst().DrawWorld(g, &mApp->mResourceMgr, mBounceTime);
+        shakeX = MeowburgTheme::Inst().GetShakeOffsetX();
+        shakeY = MeowburgTheme::Inst().GetShakeOffsetY();
+    }
+    g->TranslateF(-mCamX + shakeX / mCamZoom, -mCamY + shakeY / mCamZoom);
+    if (MeowburgTheme::Inst().mEnabled) {
+        auto& mtWorld = MeowburgTheme::Inst();
+        mtWorld.mWorldScale = mCamZoom;
+        mtWorld.mWorldScreenOffX = (float)WorldViewX() - mCamX * mCamZoom;
+        mtWorld.mWorldScreenOffY = -mCamY * mCamZoom;
+        mtWorld.mHudLeftInset = (mWidth >= 160) ? 110 : 0;
+        mtWorld.DrawWorld(g, &mApp->mResourceMgr, mBounceTime);
     } else {
         r.DrawBoardWorld(g, mGearAngle);
     }
     g->PopState();
 
-    r.DrawBoardHUD(g, mGearAngle, mBounceTime);
+    // Curse mood layer: while any owned house is wrapped by a yarn spirit the town gets a
+    // restrained purple vignette plus a status pill, so "cursed" cannot be mistaken for a
+    // normal mid-level board (an earlier QA pass flagged the state as visually missing).
+    if (MeowburgTheme::Inst().mEnabled) {
+        int cursedCount = 0;
+        for (const auto& cp : gl.mPlots) {
+            if (cp.isOwned && cp.isCursed) ++cursedCount;
+        }
+        if (cursedCount > 0) {
+            const int topH = HudTopY();
+            g->SetColor(Sexy::Color(90, 30, 140, 10));
+            g->FillRect(Sexy::Rect(0, 0, mWidth, topH));
+            // Dark-violet vignette: the old additive rim brightened the border (L 73-77 vs
+            // centre 67) and read as a hoop of fog. A graded NORMAL-blend indigo-violet keeps
+            // R/B above G (so it still reads violet) while genuinely darkening the perimeter.
+            const int steps = 8, th = 46;
+            const int bandAlpha[8] = {104, 84, 66, 50, 37, 26, 18, 12};
+            for (int i = 0; i < steps; ++i) {
+                const int a = bandAlpha[i];
+                if (a <= 0) break;
+                const int d = i * th;
+                g->SetColor(Sexy::Color(58, 16, 118, a));
+                g->FillRect(Sexy::Rect(0, d, mWidth, th));
+                g->FillRect(Sexy::Rect(0, topH - d - th, mWidth, th));
+                g->FillRect(Sexy::Rect(d, 0, th, topH));
+                g->FillRect(Sexy::Rect(mWidth - d - th, 0, th, topH));
+            }
+            // The left tab cards are widgets (drawn after this pass) and their card art is ~85%
+            // alpha, so the vignette tinted that column while the hand-drawn pills stayed neutral.
+            // Laying the same card art twice under their exact rects makes the column opaque.
+            if (Sexy::Image* tabCard = mApp->mResourceMgr.GetImage("IMAGE_MEOW_CARD_SLOT")) {
+                for (int t = 0; t < 4; ++t) {
+                    const int ty = 78 + t * 96;
+                    for (int pass = 0; pass < 2; ++pass) {
+                        g->DrawImageStretched(tabCard, Sexy::Rect(16, ty, 86, 86),
+                                              Sexy::Rect(0, 0, tabCard->mWidth, tabCard->mHeight));
+                    }
+                }
+            }
+            Sexy::Image* pill = mApp->mResourceMgr.GetImage("IMAGE_MEOW_PILL_HUD");
+            Sexy::ImageFont* fntPill = mApp->mResourceMgr.GetFont("FONT_MEOW_TXT");
+            if (pill) {
+                const int pw = 236, ph = 40;
+                const int pxp = (mWidth - pw) / 2, pyp = 512;
+                const int iw = pill->mWidth, ih = pill->mHeight;
+                const int cap = std::min(std::min(ph / 2, iw / 2), pw / 2);
+                const int midDst = pw - cap * 2;
+                const int midSrc = iw - cap * 2;
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(128, 86, 172, 240));
+                for (int pass = 0; pass < 2; ++pass) {
+                    g->DrawImageStretched(pill, Sexy::Rect(pxp, pyp, cap, ph), Sexy::Rect(0, 0, cap, ih));
+                    if (midDst > 0 && midSrc > 0) {
+                        g->DrawImageStretched(pill, Sexy::Rect(pxp + cap, pyp, midDst, ph),
+                                              Sexy::Rect(cap, 0, midSrc, ih));
+                    }
+                    g->DrawImageStretched(pill, Sexy::Rect(pxp + pw - cap, pyp, cap, ph),
+                                          Sexy::Rect(iw - cap, 0, cap, ih));
+                }
+                g->SetColorizeImages(false);
+                if (fntPill) {
+                    std::u16string txt = u"毛线精怪捣蛋中";
+                    if (cursedCount > 1) {
+                        txt += u" × " + AsciiU16(std::to_string(cursedCount));
+                    }
+                    g->SetFont(fntPill);
+                    g->SetColor(Sexy::Color(255, 248, 232, 255));
+                    g->DrawFittedString(txt, pxp + 16, pw - 32, pyp + 26, 0, 2, 0.74f);
+                }
+            }
+        }
+    }
+
+    r.DrawBoardHUD(g, mGearAngle, mBounceTime, mShowPauseModal || gl.mOutcome != LevelOutcome::PLAYING);
     if (MeowburgTheme::Inst().mEnabled) {
         const auto& mt = MeowburgTheme::Inst();
         const int ep = LevelConfig::GetEpisodeForLevel(gl.mConfig.levelIdx);
@@ -1704,7 +1862,7 @@ void Board::Draw(Sexy::Graphics* g) {
 
     if (mShowPauseModal) {
         if (MeowburgTheme::Inst().mEnabled) {
-            r.DrawBoardModal(g, u"游戏暂停", u"喝口热牛奶歇一歇吧~ 可随时继续筑梦、重玩本关或返回喵镇地图。", 0);
+            r.DrawBoardModal(g, u"游戏暂停", u"喝口热牛奶，随时都能继续筑梦喵！", 0);
         } else {
             r.DrawBoardModal(g, u"游戏暂停", u"你可以继续游戏、重新开始本关，或返回世界地图。", 0);
         }
@@ -1779,9 +1937,10 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                 g->SetFont(fntLbl);
                 g->SetColor(isAct
                     ? lerpHudCol(Sexy::Color(32, 148, 86, 255), Sexy::Color(148, 246, 188, 255), hudNight)
-                    : lerpHudCol(Sexy::Color(66, 38, 16, 255), Sexy::Color(236, 242, 255, 255), hudNight));
+                    : lerpHudCol(Sexy::Color(58, 32, 12, 255), Sexy::Color(236, 242, 255, 255), hudNight));
                 std::u16string tName = (i == 1) ? u"猫工与魔法" : tabNames[i];
-                g->DrawFittedString(tName, bx + 6, bw - 12, by + bh - 12, 0, 2, 0.65f);
+                // 9px side inset (was 6): 「目标手账」 used to touch the card outline.
+                g->DrawFittedString(tName, bx + 9, bw - 18, by + bh - 12, 0, 2, 0.65f);
             }
         }
 
@@ -1817,21 +1976,29 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             if (fntLbl && !a.titleLabel.empty()) {
                 g->SetFont(fntLbl);
                 g->SetColor(a.locked
-                    ? lerpHudCol(Sexy::Color(142, 122, 102, 255), Sexy::Color(146, 162, 196, 255), hudNight)
+                    ? lerpHudCol(Sexy::Color(84, 66, 50, 255), Sexy::Color(146, 162, 196, 255), hudNight)
                     : lerpHudCol(Sexy::Color(64, 36, 16, 255), Sexy::Color(242, 246, 255, 255), hudNight));
-                g->DrawFittedString(a.titleLabel, bx + 8, bw - 16, by + 27, 0, 2, 0.68f);
+                // +32 instead of +27: the card art's rounded top sits above the widget rect, so
+                // the blueprint names were touching the描边 (4:3 tab3 check).
+                g->DrawFittedString(a.titleLabel, bx + 8, bw - 16, by + 32, 0, 2, 0.68f);
             }
             if (fntLbl) {
                 std::u16string sub = a.locked ? u"未解锁" : a.subLabel;
                 if (!sub.empty()) {
                     g->SetFont(fntLbl);
+                    // Contrast on the cream slot (#F1EBE0): affordable 7.6:1, unaffordable 5.8:1,
+                    // locked 6.9:1 (was 4.9/4.4/4.6 nominal, ~3.4/2.4 once the 0.68 glyph blend is
+                    // counted). Same warm-coffee / deep-brown family, one step darker.
                     Sexy::Color subCol = a.locked
-                        ? lerpHudCol(Sexy::Color(150, 128, 106, 255), Sexy::Color(146, 162, 196, 255), hudNight)
+                        ? lerpHudCol(Sexy::Color(92, 76, 58, 255), Sexy::Color(146, 162, 196, 255), hudNight)
                         : (a.affordable
-                            ? lerpHudCol(Sexy::Color(162, 78, 14, 255), Sexy::Color(255, 214, 124, 255), hudNight)
-                            : lerpHudCol(Sexy::Color(198, 56, 36, 255), Sexy::Color(255, 132, 118, 255), hudNight));
+                            ? lerpHudCol(Sexy::Color(120, 54, 10, 255), Sexy::Color(255, 214, 124, 255), hudNight)
+                            : lerpHudCol(Sexy::Color(168, 44, 26, 255), Sexy::Color(255, 132, 118, 255), hudNight));
                     g->SetColor(subCol);
-                    g->DrawFittedString(sub, bx + 8, bw - 16, by + bh - 16, 0, 2, 0.68f);
+                    // 4:3 docks 71px cards: the 0.68 floor squeezed "$65,000" down to 9px glyphs
+                    // (native is 11px). Narrow layouts render the price at native size; it still
+                    // fits the 64px cream interior. Wide cards keep the old floor.
+                    g->DrawFittedString(sub, bx + 8, bw - 16, by + bh - 16, 0, 2, wide ? 0.68f : 1.0f);
                 }
             }
 
@@ -2103,7 +2270,9 @@ void Board::MouseMove(int x, int y) {
     if (mMapPointerDown) {
         float dx = (float)(x - mDragStartSX);
         float dy = (float)(y - mDragStartSY);
-        if (!mIsDraggingMap && (dx * dx + dy * dy >= 100.0f)) {
+        // 18px dead-zone (was 10px): thumb jitter on a phone frequently exceeded the old
+        // threshold and turned clean taps on a plot into accidental map pans.
+        if (!mIsDraggingMap && (dx * dx + dy * dy >= 324.0f)) {
             mIsDraggingMap = true;
             mManualCam = true;
         }
@@ -2257,6 +2426,16 @@ void Board::MouseUp(int x, int y, int btn) {
     int iwx = (int)std::round(wx);
     int iwy = (int)std::round(wy);
     int hit = HitTestPlot(iwx, iwy);
+    if (hit < 0) {
+        // 12px tap halo: on a phone the finger rarely lands inside the exact plot bounds,
+        // so probe a small ring around the touch point before treating it as empty grass.
+        static const int kHalo[8][2] = {{12, 0}, {-12, 0}, {0, 12}, {0, -12},
+                                        {9, 9}, {-9, 9}, {9, -9}, {-9, -9}};
+        for (const auto& off : kHalo) {
+            int h2 = HitTestPlot(iwx + off[0], iwy + off[1]);
+            if (h2 >= 0) { hit = h2; break; }
+        }
+    }
     // Allow tapping foreground strolling villagers/cats even when standing in front of a plot
     if (hit < 0) {
         if (gl.TapVillagerAt(iwx, iwy)) return;
