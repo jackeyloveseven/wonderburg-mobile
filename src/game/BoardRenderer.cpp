@@ -6,6 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <string_view>
 
 namespace Game {
 
@@ -18,12 +21,107 @@ static std::u16string AsciiU16(const std::string& s) {
     return out;
 }
 
-static Sexy::Image* GetImg(Sexy::ResourceManager* res, const std::string& id) {
-    return res ? res->GetImage(id) : nullptr;
+// --- Resource lookups: one-time table instead of a per-draw string hash ------------------
+// A probe build counted ~46 lookups per classic-board frame and ~15 per themed-board frame, each
+// building a std::string and hashing it into ResourceManager's unordered_map. That manager only
+// ever grows (LoadGroup skips ids it already holds, LoadImageDirect/LoadFontDirect reuse the
+// entry) and is cleared once in SexyAppBase::Shutdown, so a resolved pointer is valid for the
+// session. Keys are id text -- runtime ids like "IMAGE_BUILDING_7" stay safe -- and the table
+// drops itself when the manager, canvas size, theme flag or asset counts change (theme switch,
+// resolution change). Classic-board win only: a paired -O3 A/B (scratch\wb71\pair2.log) moved
+// classic draw p50 23.6us -> 22.6us (median -4.2%, 5 interlaced rounds); the themed frame is
+// dominated by the MeowburgTheme world pass, so it stayed inside noise there.
+struct ResTable {
+    static constexpr int kSlots = 512, kProbe = 4; // FNV-1a slot + linear probe: ~47 live ids in the
+                                                   // classic board, 6.6 misses/frame with one slot
+    struct Slot {
+        std::string key;
+        Sexy::Image* img = nullptr;
+        Sexy::ImageFont* fnt = nullptr;
+        bool isFont = false, used = false;
+    };
+    Slot slots[kSlots];
+    const Sexy::ResourceManager* owner = nullptr;
+    int canvasW = 0, canvasH = 0;
+    bool themeOn = false;
+    size_t imgCount = 0, fontCount = 0;
+
+    void Sync(const Sexy::ResourceManager* res) {
+        const int cw = Sexy::Graphics::sCanvasW, ch = Sexy::Graphics::sCanvasH;
+        const bool theme = MeowburgTheme::Inst().mEnabled;
+        const size_t ni = res ? res->mImages.size() : 0, nf = res ? res->mFonts.size() : 0;
+        if (owner == res && canvasW == cw && canvasH == ch && themeOn == theme && imgCount == ni &&
+            fontCount == nf) return;
+        for (Slot& s : slots) s = Slot();
+        owner = res, canvasW = cw, canvasH = ch, themeOn = theme, imgCount = ni, fontCount = nf;
+    }
+
+    Slot& Fill(Slot& s, std::string_view id, bool isFont, const Sexy::ResourceManager* res) {
+        s = Slot();
+        s.key.assign(id.data(), id.size());
+        s.used = true;
+        s.isFont = isFont;
+        if (isFont) s.fnt = res ? res->GetFont(std::string(id)) : nullptr;
+        else s.img = res ? res->GetImage(std::string(id)) : nullptr;
+        return s;
+    }
+
+    Slot& Find(std::string_view id, bool isFont, const Sexy::ResourceManager* res) {
+        uint32_t h = 2166136261u ^ (isFont ? 0x9e3779b9u : 0u);
+        for (unsigned char c : id) { h ^= c; h *= 16777619u; }
+        const unsigned base = h & (kSlots - 1);
+        for (int i = 0; i < kProbe; ++i) {
+            Slot& s = slots[(base + i) & (kSlots - 1)];
+            if (s.used && s.isFont == isFont && std::string_view(s.key) == id) return s; // hit: no string, no map
+            if (!s.used) return Fill(s, id, isFont, res);
+        }
+        return Fill(slots[base], id, isFont, res);
+    }
+};
+static ResTable gResTable;
+
+static Sexy::Image* GetImg(Sexy::ResourceManager* res, std::string_view id) {
+    if (!res) return nullptr;
+    return gResTable.Find(id, false, res).img;
 }
 
-static Sexy::ImageFont* GetFnt(Sexy::ResourceManager* res, const std::string& id) {
-    return res ? res->GetFont(id) : nullptr;
+static Sexy::ImageFont* GetFnt(Sexy::ResourceManager* res, std::string_view id) {
+    if (!res) return nullptr;
+    return gResTable.Find(id, true, res).fnt;
+}
+
+// --- World-view culling for the classic board ---------------------------------------------
+// Board::Draw wraps the world in TranslateF + SetScale, so the live Graphics state is the
+// world->screen map; inverting the clip rect through it gives the world rectangle that can still
+// reach the screen. A sprite whose footprint lies entirely outside is discarded by SDL anyway, so
+// skipping it is pixel-identical at any zoom or aspect (unknown transform => nothing is culled).
+struct WorldView {
+    bool valid = false;
+    float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+};
+
+static WorldView CurrentWorldView(const Sexy::Graphics* g) {
+    WorldView v;
+    if (!g || g->mScaleX <= 0.0001f || g->mScaleY <= 0.0001f) return v;
+    const Sexy::Rect& c = g->mClipRect;
+    if (c.mWidth <= 0 || c.mHeight <= 0) return v;
+    const float wx0 = g->mScaleOrigX + (c.mX - g->mScaleOrigX) / g->mScaleX - g->mTransX;
+    const float wx1 = g->mScaleOrigX + (c.mX + c.mWidth - g->mScaleOrigX) / g->mScaleX - g->mTransX;
+    const float wy0 = g->mScaleOrigY + (c.mY - g->mScaleOrigY) / g->mScaleY - g->mTransY;
+    const float wy1 = g->mScaleOrigY + (c.mY + c.mHeight - g->mScaleOrigY) / g->mScaleY - g->mTransY;
+    v.x0 = std::min(wx0, wx1);
+    v.x1 = std::max(wx0, wx1);
+    v.y0 = std::min(wy0, wy1);
+    v.y1 = std::max(wy0, wy1);
+    v.valid = true;
+    return v;
+}
+
+// slack: overlays (upgrade stars, curse monsters, broken icons) stick out past the 256px plot cell.
+static bool WorldBoxVisible(const WorldView& v, const Sexy::Rect& box, int slack) {
+    if (!v.valid) return true;
+    return (float)(box.mX + box.mWidth + slack) >= v.x0 && (float)(box.mX - slack) <= v.x1 &&
+           (float)(box.mY + box.mHeight + slack) >= v.y0 && (float)(box.mY - slack) <= v.y1;
 }
 
 static void DrawShadowString(Sexy::Graphics* g, const std::u16string& text, int x, int y, const Sexy::Color& col) {
@@ -491,9 +589,27 @@ static void DrawBoardLeftInfo(Sexy::Graphics* g, Sexy::ResourceManager* res, con
 
 } // namespace
 
+// --- Mission 2 · Part 2 feedback chain: 视觉特效接口（定义在本文件末尾；Board.cpp 亦有声明）---
+void FxReset();
+void FxUpdateVisual(float realDt);
+void FxHitStop(float sec);
+void FxSpawnRentCoins(float sx, float sy, int n);
+void FxSpawnBuildDebris(float wx, float wy, bool upgraded);
+void FxSpawnUncurseHalo(float wx, float wy);
+void FxStartPlotLanding(int plotIdx);
+float FxPlotLiftPx(int plotIdx);
+void FxDrawWorldFx(Sexy::Graphics* g, Sexy::ResourceManager* res);
+void FxDrawOverlayFx(Sexy::Graphics* g, Sexy::ResourceManager* res);
+float FxCapsulePulseScale();
+float FxCapsuleHighlight();
+void FxRecordCapsuleScreen(const Sexy::Graphics* g, float lx, float ly, float lw, float lh);
+std::string FxQaSummary();
+
 void Renderer::DrawBoardWorld(Sexy::Graphics* g, float gearAngle) {
     auto& gl = GameLogic::Inst();
     const auto& cfg = gl.mConfig;
+    gResTable.Sync(mRes);
+    const WorldView wv = CurrentWorldView(g);
 
     char bgId[32];
     int bgIdx = std::clamp(cfg.levelIdx + 1, 1, 39);
@@ -522,9 +638,24 @@ void Renderer::DrawBoardWorld(Sexy::Graphics* g, float gearAngle) {
 
     for (const auto& it : items) {
         if (it.isPlot) {
-            DrawBuildingSprite(g, mRes, gl.mPlots[it.idx], gearAngle);
+            const PlotState& pl = gl.mPlots[it.idx];
+            // 256px plot cell: every building cel, seal, sale tag and upgrade star is drawn from it.
+            if (!WorldBoxVisible(wv, Sexy::Rect((int)pl.pos.x, (int)pl.pos.y, 256, 256), 120)) continue;
+            // Mission 2 · Part 2 竣工落震（经典主题）：只位移绘制，不写 PlotState/collision。
+            // meow 主题走 MeowburgTheme::mPlotLiftPx（Board::UpdateF 每帧同步，归零后是 0.0f）。
+            const float liftPx = FxPlotLiftPx(it.idx);
+            if (liftPx > 0.25f) {
+                g->PushState();
+                g->TranslateF(0.0f, -liftPx);
+                DrawBuildingSprite(g, mRes, pl, gearAngle);
+                g->PopState();
+            } else {
+                DrawBuildingSprite(g, mRes, pl, gearAngle);
+            }
         } else {
-            DrawCharacterSprite(g, mRes, gl.mAgents[it.idx]);
+            const CharacterAgent& ag = gl.mAgents[it.idx];
+            if (!WorldBoxVisible(wv, Sexy::Rect((int)ag.pos.x - 64, (int)ag.pos.y - 192, 128, 192), 48)) continue;
+            DrawCharacterSprite(g, mRes, ag);
         }
     }
 
@@ -533,6 +664,8 @@ void Renderer::DrawBoardWorld(Sexy::Graphics* g, float gearAngle) {
     for (const auto& dp : gl.mDustPuffs) {
         float t = std::clamp(dp.age / std::max(0.01f, dp.duration), 0.0f, 1.0f);
         int alpha = (int)((1.0f - t) * 145.0f);
+        int puffSz = smokeImg ? (int)(smokeImg->mWidth * dp.scale) : (int)((8.0f + t * 8.0f) * 2.0f);
+        if (!WorldBoxVisible(wv, Sexy::Rect((int)dp.x - puffSz / 2, (int)dp.y - puffSz / 2, puffSz, puffSz), 16)) continue;
         if (smokeImg) {
             int sz = (int)(smokeImg->mWidth * dp.scale);
             g->SetColorizeImages(true);
@@ -553,6 +686,7 @@ void Renderer::DrawBoardWorld(Sexy::Graphics* g, float gearAngle) {
     for (const auto& fx : gl.mRentEffects) {
         float t = fx.age / fx.duration;
         int alpha = (int)(std::clamp(1.0f - std::max(0.0f, (t - 0.5f) * 2.0f), 0.0f, 1.0f) * 255.0f);
+        if (!WorldBoxVisible(wv, Sexy::Rect((int)fx.pos.x - 96, (int)fx.pos.y - 40, 192, 72), 24)) continue;
         if (coinImg) {
             g->SetColorizeImages(true);
             g->SetColor(Sexy::Color(255, 255, 255, alpha));
@@ -579,8 +713,11 @@ void Renderer::DrawBoardWorld(Sexy::Graphics* g, float gearAngle) {
             int alpha = (int)((1.0f - t) * 255.0f);
             Sexy::Image* spr = (fw.isStar && stImg) ? stImg : fwImg;
             if (!spr) continue;
-            g->SetColor(Sexy::Color(fw.r, fw.g, fw.b, alpha));
             float sc = fw.scale * (1.0f - t * 0.45f);
+            // DrawImageScaledF scales about the Graphics origin: half-extent = side*max(0.5, sc-0.5).
+            const float fr = (float)std::max(spr->mWidth, spr->mHeight) * std::max(0.5f, sc - 0.5f);
+            if (!WorldBoxVisible(wv, Sexy::Rect((int)(fw.x - fr), (int)(fw.y - fr), (int)(fr * 2.0f), (int)(fr * 2.0f)), 24)) continue;
+            g->SetColor(Sexy::Color(fw.r, fw.g, fw.b, alpha));
             g->DrawImageScaledF(spr, fw.x - (float)spr->mWidth * 0.5f, fw.y - (float)spr->mHeight * 0.5f, sc, sc);
         }
         g->SetColorizeImages(false);
@@ -672,7 +809,14 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
             }
         };
 
-        auto drawPill = [&](int x, int y, int w, int h, Sexy::Image* ic, const std::u16string& txt, float barFrac = -1.0f, Sexy::Color barCol = Sexy::Color::White) {
+        auto drawPill = [&](int x, int y, int w, int h, Sexy::Image* ic, const std::u16string& txt, float barFrac = -1.0f, Sexy::Color barCol = Sexy::Color::White, float pulse = 1.0f) {
+            // Mission 2 · Part 2 金币胶囊微弹：按中心把胶囊放大 (pulse-1)。pulse 只在金币抵达后的
+            // 180ms 内偏离 1.0，其余时间分支不执行 —— 静态帧的几何/像素完全不变。
+            if (pulse != 1.0f) {
+                const int gdx = (int)std::lround((float)w * (pulse - 1.0f) * 0.5f);
+                const int gdy = (int)std::lround((float)h * (pulse - 1.0f) * 0.5f);
+                x -= gdx; y -= gdy; w += gdx * 2; h += gdy * 2;
+            }
             drawPillBg(Sexy::Rect(x, y, w, h));
             int tx = x + 14;
             if (ic) {
@@ -726,7 +870,23 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
         int px = 0;
         drawPill(px, 10, 142, 50, nullptr, AsciiU16(tBuf), remFrac, tCol);
         px += 150;
-        drawPill(px, 10, 184, 50, GetImg(mRes, "IMAGE_MEOW_ICON_COIN"), u"$" + gl.FormatMoney(gl.mMoney));
+        const float capPulse = FxCapsulePulseScale();
+        drawPill(px, 10, 184, 50, GetImg(mRes, "IMAGE_MEOW_ICON_COIN"), u"$" + gl.FormatMoney(gl.mMoney),
+                 -1.0f, Sexy::Color::White, capPulse);
+        // Mission 2 · Part 2：金币飞行的终点 = 这枚胶囊的屏幕中心（Board.cpp 提交起点，这里记录终点）
+        FxRecordCapsuleScreen(g, (float)px, 10.0f, 184.0f, 50.0f);
+        // 抵达瞬间的一次轻微高光：同一枚胶囊美术叠一层 additive 暖白（峰值 alpha 104，180ms）
+        const float capHi = FxCapsuleHighlight();
+        if (capHi > 0.001f && pill) {
+            const int hdx = (int)std::lround(184.0f * (capPulse - 1.0f) * 0.5f);
+            const int hdy = (int)std::lround(50.0f * (capPulse - 1.0f) * 0.5f);
+            g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 246, 214, (int)std::lround(capHi * 104.0f)));
+            DrawHorizontalPill(g, pill, Sexy::Rect(px - hdx, 10 - hdy, 184 + hdx * 2, 50 + hdy * 2));
+            g->SetColorizeImages(false);
+            g->SetDrawMode(Sexy::DRAWMODE_NORMAL);
+        }
         px += 192;
         drawPill(px, 10, 128, 50, GetImg(mRes, "IMAGE_MEOW_ICON_WOOD"), AsciiU16(std::to_string(gl.mWood)));
         px += 136;
@@ -734,15 +894,50 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
                  AsciiU16(std::to_string(gl.mFreeWorkers) + "/" + std::to_string(gl.mTotalWorkers)));
         px += 144;
 
+        const int cw = Sexy::Graphics::sCanvasW;
         if (MeowburgTheme::Inst().mIsCustomAILevel && fntTxt && !MeowburgTheme::Inst().mCustomLevelTitle.empty()) {
-            int tw = fntTxt->StringWidth(MeowburgTheme::Inst().mCustomLevelTitle) + 32;
-            drawPillBg(Sexy::Rect(px, 12, tw, 46));
-            g->SetFont(fntTxt);
-            g->SetColor(lerpCol(Sexy::Color(148, 68, 16, 255), Sexy::Color(252, 214, 128, 255), hudNight));
-            g->DrawString(MeowburgTheme::Inst().mCustomLevelTitle, px + 16, 41);
+            const std::u16string& aiTitle = MeowburgTheme::Inst().mCustomLevelTitle;
+            const int titleNat = fntTxt->StringWidth(aiTitle) + 32;
+            // Width budget for the AI level title capsule: it shares row 1 with the weather
+            // capsule (wide) or with the utility cluster [cw-332..cw] (4:3), and it used to be
+            // drawn at its natural width regardless, so at 4:3 the cluster painted over 144 of
+            // its 214px (70% of the capsule, 74% of the title ink). The free row-1 right edge is
+            // the same expression the weather capsule uses, in this function's local coords (the
+            // whole top bar is translated +16): weather capsule left edge, or cluster left edge.
+            const int row1Limit = (cw >= 1180) ? (cw - 510 - 16) : (cw - 332 - 16);
+            constexpr int kTitleMinW = 128; // narrower than this the fitted title stops reading
+            const Sexy::Color titleInk = lerpCol(Sexy::Color(148, 68, 16, 255),
+                                                 Sexy::Color(252, 214, 128, 255), hudNight);
+            int tw = titleNat;
+            bool row1 = true;
+            if (titleNat > row1Limit - px) {
+                // Only when the natural capsule would reach the weather capsule / the cluster does
+                // it get trimmed, and then with a 12px gap. 20:9 and 16:9 already clear both, so
+                // their title capsule keeps its exact natural width and pixels.
+                tw = row1Limit - px - 12;
+                row1 = (tw >= kTitleMinW);
+            }
+            if (row1) {
+                drawPillBg(Sexy::Rect(px, 12, tw, 46));
+                g->SetFont(fntTxt);
+                g->SetColor(titleInk);
+                if (tw < titleNat) g->DrawFittedString(aiTitle, px + 16, tw - 32, 41, -1, 0, 0.72f);
+                else g->DrawString(aiTitle, px + 16, 41);
+            } else if (cw < 1180) {
+                // 4:3 leaves only ~42px on row 1 (the four resource capsules end at 638 and the
+                // cluster starts at 692), which cannot hold a title. The capsule drops to row 2
+                // and sits left of the weather capsule with the same 50px height and the same
+                // text baseline, so the two reads form one row instead of stacking on the HUD.
+                tw = std::min(titleNat, (cw - 348) - 8 - 110);
+                const int tx = (cw - 348) - 8 - tw;
+                drawPillBg(Sexy::Rect(tx, 70, tw, 50));
+                g->SetFont(fntTxt);
+                g->SetColor(titleInk);
+                if (tw < titleNat) g->DrawFittedString(aiTitle, tx + 16, tw - 32, 101, -1, 0, 0.72f);
+                else g->DrawString(aiTitle, tx + 16, 101);
+            }
         }
 
-        const int cw = Sexy::Graphics::sCanvasW;
         // Wide screens park the weather pill left of the top-right utility cluster [cw-320..cw].
         // 4:3 only leaves 64px between the resource pills and that cluster - less than this 158px
         // capsule - so the pill drops to a second row under the cluster instead of the old
@@ -828,6 +1023,9 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
                 int ty = r.mY + (r.mHeight - fnt->GetHeight()) / 2 + fnt->GetAscent() + 1;
                 DrawShadowString(g, strs[i], tx, ty, col);
             }
+            // Mission 2 · Part 2：经典 HUD 没有金币胶囊，金币飞行的终点取金币读数框中心
+            FxRecordCapsuleScreen(g, (float)boxes[0].mX, (float)boxes[0].mY,
+                                  (float)boxes[0].mWidth, (float)boxes[0].mHeight);
         }
     }
 
@@ -919,6 +1117,7 @@ void Renderer::DrawBoardGoals(Sexy::Graphics* g, int startX, int headerY) {
 
 void Renderer::DrawBoardHUD(Sexy::Graphics* g, float gearAngle, float bounceTime, bool hudHidden) {
     auto& gl = GameLogic::Inst();
+    gResTable.Sync(mRes); // once per frame: the only place a theme/resolution/asset change can land
     const auto& db = MetaDB::Inst();
     const int cw = Sexy::Graphics::sCanvasW;
     // Meowburg's floating HUD needs the extra horizontal room, so it always uses the wide
@@ -1549,7 +1748,11 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
         }
         int extraClickH = tut.waitingClick ? 26 : 0;
         int boxH = std::max(112, wrappedH + extraClickH + padY * 2);
-        int boxX = wide ? 326 : 188;
+        // The speech card used to be pinned at x=326 on every aspect ratio, which left
+        // 780px of empty meadow to its right at 20:9 (M5 P2-1). Centre it on the logical
+        // canvas instead; the clamp keeps the 16px page margin at every canvas width and
+        // at 4:3 the card simply sits centred between the left journal column and the dock.
+        int boxX = std::clamp(cw / 2 - boxW / 2, 16, std::max(16, cw - boxW - 16));
         int boxY = std::min(438, 548 - boxH);
         Sexy::Rect boxR(boxX, boxY, boxW, boxH);
 
@@ -1582,41 +1785,54 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
             }
         }
 
-        if (Sexy::Image* arrow = GetImg(mRes, "IMAGE_EFFECT_ARROW")) {
+        // Tutorial pointer: the legacy IMAGE_EFFECT_ARROW sprite is a saturated red vector -
+        // (223,57,8) after the old amber multiply, the only high-chroma red left in the meow
+        // palette (M5 P2-3). Redraw it as a flat storybook arrow instead: deep-coffee rim
+        // (66,38,16) + warm amber core (205,139,58), both taken from the HUD family, so the
+        // pointer still reads instantly without importing an off-palette hue.
+        {
             int tx = gl.mTutorialArrowTarget.x;
             int ty = gl.mTutorialArrowTarget.y;
             if (tx >= 0 && ty >= 0) {
                 float bob = std::sin(bounceTime * 6.0f) * 8.0f;
-                // The arrow art is a flat red/gold vector, which reads as a foreign asset next to
-                // the paper-and-coffee UI. Emitting it four times with a dark multiply at +-1px
-                // first gives it the same 1px coffee outline every other element has.
-                auto emitArrow = [&](float ox, float oy) {
-                    if (gl.mTutorialArrowDir == 1) {
-                        // Journal cards live in the left column: rotate the downward arrow to
-                        // point left and park it just right of the card (never over the top HUD).
-                        Sexy::Transform tr;
-                        tr.RotateRad(1.5707963f);
-                        g->DrawImageTransformF(arrow, tr,
-                                               (float)tx + (float)arrow->mWidth * 0.5f + 12.0f + ox,
-                                               (float)ty + std::cos(bounceTime * 6.0f) * 6.0f + oy);
-                    } else if (ty < 88) {
-                        // Point upward toward Top HUD pills so arrow is never clipped off top!
-                        Sexy::Transform tr;
-                        tr.Scale(1.0f, -1.0f);
-                        g->DrawImageTransformF(arrow, tr, (float)tx + ox,
-                                               (float)ty + (float)arrow->mHeight * 0.5f + 4.0f - bob + oy);
-                    } else {
-                        int drawY = std::max(8, (int)(ty - arrow->mHeight + bob));
-                        g->DrawImage(arrow, tx - arrow->mWidth / 2 + (int)ox, drawY + (int)oy);
+                const Sexy::Color rim(66, 38, 16, 255);
+                const Sexy::Color core(205, 139, 58, 255);
+                constexpr int kArrowLen = 62; // ink length along the pointing axis
+                constexpr int kArrowWid = 46; // ink width across it
+                // dir: 0 = down, 1 = up, 2 = left. (ax,ay) is the ink box origin; each pass
+                // walks 2px scanlines so the same silhouette doubles as the 3px coffee rim.
+                auto drawArrow = [&](int ax, int ay, int dir) {
+                    for (int pass = 0; pass < 2; ++pass) {
+                        g->SetColor(pass == 0 ? rim : core);
+                        const int grow = (pass == 0) ? 3 : 0;
+                        const int t0 = (pass == 0) ? -4 : 0;
+                        const int t1 = (pass == 0) ? kArrowLen + 4 : kArrowLen;
+                        for (int t = t0; t < t1; t += 2) {
+                            const float v = std::clamp((float)t / (float)kArrowLen, 0.0f, 1.0f);
+                            // 0..0.46 is the shaft, then the head tapers to the tip.
+                            const float half = (v < 0.46f)
+                                ? kArrowWid * 0.24f
+                                : (1.0f - (v - 0.46f) / 0.54f * 0.86f) * kArrowWid * 0.5f;
+                            const int hw = (int)std::lround(half) + grow;
+                            if (dir == 0) {
+                                g->FillRect(Sexy::Rect(ax + kArrowWid / 2 - hw, ay + t, hw * 2, 2));
+                            } else if (dir == 1) {
+                                g->FillRect(Sexy::Rect(ax + kArrowWid / 2 - hw, ay + (kArrowLen - t - 2), hw * 2, 2));
+                            } else {
+                                g->FillRect(Sexy::Rect(ax + t, ay + kArrowWid / 2 - hw, 2, hw * 2));
+                            }
+                        }
                     }
                 };
-                // The 4x offset "outline" was invisible under the art's own black shadow, so it
-                // read as a fake rim. A single warm amber-brown tint sits the arrow inside the
-                // paper palette instead (the sprite already has its own dark drop shadow).
-                g->SetColorizeImages(true);
-                g->SetColor(Sexy::Color(224, 176, 132, 255));
-                emitArrow(0.0f, 0.0f);
-                g->SetColorizeImages(false);
+                if (gl.mTutorialArrowDir == 1) {
+                    // Journal cards live in the left column: point left, just right of the card.
+                    drawArrow(tx + 24, ty - kArrowWid / 2 + (int)(std::cos(bounceTime * 6.0f) * 6.0f), 2);
+                } else if (ty < 88) {
+                    // HUD pills sit at the top: point up from below them so nothing clips.
+                    drawArrow(tx - kArrowWid / 2, ty + 4 - (int)bob, 1);
+                } else {
+                    drawArrow(tx - kArrowWid / 2, std::max(8, ty - 74 + (int)bob), 0);
+                }
             }
         }
         return;
@@ -1712,6 +1928,7 @@ void Renderer::DrawBoardTutorial(Sexy::Graphics* g, float bounceTime) {
 }
 
 void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, const std::u16string& body, int medalTier) {
+    gResTable.Sync(mRes);
     auto& gl = GameLogic::Inst();
     const int cw = Sexy::Graphics::sCanvasW;
 
@@ -1936,6 +2153,488 @@ void Renderer::DrawBoardModal(Sexy::Graphics* g, const std::u16string& title, co
         g->WriteWordWrapped(Sexy::Rect(bx + 48, by + 158, bw - 96, 120), bodyTxt, 24, 0);
     }
     g->PopState();
+}
+
+// ==============================================================================================
+// Mission 2 · Part 2 — high-reward feedback chain (PURE VISUAL, zero simulation writes).
+//
+// 1) 收租金币：地块上方 4–8 枚金币沿**二次贝塞尔**（控制点抬高 40–70px）飞向顶栏金币胶囊，
+//    抵达时胶囊 1.0→1.06→1.0 微弹（180ms）+ 一次轻微高光；金币间 trailing offset 40–80ms。
+// 2) 竣工粒子：建筑底部 10–16 枚分层木屑（棕方 2–5px）+ 6–10 枚金星（1–3px，200ms 淡出），
+//    建筑同时做 Q 弹落震（offsetY 0→-6→0，easeOutBack，220ms；经典主题在此层直接位移，
+//    meow 主题的位移走 MeowburgTheme 侧的同名视觉钩子）。
+// 3) 驱邪反馈：2 圈环形扩散（半径 40→140px，alpha 0.5→0，500ms）+ 80ms hit-stop（只冻结本
+//    模块的视觉时间，模拟照常步进）+ 微震（走 MeowburgTheme::AddShake，峰值 ≤1.5px 档）。
+//
+// 4) 全部走定长数组池 + 硬上限（金币≤40 / 木屑≤80 / 金星≤80 / 光环≤6），超限丢最旧，
+//    不每帧 new/delete，也不向 std::rand 取数（那是模拟的 RNG，借来会改变玩法）。
+// 静态帧零像素：所有绘制在池空时直接 return，图形状态一律还原。
+// ==============================================================================================
+namespace {
+
+constexpr int   kFxCoinCap  = 40;
+constexpr int   kFxChipCap  = 80;
+constexpr int   kFxStarCap  = 80;
+constexpr int   kFxHaloCap  = 6;
+constexpr int   kFxLiftCap  = 32;      // 与 32 格世界上限一致，也是 meow 侧钩子数组长度
+constexpr float kFxCoinFlightSec  = 0.55f;
+constexpr float kFxCapsulePulseSec = 0.18f;   // ≤180ms 微弹
+constexpr float kFxHaloLifeSec    = 0.50f;    // 500ms 光环
+constexpr float kFxHitStopSec     = 0.08f;    // 80ms hit-stop（视觉时间）
+constexpr float kFxLiftSec        = 0.22f;    // ≤220ms 落震
+constexpr float kFxLiftPeakPx     = 6.0f;     // offsetY 0→-6→0
+
+struct FxCoinSlot {
+    bool  active = false;
+    float delay = 0.0f;      // trailing offset before launch (40–80ms 递增)
+    float age = 0.0f;
+    float dur = kFxCoinFlightSec;
+    float x0 = 0.0f, y0 = 0.0f;   // 起点（屏幕）
+    float cx = 0.0f, cy = 0.0f;   // 二次贝塞尔控制点（抬高 40–70px）
+    float x1 = 0.0f, y1 = 0.0f;   // 终点 = 顶栏金币胶囊中心（屏幕）
+};
+
+struct FxChipSlot {
+    bool  active = false;
+    bool  star = false;
+    int   layer = 0;          // 0..2 分层（木屑）/ 0..2 金星分层
+    float age = 0.0f;
+    float life = 0.6f;
+    float x = 0.0f, y = 0.0f, vx = 0.0f, vy = 0.0f, grav = 0.0f;
+    int   size = 3;
+};
+
+struct FxHaloSlot {
+    bool  active = false;
+    float age = 0.0f;
+    float life = kFxHaloLifeSec;
+    float delay = 0.0f;       // 第二圈延后 90ms
+    float x = 0.0f, y = 0.0f; // 世界坐标（建筑中心）
+};
+
+struct FxState {
+    FxCoinSlot coins[kFxCoinCap];
+    FxChipSlot chips[kFxChipCap];
+    FxChipSlot stars[kFxStarCap];
+    FxHaloSlot halos[kFxHaloCap];
+    float liftPx[kFxLiftCap]  = {};   // 0..~6.6，正数 = 上抬
+    float liftAge[kFxLiftCap] = {};
+    float liftDur[kFxLiftCap] = {};
+    float capsuleT = 0.0f;            // 0..1 微弹进度
+    bool  capsuleOn = false;
+    float capsuleSX = -1.0f, capsuleSY = -1.0f;   // 顶栏金币胶囊中心（屏幕；-1 = 未记录）
+    float capsuleSW = 0.0f, capsuleSH = 0.0f;
+    float hitStop = 0.0f;
+    unsigned rng = 0x6d2b79f5u;
+    int liveCoins = 0, liveChips = 0, liveStars = 0, liveHalos = 0, liveLifts = 0;
+    int spawnCoins = 0, spawnChips = 0, spawnStars = 0, spawnHalos = 0, dropped = 0;
+    float coinLiftMin = 999.0f, coinLiftMax = 0.0f;   // 记录用：实际用到的控制点抬高
+    float liftPeakSeen = 0.0f;
+};
+
+FxState sFx;
+
+// WB_FX_OFF=1 → 整套特效静默（验收用「同状态无特效对照帧」，同时证明特效在无事件帧上像素惰性）
+bool FxOff() {
+    static int s = -1;
+    if (s < 0) s = (std::getenv("WB_FX_OFF") != nullptr) ? 1 : 0;
+    return s == 1;
+}
+
+// 私有 LCG：模拟用的 RNG 是 std::rand()（天气/路人猫游荡/诅咒选格），视觉特效借用会改玩法。
+float FxRand01() {
+    sFx.rng = sFx.rng * 1664525u + 1013904223u;
+    return (float)((sFx.rng >> 8) & 0x00FFFFFFu) / 16777215.0f;
+}
+
+// 落震曲线：0 → -6（easeOutBack 过冲 ~0.6px）→ 0，整段 220ms。
+float FxLandingCurve(float t) {
+    const float up = std::clamp(t / 0.34f, 0.0f, 1.0f);
+    const float c1 = 1.70158f, c3 = c1 + 1.0f;
+    const float u = up - 1.0f;
+    const float back = 1.0f + c3 * u * u * u + c1 * u * u;          // easeOutBack
+    const float down = std::clamp((t - 0.34f) / 0.66f, 0.0f, 1.0f);
+    const float settle = down * down * (3.0f - 2.0f * down);          // smoothstep
+    return back * (1.0f - settle);
+}
+
+FxChipSlot* FxAcquireChip(bool star) {
+    FxChipSlot* pool = star ? sFx.stars : sFx.chips;
+    const int cap = star ? kFxStarCap : kFxChipCap;
+    for (int i = 0; i < cap; ++i) {
+        if (!pool[i].active) return &pool[i];
+    }
+    // 池满：丢最旧（剩余寿命最小的那枚 = 最接近消失的）
+    FxChipSlot* oldest = &pool[0];
+    float oldestLeft = 1e9f;
+    for (int i = 0; i < cap; ++i) {
+        const float left = pool[i].life - pool[i].age;
+        if (left < oldestLeft) { oldestLeft = left; oldest = &pool[i]; }
+    }
+    ++sFx.dropped;
+    return oldest;
+}
+
+} // namespace
+
+// --- 供 Board.cpp / 本文件前段调用的外部接口（声明同时出现在 Board.cpp 顶部）---------------
+
+void FxReset() {
+    FxState fresh;
+    sFx = fresh;
+}
+
+void FxHitStop(float sec) {
+    if (sec > sFx.hitStop) sFx.hitStop = sec;
+}
+
+void FxUpdateVisual(float realDt) {
+    if (FxOff()) return;
+    FxState& s = sFx;
+    const bool busy = s.liveCoins > 0 || s.liveChips > 0 || s.liveStars > 0 ||
+                      s.liveHalos > 0 || s.liveLifts > 0 || s.capsuleOn || s.hitStop > 0.0f;
+    if (!busy) return;
+
+    float dt = realDt;
+    if (s.hitStop > 0.0f) {
+        // hit-stop 只冻结本模块的视觉时间：调用方已经步进过 GameLogic::Update，模拟不受影响。
+        s.hitStop = std::max(0.0f, s.hitStop - realDt);
+        dt = 0.0f;
+    }
+
+    for (auto& c : s.coins) {
+        if (!c.active) continue;
+        if (c.delay > 0.0f) { c.delay = std::max(0.0f, c.delay - dt); continue; }
+        c.age += dt;
+        if (c.age >= c.dur) {
+            c.active = false;
+            if (s.liveCoins > 0) --s.liveCoins;
+            s.capsuleT = 0.0f;      // 抵达 → 胶囊微弹 + 高光（一次）
+            s.capsuleOn = true;
+        }
+    }
+    if (s.capsuleOn) {
+        s.capsuleT += dt / kFxCapsulePulseSec;
+        if (s.capsuleT >= 1.0f) { s.capsuleT = 0.0f; s.capsuleOn = false; }
+    }
+
+    const float drag = std::exp(-2.2f * dt);
+    for (int pass = 0; pass < 2; ++pass) {
+        FxChipSlot* pool = pass ? s.stars : s.chips;
+        const int cap = pass ? kFxStarCap : kFxChipCap;
+        for (int i = 0; i < cap; ++i) {
+            FxChipSlot& c = pool[i];
+            if (!c.active) continue;
+            c.age += dt;
+            if (c.age >= c.life) {
+                c.active = false;
+                if (pass) { if (s.liveStars > 0) --s.liveStars; }
+                else      { if (s.liveChips > 0) --s.liveChips; }
+                continue;
+            }
+            c.x += c.vx * dt;
+            c.y += c.vy * dt;
+            c.vy += c.grav * dt;
+            c.vx *= drag;
+        }
+    }
+
+    for (auto& h : s.halos) {
+        if (!h.active) continue;
+        h.age += dt;
+        if (h.age >= h.life + h.delay) {
+            h.active = false;
+            if (s.liveHalos > 0) --s.liveHalos;
+        }
+    }
+
+    for (int i = 0; i < kFxLiftCap; ++i) {
+        if (s.liftDur[i] <= 0.0f) continue;
+        s.liftAge[i] += dt;
+        const float t = s.liftAge[i] / s.liftDur[i];
+        if (t >= 1.0f) {
+            s.liftDur[i] = 0.0f;
+            s.liftAge[i] = 0.0f;
+            s.liftPx[i] = 0.0f;
+            if (s.liveLifts > 0) --s.liveLifts;
+            continue;
+        }
+        s.liftPx[i] = FxLandingCurve(t) * kFxLiftPeakPx;
+        s.liftPeakSeen = std::max(s.liftPeakSeen, s.liftPx[i]);
+    }
+}
+
+void FxSpawnRentCoins(float sx, float sy, int n) {
+    if (n <= 0 || FxOff()) return;
+    FxState& s = sFx;
+    const float tx = (s.capsuleSX > 0.0f) ? s.capsuleSX : 258.0f;
+    const float ty = (s.capsuleSY > 0.0f) ? s.capsuleSY : 35.0f;
+    for (int k = 0; k < n; ++k) {
+        FxCoinSlot* slot = nullptr;
+        for (auto& c : s.coins) { if (!c.active) { slot = &c; break; } }
+        if (!slot) {
+            // 上限 40：丢最旧（飞行进度最靠后的那枚）
+            slot = &s.coins[0];
+            float best = -1.0f;
+            for (auto& c : s.coins) {
+                const float prog = c.age / std::max(0.01f, c.dur) - c.delay;
+                if (prog > best) { best = prog; slot = &c; }
+            }
+            ++s.dropped;
+        }
+        const float lift = 40.0f + FxRand01() * 30.0f;                 // 控制点抬高 40–70px
+        s.coinLiftMin = std::min(s.coinLiftMin, lift);
+        s.coinLiftMax = std::max(s.coinLiftMax, lift);
+        slot->active = true;
+        slot->delay = (float)k * (0.040f + FxRand01() * 0.040f);       // trailing 40–80ms
+        slot->age = 0.0f;
+        slot->dur = kFxCoinFlightSec;
+        slot->x0 = sx + (FxRand01() - 0.5f) * 24.0f;
+        slot->y0 = sy + (FxRand01() - 0.5f) * 10.0f;
+        slot->x1 = tx + (FxRand01() - 0.5f) * 44.0f;
+        slot->y1 = ty + (FxRand01() - 0.5f) * 14.0f;
+        slot->cx = (slot->x0 + slot->x1) * 0.5f;
+        slot->cy = (slot->y0 + slot->y1) * 0.5f - lift;                // 弧线抬升
+        ++s.liveCoins;
+        ++s.spawnCoins;
+    }
+}
+
+void FxSpawnBuildDebris(float wx, float wy, bool upgraded) {
+    if (FxOff()) return;
+    FxState& s = sFx;
+    const int nChips = 10 + (int)(FxRand01() * 7.0f);      // 10..16
+    const int nStars = 6 + (int)(FxRand01() * 5.0f);       // 6..10
+    for (int i = 0; i < nChips; ++i) {
+        FxChipSlot* c = FxAcquireChip(false);
+        if (!c) continue;
+        const int layer = i % 3;                            // 分层：0 大块 / 1 中块 / 2 细屑
+        c->active = true;
+        c->star = false;
+        c->layer = layer;
+        c->age = 0.0f;
+        c->life = 0.52f + FxRand01() * 0.34f;
+        c->size = (layer == 0) ? 5 : (layer == 1 ? 4 : 2 + (int)(FxRand01() * 2.0f));
+        c->x = wx + (FxRand01() - 0.5f) * 96.0f;
+        c->y = wy + (FxRand01() - 0.5f) * 12.0f;
+        c->vx = (FxRand01() - 0.5f) * (150.0f + (float)(2 - layer) * 70.0f);
+        c->vy = -(90.0f + FxRand01() * 130.0f) - (float)(2 - layer) * 26.0f;
+        c->grav = kFxLiftPeakPx * 0.0f + 460.0f;
+        ++s.liveChips;
+        ++s.spawnChips;
+    }
+    for (int i = 0; i < nStars; ++i) {
+        FxChipSlot* c = FxAcquireChip(true);
+        if (!c) continue;
+        c->active = true;
+        c->star = true;
+        c->layer = i % 3;
+        c->age = 0.0f;
+        c->life = 0.20f;                                     // 200ms 淡出
+        c->size = 1 + (i % 3);                               // 1..3px
+        c->x = wx + (FxRand01() - 0.5f) * 84.0f;
+        c->y = wy - 6.0f - FxRand01() * 18.0f;
+        c->vx = (FxRand01() - 0.5f) * 150.0f;
+        c->vy = -(70.0f + FxRand01() * 110.0f);
+        c->grav = 280.0f;
+        ++s.liveStars;
+        ++s.spawnStars;
+    }
+    if (upgraded) { /* 升级与新建同一套粒子；落震由调用方统一触发 */ }
+}
+
+void FxSpawnUncurseHalo(float wx, float wy) {
+    if (FxOff()) return;
+    FxState& s = sFx;
+    for (int ring = 0; ring < 2; ++ring) {
+        FxHaloSlot* slot = nullptr;
+        for (auto& h : s.halos) { if (!h.active) { slot = &h; break; } }
+        if (!slot) {
+            slot = &s.halos[0];
+            float best = -1.0f;
+            for (auto& h : s.halos) {
+                const float prog = h.age - h.delay;
+                if (prog > best) { best = prog; slot = &h; }
+            }
+            ++s.dropped;
+        }
+        slot->active = true;
+        slot->age = 0.0f;
+        slot->life = kFxHaloLifeSec;
+        slot->delay = (float)ring * 0.09f;      // 第二圈延后 90ms，读得出「两圈」
+        slot->x = wx;
+        slot->y = wy;
+        ++s.liveHalos;
+        ++s.spawnHalos;
+    }
+}
+
+void FxStartPlotLanding(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= kFxLiftCap || FxOff()) return;
+    FxState& s = sFx;
+    if (s.liftDur[plotIdx] <= 0.0f) ++s.liveLifts;
+    s.liftAge[plotIdx] = 0.0f;
+    s.liftDur[plotIdx] = kFxLiftSec;
+    s.liftPx[plotIdx] = 0.0f;
+}
+
+float FxPlotLiftPx(int plotIdx) {
+    if (plotIdx < 0 || plotIdx >= kFxLiftCap) return 0.0f;
+    return sFx.liftPx[plotIdx];
+}
+
+float FxCapsulePulseScale() {
+    if (!sFx.capsuleOn || FxOff()) return 1.0f;
+    // 0→1→0 的对称凸起：1.0 → 1.06 → 1.0（峰值在 90ms，整段 180ms）
+    const float s = std::sin(3.14159265f * std::clamp(sFx.capsuleT, 0.0f, 1.0f));
+    return 1.0f + 0.06f * s;
+}
+
+float FxCapsuleHighlight() {
+    if (!sFx.capsuleOn || FxOff()) return 0.0f;
+    return std::sin(3.14159265f * std::clamp(sFx.capsuleT, 0.0f, 1.0f));
+}
+
+void FxRecordCapsuleScreen(const Sexy::Graphics* g, float lx, float ly, float lw, float lh) {
+    if (!g) return;
+    // 与 Graphics::FillRect / DrawImageStretched 完全一致的变换：先 trans，再以 scaleOrig 缩放。
+    const float cxL = lx + lw * 0.5f;
+    const float cyL = ly + lh * 0.5f;
+    const float sxL = cxL + g->mTransX;
+    const float syL = cyL + g->mTransY;
+    sFx.capsuleSX = g->mScaleOrigX + (sxL - g->mScaleOrigX) * g->mScaleX;
+    sFx.capsuleSY = g->mScaleOrigY + (syL - g->mScaleOrigY) * g->mScaleY;
+    sFx.capsuleSW = lw * g->mScaleX;
+    sFx.capsuleSH = lh * g->mScaleY;
+}
+
+std::string FxQaSummary() {
+    char buf[320];
+    std::snprintf(buf, sizeof(buf),
+                  "coins_live=%d/%d chips_live=%d/%d stars_live=%d/%d halos_live=%d/%d lifted=%d "
+                  "spawned c=%d w=%d s=%d h=%d dropped=%d coilLift=%.1f..%.1f liftPeak=%.2f",
+                  sFx.liveCoins, kFxCoinCap, sFx.liveChips, kFxChipCap, sFx.liveStars, kFxStarCap,
+                  sFx.liveHalos, kFxHaloCap, sFx.liveLifts, sFx.spawnCoins, sFx.spawnChips,
+                  sFx.spawnStars, sFx.spawnHalos, sFx.dropped, sFx.coinLiftMin, sFx.coinLiftMax,
+                  sFx.liftPeakSeen);
+    return std::string(buf);
+}
+
+// --- 世界层绘制：木屑 / 金星 / 驱邪光环（clip 与世界变换由 Board::Draw 提供，绝不越过 HUD） --
+
+void FxDrawWorldFx(Sexy::Graphics* g, Sexy::ResourceManager* res) {
+    if (!g || FxOff()) return;
+    FxState& s = sFx;
+    if (s.liveHalos > 0) {
+        Sexy::Image* spark = GetImg(res, MeowburgTheme::Inst().mEnabled ? "IMAGE_MEOW_FX_SPARKLE"
+                                                                        : "IMAGE_EFFECT_EUPHORIA_STAR");
+        for (const auto& h : s.halos) {
+            if (!h.active) continue;
+            const float local = h.age - h.delay;
+            if (local <= 0.0f || local >= h.life) continue;
+            const float p = std::clamp(local / h.life, 0.0f, 1.0f);
+            const float ease = 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);   // easeOutCubic
+            const float radius = 40.0f + 100.0f * ease;                       // 40 → 140px
+            const float alpha = 0.5f * (1.0f - p);                            // 0.5 → 0
+            g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
+            // (a) 环形骨架：沿圆周的点阵，让「两圈」在任意帧都能读出半径 40→140 的环
+            const int dots = std::clamp((int)(radius * 0.9f), 24, 150);
+            const int dotSz = (radius < 70.0f) ? 3 : 2;
+            g->SetColorizeImages(false);
+            g->SetColor(Sexy::Color(196, 176, 255, (int)std::round(alpha * 210.0f)));
+            for (int i = 0; i < dots; ++i) {
+                const float ang = 6.2831853f * (float)i / (float)dots;
+                const int dx = (int)std::round(h.x + std::cos(ang) * radius);
+                const int dy = (int)std::round(h.y + std::sin(ang) * radius * 0.82f);
+                g->FillRect(Sexy::Rect(dx - dotSz / 2, dy - dotSz / 2, dotSz, dotSz));
+            }
+            // (b) 12 枚星点骑在环上：给这圈一个「乌云消散」的暖白亮点
+            if (spark) {
+                const float sz = 15.0f - 6.0f * p;
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(238, 226, 255, (int)std::round(alpha * 255.0f)));
+                for (int i = 0; i < 12; ++i) {
+                    const float ang = 6.2831853f * (float)i / 12.0f + p * 1.2f;
+                    const float dx = h.x + std::cos(ang) * radius;
+                    const float dy = h.y + std::sin(ang) * radius * 0.82f;
+                    g->DrawImageStretched(spark, Sexy::Rect((int)std::round(dx - sz * 0.5f),
+                                                            (int)std::round(dy - sz * 0.5f),
+                                                            (int)sz, (int)sz),
+                                          Sexy::Rect(0, 0, spark->mWidth, spark->mHeight));
+                }
+                g->SetColorizeImages(false);
+            }
+            g->SetDrawMode(Sexy::DRAWMODE_NORMAL);
+        }
+    }
+
+    if (s.liveChips > 0) {
+        static const Sexy::Color kWood[3] = {
+            Sexy::Color(96, 58, 30, 255), Sexy::Color(150, 96, 48, 255), Sexy::Color(198, 152, 96, 255)
+        };
+        g->SetColorizeImages(false);
+        for (const auto& c : s.chips) {
+            if (!c.active) continue;
+            const float t = std::clamp(c.age / std::max(0.01f, c.life), 0.0f, 1.0f);
+            const float fade = std::clamp(1.0f - (t - 0.55f) / 0.45f, 0.0f, 1.0f);
+            if (fade <= 0.02f) continue;
+            const Sexy::Color& wc = kWood[std::clamp(c.layer, 0, 2)];
+            g->SetColor(Sexy::Color(wc.mRed, wc.mGreen, wc.mBlue, (int)std::round(fade * 255.0f)));
+            const int w = c.size, hgt = std::max(1, c.size - 1);
+            g->FillRect(Sexy::Rect((int)std::round(c.x), (int)std::round(c.y), w, hgt));
+        }
+    }
+
+    if (s.liveStars > 0) {
+        g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
+        for (const auto& c : s.stars) {
+            if (!c.active) continue;
+            const float t = std::clamp(c.age / std::max(0.01f, c.life), 0.0f, 1.0f);
+            const int a = (int)std::round((1.0f - t) * 255.0f);
+            if (a <= 4) continue;
+            g->SetColor(Sexy::Color(255, 238, 150, a));
+            const int sz = std::clamp(c.size, 1, 3);
+            g->FillRect(Sexy::Rect((int)std::round(c.x), (int)std::round(c.y), sz, sz));
+        }
+        g->SetDrawMode(Sexy::DRAWMODE_NORMAL);
+    }
+    g->SetColorizeImages(false);
+    g->SetColor(Sexy::Color::White);
+}
+
+// --- 屏幕层绘制：飞向顶栏胶囊的金币（在 HUD 之后画，穿顶栏但不穿模态框）-------------------
+
+void FxDrawOverlayFx(Sexy::Graphics* g, Sexy::ResourceManager* res) {
+    if (!g || sFx.liveCoins <= 0 || FxOff()) return;
+    Sexy::Image* coin = GetImg(res, MeowburgTheme::Inst().mEnabled ? "IMAGE_MEOW_ICON_COIN"
+                                                                   : "IMAGE_EFFECT_RENT");
+    g->SetColorizeImages(false);
+    for (const auto& c : sFx.coins) {
+        if (!c.active || c.delay > 0.0f || c.age <= 0.0f) continue;
+        const float t = std::clamp(c.age / std::max(0.01f, c.dur), 0.0f, 1.0f);
+        const float u = 1.0f - t;
+        const float x = u * u * c.x0 + 2.0f * u * t * c.cx + t * t * c.x1;
+        const float y = u * u * c.y0 + 2.0f * u * t * c.cy + t * t * c.y1;
+        const float sz = 28.0f - 9.0f * t;
+        const float fade = std::clamp(1.0f - std::max(0.0f, (t - 0.78f) * 4.0f), 0.0f, 1.0f);
+        const int a = (int)std::round(fade * 255.0f);
+        if (a <= 3) continue;
+        if (coin) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(255, 255, 255, a));
+            g->DrawImageStretched(coin,
+                                  Sexy::Rect((int)std::round(x - sz * 0.5f), (int)std::round(y - sz * 0.5f),
+                                             (int)sz, (int)sz),
+                                  Sexy::Rect(0, 0, coin->mWidth, coin->mHeight));
+            g->SetColorizeImages(false);
+        } else {
+            g->SetColor(Sexy::Color(246, 196, 74, a));
+            g->FillRect(Sexy::Rect((int)std::round(x - sz * 0.35f), (int)std::round(y - sz * 0.35f),
+                                   (int)(sz * 0.7f), (int)(sz * 0.7f)));
+        }
+    }
+    g->SetColorizeImages(false);
+    g->SetColor(Sexy::Color::White);
 }
 
 } // namespace Game

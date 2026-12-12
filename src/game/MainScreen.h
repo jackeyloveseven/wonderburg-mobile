@@ -17,6 +17,8 @@ public:
     Sexy::ButtonWidget* mAiQuickBtn = nullptr;                                  // ID 8 (Meowburg AI Quick Town)
     Sexy::ButtonWidget* mUpdateBtn = nullptr;                                   // ID 9 (Manual OTA update check)
     Sexy::ButtonWidget* mCreditsBtn = nullptr;                                  // ID 26 (credits panel CTA)
+    Sexy::ButtonWidget* mAtlasBtn = nullptr;                                    // ID 27 (喵镇图鉴 entry)
+    Sexy::ButtonWidget* mAtlasCloseBtn = nullptr;                               // ID 28 (图鉴弹窗关闭)
 
     // Working Options Modal (IDs 21..24)
     bool mShowOptionsModal = false;
@@ -73,6 +75,11 @@ public:
     Sexy::Rect mSecondaryTray;
     bool mSecondaryTrayOn = false;
 
+    // 喵镇图鉴与里程碑：只读手账弹窗。数据全部来自 ProfileMgr 现有字段 + MetaDB 建筑解锁表
+    // (slice 0xfc)，本文件不新增/不写任何统计字段。
+    bool mShowAtlasModal = false;
+    Sexy::Rect mAtlasCard; // filled by LayoutWidgets so Draw() and the veil hit-test agree
+
     explicit MainScreen(WonderburgApp* app);
     ~MainScreen() override;
 
@@ -103,6 +110,10 @@ private:
     void DrawMeowburgHome(Sexy::Graphics* g);
     void DrawMeowburgCredits(Sexy::Graphics* g);
     void DrawOptionsModal(Sexy::Graphics* g);
+    void DrawAtlasModal(Sexy::Graphics* g);
+    // shortName: 瓦片内底部 2 字短名（kAtlasShortName，图鉴内唯一句柄）；可空。
+    void DrawAtlasTile(Sexy::Graphics* g, const Sexy::Rect& tile, int bldgType, bool unlocked,
+                       const char16_t* shortName);
 };
 
 } // namespace Game

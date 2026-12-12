@@ -34,14 +34,14 @@ void SoundManager::ProbeInit() {
     std::fflush(stdout);
 }
 
-void SoundManager::ProbeLogBlock(int voiceCount, int musicCount, float gain0, float gain1,
+void SoundManager::ProbeLogBlock(int voiceCount, int musicCount, float gain0, float gain1, float musicDuck,
                                  int prePeak, int outPeak, long long clips, unsigned long long hash) {
     ++mProbeBlockIndex;
     if (prePeak > mProbeMaxPrePeak) mProbeMaxPrePeak = prePeak;
     if (outPeak > mProbeMaxOutPeak) mProbeMaxOutPeak = outPeak;
     mProbeClipEvents += clips;
-    std::printf("[WB_AUDIO] blk=%04lld voices=%d musicN=%d gain=%.4f/%.4f prePeak=%d outPeak=%d clips=%lld hash=%016llx\n",
-                mProbeBlockIndex, voiceCount, musicCount, gain0, gain1, prePeak, outPeak, clips, hash);
+    std::printf("[WB_AUDIO] blk=%04lld voices=%d musicN=%d gain=%.4f/%.4f prePeak=%d outPeak=%d clips=%lld hash=%016llx musicDuck=%.4f\n",
+                mProbeBlockIndex, voiceCount, musicCount, gain0, gain1, prePeak, outPeak, clips, hash, musicDuck);
 }
 
 void SoundManager::ProbeSummary() {
@@ -85,22 +85,70 @@ float SoundManager::SfxDuckLocked(int sfxCount) const {
     return std::pow(static_cast<float>(k), -kSfxDuckExponent);
 }
 
-void SoundManager::ApplySfxDuckLocked(float target) {
+void SoundManager::ApplySfxDuckLocked(float target, float settleMul) {
     for (auto& v : mVoices) {
         if (v.isMusic) continue;
-        if (target < v.gain) {
+        // The settlement cue is the only voice the settlement duck leaves alone: it is the
+        // hero of the level-end moment. Every other voice (the reward coin ding included)
+        // takes the same settlement multiplier the music bus takes, because the cue + coin
+        // floor measured 22787 (-3.16 dBFS) and the limiter knee is 23200.
+        const float voiceTarget = v.isSettle ? target : target * settleMul;
+        if (voiceTarget < v.gain) {
             // Drops land on the new onset, so apply at once: a burst must not peak before
             // the duck has ramped down. Starting the new voice at the budget level is what
             // makes the very block a burst arrives in already affordable.
-            v.gain = target;
-            v.gainTarget = target;
+            v.gain = voiceTarget;
+            v.gainTarget = voiceTarget;
             v.rampLeftSec = 0.0f;
-        } else if (target > v.gainTarget) {
+        } else if (voiceTarget > v.gainTarget) {
             // Recovery is slewed with the same per-sample ramp the music fades use, so a
             // dying stack fades back up instead of breathing or clicking.
-            v.gainTarget = target;
+            v.gainTarget = voiceTarget;
             v.rampLeftSec = kSfxDuckReleaseSec;
         }
+    }
+}
+
+// ── Settlement duck (music bus multiplier, see SoundManager.h kSettleDuckGain) ──
+bool SoundManager::IsSettlementSoundLocked(int soundId) const {
+    if (soundId < 0 || soundId >= static_cast<int>(mBuffers.size())) return false;
+    const std::string& id = mBuffers[soundId].id;
+    // Level-end / level-fail stingers: one-off, long tail (GoalExecution is 3.12 s), the
+    // only cues that deliberately land on top of the music bed at level end.
+    return id == "SOUND_GAME_GOAL_EXECUTION" || id == "SOUND_UI_LEVEL_COMPLETED" ||
+           id == "SOUND_UI_LEVEL_FAILED";
+}
+
+bool SoundManager::SettleLiveLocked() const {
+    for (const auto& v : mVoices) {
+        if (!v.isMusic && v.isSettle) return true;
+    }
+    return false;
+}
+
+void SoundManager::UpdateMusicDuckTargetLocked() {
+    const bool settleLive = SettleLiveLocked();
+    const float want = settleLive ? kSettleDuckGain : 1.0f;
+    if (want == mMusicDuckTarget) return;
+    mMusicDuckTarget = want;
+    // Attack is short (<= 50 ms) so the sting's onset never lands on a full-level bed;
+    // release is long enough (300-500 ms) that the music does not pump back up.
+    mMusicDuckRampLeftFrames = static_cast<double>(want < mMusicDuck ? kSettleDuckAttackSec
+                                                                   : kSettleDuckReleaseSec) * kMixRate;
+}
+
+void SoundManager::AdvanceMusicDuckLocked(int frameCount) {
+    if (mMusicDuckRampLeftFrames <= 0.5) {
+        mMusicDuck = mMusicDuckTarget;
+        return;
+    }
+    const double step = (static_cast<double>(mMusicDuckTarget) - static_cast<double>(mMusicDuck)) /
+                        mMusicDuckRampLeftFrames;
+    mMusicDuck = static_cast<float>(static_cast<double>(mMusicDuck) + step * frameCount);
+    mMusicDuckRampLeftFrames -= frameCount;
+    if (mMusicDuckRampLeftFrames <= 0.5) {
+        mMusicDuck = mMusicDuckTarget;
+        mMusicDuckRampLeftFrames = 0.0;
     }
 }
 
@@ -254,10 +302,11 @@ void SoundManager::PlaySound(int soundId, float volume, float pitch) {
     // Same budget applied to the voice that is about to start, so the block a burst arrives
     // in is already at the duck level instead of peaking first and ducking afterwards.
     const float duck = SfxDuckLocked(sfxN + 1);
+    const bool settle = IsSettlementSoundLocked(soundId);
     if (mProbe) {
-        std::printf("[WB_AUDIO] EVT sfx_play id=%s sfxN=%d poly=%.4f duck=%.4f vol=%.4f frames=%zu\n",
+        std::printf("[WB_AUDIO] EVT sfx_play id=%s sfxN=%d poly=%.4f duck=%.4f vol=%.4f frames=%zu settle=%d\n",
                     mBuffers[soundId].id.c_str(), sfxN, poly, duck,
-                    volume * mSfxVolume, mBuffers[soundId].samples.size() / 2);
+                    volume * mSfxVolume, mBuffers[soundId].samples.size() / 2, settle ? 1 : 0);
     }
     ActiveVoice v;
     v.bufferIdx = soundId;
@@ -267,6 +316,7 @@ void SoundManager::PlaySound(int soundId, float volume, float pitch) {
     v.pitch = p;
     v.gain = duck;
     v.gainTarget = duck;
+    v.isSettle = settle;
     QueueVoice(v);
 }
 
@@ -381,8 +431,20 @@ void SoundManager::AudioCallback(void* userdata, Uint8* stream, int len) {
 void SoundManager::MixAudio(int16_t* out, int frameCount) {
     std::memset(out, 0, static_cast<size_t>(frameCount) * 2 * sizeof(int16_t));
     std::lock_guard<std::mutex> lock(mMutex);
+    // Settlement duck is advanced even on an empty block: the ramp has to reach its
+    // target before the next music voice starts, or a stale duck would ride the new track.
+    UpdateMusicDuckTargetLocked();
+    const double duckStart = static_cast<double>(mMusicDuck);
+    // How many frames of THIS block the ramp still covers. The step is only valid for those
+    // frames: applying it past them (the block is 1024 frames, the attack ramp 441) used to
+    // run the duck straight past its target -- with a deep target it went below zero and
+    // inverted the music for the rest of the block.
+    const double duckRampLeft = (mMusicDuckRampLeftFrames > 0.5) ? mMusicDuckRampLeftFrames : 0.0;
+    const double duckStep = (duckRampLeft > 0.0)
+        ? (static_cast<double>(mMusicDuckTarget) - duckStart) / duckRampLeft : 0.0;
     if (mVoices.empty()) {
-        if (mProbe) ProbeLogBlock(0, 0, 0.0f, 0.0f, 0, 0, 0, 0ULL);
+        AdvanceMusicDuckLocked(frameCount);
+        if (mProbe) ProbeLogBlock(0, 0, 0.0f, 0.0f, static_cast<float>(duckStart), 0, 0, 0, 0ULL);
         return;
     }
 
@@ -393,7 +455,10 @@ void SoundManager::MixAudio(int16_t* out, int frameCount) {
     // SFX bus budget, part 3 — duck the voices that are already sounding down to the same
     // 1/sqrt(k) the incoming hit will carry. The budget is spent while the stack is loud
     // instead of afterwards by the master limiter; music and ambient are untouched.
-    ApplySfxDuckLocked(SfxDuckLocked(CountSfxLocked()));
+    // Part 4 — a live settlement cue owns the moment: it keeps the SFX budget level while
+    // the rest of the mix (music bus above, every other SFX here) takes the settlement duck.
+    ApplySfxDuckLocked(SfxDuckLocked(CountSfxLocked()),
+                       SettleLiveLocked() ? kSettleDuckGain : 1.0f);
 
     // Member accumulator instead of a fresh std::vector per callback: same zeroed
     // int32 buffer, same arithmetic, but the audio thread stops churning the heap.
@@ -448,7 +513,12 @@ void SoundManager::MixAudio(int16_t* out, int frameCount) {
             float frac = static_cast<float>(v.cursor - static_cast<double>(i0));
             float l = static_cast<float>(buf[i0 * 2]) + (static_cast<float>(buf[i1 * 2]) - static_cast<float>(buf[i0 * 2])) * frac;
             float r = static_cast<float>(buf[i0 * 2 + 1]) + (static_cast<float>(buf[i1 * 2 + 1]) - static_cast<float>(buf[i0 * 2 + 1])) * frac;
-            const float eg = static_cast<float>(gain * static_cast<double>(v.volume));
+            // The music bus carries the settlement duck on top of its own fade gain; SFX
+            // is untouched. The segment is shared by every voice (same frame index), so a
+            // crossfading pair stays coherent and nothing steps block to block.
+            const double busDuck = v.isMusic
+                ? (duckStart + duckStep * std::min(static_cast<double>(f), duckRampLeft)) : 1.0;
+            const float eg = static_cast<float>(gain * static_cast<double>(v.volume) * busDuck);
             acc[f * 2] += static_cast<int32_t>(l * eg);
             acc[f * 2 + 1] += static_cast<int32_t>(r * eg);
             gain += gainDelta;
@@ -481,6 +551,9 @@ void SoundManager::MixAudio(int16_t* out, int frameCount) {
         }
     }
 
+    // Close the block: walk the settlement duck by exactly the frames just mixed.
+    AdvanceMusicDuckLocked(frameCount);
+
     int32_t prePeak = 0;
     int32_t outPeak = 0;
     long long clipEvents = 0;
@@ -510,7 +583,7 @@ void SoundManager::MixAudio(int16_t* out, int frameCount) {
         hash ^= static_cast<unsigned short>(out[i]);
         hash *= 1099511628211ULL;
     }
-    if (mProbe) ProbeLogBlock(voiceCount, musicVoices, musicGain0, musicGain1, prePeak, outPeak, clipEvents, hash);
+    if (mProbe) ProbeLogBlock(voiceCount, musicVoices, musicGain0, musicGain1, static_cast<float>(duckStart), prePeak, outPeak, clipEvents, hash);
 }
 
 void SoundManager::ProbeRunScenario() {

@@ -3,6 +3,7 @@
 #include "stb_image_write.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -23,11 +24,20 @@ bool SexyAppBase::ParseArgs(int argc, char* argv[]) {
         else if (a == "--eagerstart") mEagerStart = true;
         else if (a == "--hidden-window") mHiddenWindow = true;
         else if (a == "--frames" && i + 1 < argc) mFrameLimit = std::atoi(argv[++i]);
+        else if (a == "--perf-bench" && i + 1 < argc) mPerfBench = std::atoi(argv[++i]);
+        else if (a == "--perf-bench-present" && i + 1 < argc) { mPerfBench = std::atoi(argv[++i]); mPerfBenchPresent = true; }
         else if (a == "--screenshot" && i + 1 < argc) mScreenshotPath = argv[++i];
         else if (a == "--screen" && i + 1 < argc) mStartScreen = argv[++i];
         else if (a == "--level" && i + 1 < argc) mStartLevel = std::atoi(argv[++i]);
         else if (a == "--skip-tutorial") mSkipTutorial = true;
         else if (a == "--script" && i + 1 < argc) mScriptActions = argv[++i];
+        // Mission 4: one-shot in-process QA suite. Appended to any --script tokens (so
+        // `--script wait:3 --qa-suite` still runs it at the end) and forced headless: the suite
+        // must never open a window, read the real save, or depend on a display.
+        else if (a == "--qa-suite") {
+            mHeadless = true;
+            mScriptActions = mScriptActions.empty() ? "qa-suite" : (mScriptActions + ",qa-suite");
+        }
         else if (a == "--unlock" && i + 1 < argc) mUnlockChapter = std::atoi(argv[++i]);
         else if (a == "--ticks" && i + 1 < argc) mTargetTicks = std::atoi(argv[++i]);
         else if (a == "--hover" && i + 2 < argc) {
@@ -79,6 +89,9 @@ bool SexyAppBase::Init() {
 #endif
     AssetIndex::Load("asset_index.txt");
 
+    // work mode must not pay for a visible window or the vsync wait, or present (~55 ms) hides the hot path.
+    const bool perfWork = mPerfBench > 0 && !mPerfBenchPresent;
+    if (perfWork) mHiddenWindow = true;
     Uint32 winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
     if (mHeadless || mHiddenWindow) winFlags |= SDL_WINDOW_HIDDEN;
 #ifdef __ANDROID__
@@ -89,7 +102,9 @@ bool SexyAppBase::Init() {
     if (!mWindow) return false;
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
-    Uint32 renFlags = mHeadless ? SDL_RENDERER_SOFTWARE : (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (perfWork) SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
+    Uint32 renFlags = mHeadless ? SDL_RENDERER_SOFTWARE
+                                : (SDL_RENDERER_ACCELERATED | (perfWork ? 0u : SDL_RENDERER_PRESENTVSYNC));
     mRenderer = SDL_CreateRenderer(mWindow, -1, renFlags);
     if (!mRenderer) {
         mRenderer = SDL_CreateRenderer(mWindow, -1, SDL_RENDERER_SOFTWARE);
@@ -335,6 +350,61 @@ bool SexyAppBase::SaveScreenshotPNG(const std::string& path) {
     return stbi_write_png(path.c_str(), mLogicalW, LOGICAL_H, 4, pixels.data(), mLogicalW * 4) != 0;
 }
 
+// Nearest-rank percentile over sorted millisecond samples (n=600 -> p50 = the 300th smallest,
+// p95 = the 570th, p99 = the 594th). Matches the definition used by the perf-optimization skill's
+// frame-time harness, so numbers from both are comparable.
+static double PercentileMs(const std::vector<double>& sorted, double p) {
+    if (sorted.empty()) return 0.0;
+    size_t k = (size_t)std::ceil(p * (double)sorted.size());
+    if (k < 1) k = 1;
+    if (k > sorted.size()) k = sorted.size();
+    return sorted[k - 1];
+}
+
+// One per-frame stage series -> its p50/p95/p99 in ms, printed as the machine-readable "PERF <tag>"
+// line. An empty series prints zeros, so a missing stage never breaks a CI grep.
+struct PerfPcts {
+    double p50 = 0.0, p95 = 0.0, p99 = 0.0;
+};
+static PerfPcts PrintPerfPcts(const char* tag, const std::vector<double>& v) {
+    std::vector<double> s = v;
+    std::sort(s.begin(), s.end());
+    PerfPcts r{PercentileMs(s, 0.50), PercentileMs(s, 0.95), PercentileMs(s, 0.99)};
+    std::printf("PERF %s p50=%.3f p95=%.3f p99=%.3f n=%d\n", tag, r.p50, r.p95, r.p99, (int)s.size());
+    return r;
+}
+
+// A frame total measured with the presented path is dominated by the window/vsync wait, so every
+// stage reports its own percentiles and "work" = update + draw is what a hot-path change moves.
+static void PrintPerfBench(const std::vector<double>& samples, int warmup, bool meow, const char* screen,
+                           int level, int canvasW, int framesRun, const std::vector<double>& upd,
+                           const std::vector<double>& draw, const std::vector<double>& pres) {
+    std::vector<double> work;
+    for (size_t i = 0; i < upd.size() && i < draw.size(); ++i) work.push_back(upd[i] + draw[i]);
+    PrintPerfPcts("work", work);
+    const PerfPcts u = PrintPerfPcts("update", upd);
+    const PerfPcts d = PrintPerfPcts("draw", draw);
+    const PerfPcts p = PrintPerfPcts("present", pres);
+    std::printf("PERF split update=%.3f/%.3f/%.3f draw=%.3f/%.3f/%.3f present=%.3f/%.3f/%.3f\n",
+                u.p50, u.p95, u.p99, d.p50, d.p95, d.p99, p.p50, p.p95, p.p99);
+    if (samples.empty()) {
+        std::printf("PERF p50=0.000 p95=0.000 p99=0.000 n=0\n");
+        std::fflush(stdout);
+        return;
+    }
+    std::vector<double> sorted = samples;
+    std::sort(sorted.begin(), sorted.end());
+    double sum = 0.0;
+    for (double v : samples) sum += v;
+    std::printf("PERF p50=%.3f p95=%.3f p99=%.3f n=%d\n",
+                PercentileMs(sorted, 0.50), PercentileMs(sorted, 0.95), PercentileMs(sorted, 0.99),
+                (int)samples.size());
+    std::printf("PERF-BENCH scene=%s level=%d meow=%d canvas=%dx%d warmup=%d avg=%.3f min=%.3f max=%.3f\n",
+                screen, level, meow ? 1 : 0, canvasW, SexyAppBase::LOGICAL_H, warmup, sum / (double)samples.size(),
+                sorted.front(), sorted.back());
+    std::fflush(stdout);
+}
+
 int SexyAppBase::Run() {
     if (mSelfTest) {
         return RunSelfTest();
@@ -396,6 +466,18 @@ int SexyAppBase::Run() {
                         int cy = std::atoi(rest.substr(col + 1).c_str());
                         mWidgetMgr.MouseMove(cx, cy);
                         mWidgetMgr.MouseDown(cx, cy, 0);
+                    }
+                } else if (tok.rfind("move:", 0) == 0 || tok.rfind("up:", 0) == 0) {
+                    // move:x:y / up:x:y —— 分帧的移动与抬起。drag: 在一次 token 里就按-移-抬，
+                    // 造不出「快速拖 300px 再松手」的节奏，惯性滑行与 250ms 点按窗口测不了。
+                    const bool isUp = (tok.rfind("up:", 0) == 0);
+                    std::string rest = tok.substr(isUp ? 3 : 5);
+                    size_t col = rest.find(':');
+                    if (col != std::string::npos) {
+                        int cx = std::atoi(rest.substr(0, col).c_str());
+                        int cy = std::atoi(rest.substr(col + 1).c_str());
+                        mWidgetMgr.MouseMove(cx, cy);
+                        if (isUp) mWidgetMgr.MouseUp(cx, cy, 0);
                     }
                 } else if (tok.rfind("click:", 0) == 0) {
                     std::string rest = tok.substr(6);
@@ -461,6 +543,9 @@ int SexyAppBase::Run() {
             SDL_Log("[script] %d resize:WxH command(s) rejected", mResizeRejects);
             return 2;
         }
+        // Mission 4: a requested QA suite owns the exit code (0/1). Default -1 keeps the
+        // historical 0 for every other script/ticks run.
+        if (mQaSuiteExit >= 0) return mQaSuiteExit;
         if (!mScreenshotPath.empty()) {
             bool ok = SaveScreenshotPNG(mScreenshotPath);
             SDL_Log("Saved screenshot %s: %s", mScreenshotPath.c_str(), ok ? "OK" : "FAIL");
@@ -472,6 +557,22 @@ int SexyAppBase::Run() {
     int frameNo = 0;
     double frameAccumMs = 0.0, frameMaxMs = 0.0;
     Uint64 lastFrameTick = SDL_GetTicks64();
+    // --perf-bench reuses this loop (and --frames' notion of a frame) but samples with the
+    // high-resolution counter: SDL_GetTicks64 is 1 ms, which would quantise a 2-5 ms frame into
+    // two bars. Warm-up frames are dropped so first-use texture/font uploads cannot pollute the
+    // tail percentiles; the steady-state sample count is exactly mPerfBench (n=600).
+    const int perfWarmup = (mPerfBench > 0) ? std::min(60, std::max(1, mPerfBench / 10)) : 0;
+    std::vector<double> perfSamples;
+    // Where the frame goes: the 100 Hz fixed step runs 0..N times depending on the real frame time,
+    // so each stage keeps its own samples and none is averaged into the present/vsync wait.
+    std::vector<double> perfUpd, perfDraw, perfPres;
+    Uint64 perfPrev = SDL_GetPerformanceCounter();
+    if (mPerfBench > 0) {
+        perfSamples.reserve((size_t)mPerfBench);
+        perfUpd.reserve((size_t)mPerfBench);
+        perfDraw.reserve((size_t)mPerfBench);
+        perfPres.reserve((size_t)mPerfBench);
+    }
     while (mRunning) {
         if (mPendingTransition) {
             auto fn = std::move(mPendingTransition);
@@ -498,7 +599,17 @@ int SexyAppBase::Run() {
             } else if (ev.type == SDL_MULTIGESTURE) {
                 mMultiTouchActive = true;
                 OnMultiTouchCancelDrag();
-                if (std::fabs(ev.mgesture.dDist) > 0.002f) OnZoomInput(ev.mgesture.dDist * 3.5f);
+                if (std::fabs(ev.mgesture.dDist) > 0.002f) {
+                    // SDL 给的 x/y 就是两指中点的窗口归一化坐标；换成逻辑坐标后交给 Board
+                    // 当缩放锚点，捏合过程中锚点下的世界点就不会漂。
+                    int winW = 0, winH = 0, ax = -1, ay = -1;
+                    SDL_GetWindowSize(mWindow, &winW, &winH);
+                    if (winW > 0 && winH > 0) {
+                        WindowToLogical((int)std::lround(ev.mgesture.x * winW),
+                                        (int)std::lround(ev.mgesture.y * winH), ax, ay);
+                    }
+                    OnZoomInput(ev.mgesture.dDist * 3.5f, (float)ax, (float)ay);
+                }
             } else if (ev.type == SDL_MOUSEMOTION) {
                 if (mMultiTouchActive) continue;
                 int lx = 0, ly = 0;
@@ -545,19 +656,31 @@ int SexyAppBase::Run() {
         if (dt > 0.1) dt = 0.1;
         accum += dt;
 
+        const Uint64 tUpd0 = mPerfBench > 0 ? SDL_GetPerformanceCounter() : 0;
         while (accum >= FIXED_DT) {
             mWidgetMgr.Update();
             mWidgetMgr.UpdateF(1.0f);
             ++mUpdateCnt;
             accum -= FIXED_DT;
         }
+        const Uint64 tUpd1 = mPerfBench > 0 ? SDL_GetPerformanceCounter() : 0;
 
         SDL_SetRenderTarget(mRenderer, mBackBuffer);
         SDL_SetRenderDrawColor(mRenderer, 0, 0, 0, 255);
         SDL_RenderClear(mRenderer);
         Graphics g(mRenderer);
         mWidgetMgr.DrawScreen(&g);
+        const Uint64 tDraw1 = mPerfBench > 0 ? SDL_GetPerformanceCounter() : 0;
         PresentToWindow();
+        // Same warm-up gate as the frame total (frameNo is incremented just below), so every
+        // "PERF <stage> ... n=" line and "PERF p50=" describe the same 600 steady-state frames.
+        if (mPerfBench > 0 && frameNo + 1 > perfWarmup) {
+            const Uint64 tPres1 = SDL_GetPerformanceCounter();
+            const double toMs = 1000.0 / (double)freq;
+            perfUpd.push_back((double)(tUpd1 - tUpd0) * toMs);
+            perfDraw.push_back((double)(tDraw1 - tUpd1) * toMs);
+            perfPres.push_back((double)(tPres1 - tDraw1) * toMs);
+        }
         {
             const Uint64 nowTick = SDL_GetTicks64();
             const double ms = (double)(nowTick - lastFrameTick);
@@ -566,6 +689,12 @@ int SexyAppBase::Run() {
             if (ms > frameMaxMs) frameMaxMs = ms;
         }
         ++frameNo;
+        if (mPerfBench > 0) {
+            const Uint64 nowHi = SDL_GetPerformanceCounter();
+            const double sampleMs = (double)(nowHi - perfPrev) * 1000.0 / (double)freq;
+            perfPrev = nowHi;
+            if (frameNo > perfWarmup && (int)perfSamples.size() < mPerfBench) perfSamples.push_back(sampleMs);
+        }
         if (frameNo == 1 && mTimeLoad) {
             std::printf("LOAD first frame presented +%llums\n",
                         (unsigned long long)SDL_GetTicks64());
@@ -575,6 +704,24 @@ int SexyAppBase::Run() {
             auto fn = std::move(mDeferredInit);
             mDeferredInit = nullptr;
             fn();
+        }
+        // --perf-bench owns the stop condition when present: it needs its full sample window even
+        // if --frames asked for fewer, otherwise the PERF line would silently never print.
+        if (mPerfBench > 0 && frameNo >= mPerfBench + perfWarmup) {
+            // Say which path was measured: a hidden window renders for real but its present is only
+            // the submit/blob step, so the recorded renderer vsync flag is reported, never assumed.
+            SDL_RendererInfo ri{};
+            SDL_GetRendererInfo(mRenderer, &ri);
+            std::printf("PERF-BENCH-MODE mode=%s hidden=%d vsync=%d renderer=%s\n", mPerfBenchPresent ? "present" : "work",
+                        (SDL_GetWindowFlags(mWindow) & SDL_WINDOW_HIDDEN) ? 1 : 0,
+                        (ri.flags & SDL_RENDERER_PRESENTVSYNC) ? 1 : 0, ri.name ? ri.name : "?");
+            PrintPerfBench(perfSamples, perfWarmup, mThemeArg == 1, mStartScreen.c_str(), mStartLevel, mLogicalW,
+                           frameNo, perfUpd, perfDraw, perfPres);
+            if (!mScreenshotPath.empty()) {
+                const bool ok = SaveScreenshotPNG(mScreenshotPath);
+                SDL_Log("Saved perf-bench screenshot %s: %s", mScreenshotPath.c_str(), ok ? "OK" : "FAIL");
+            }
+            break;
         }
         if (mFrameLimit > 0 && frameNo >= mFrameLimit) {
             if (mTimeLoad) {

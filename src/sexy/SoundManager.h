@@ -27,6 +27,10 @@ struct ActiveVoice {
     float gain = 1.0f;
     float gainTarget = 1.0f;
     float rampLeftSec = 0.0f;
+    // Metadata only: marks a one-off level-end (settlement) cue. While one of these is
+    // alive the music bus runs through the duck multiplier below; the voice itself is
+    // mixed exactly like every other SFX.
+    bool isSettle = false;
 };
 
 class SoundManager {
@@ -74,6 +78,25 @@ public:
     // slewed so a dying stack does not breathe or click.
     static constexpr float kSfxDuckReleaseSec = 0.05f;
 
+    // ── Settlement (level-end) duck budget ──────────────────────────────────────────
+    // skill: audio-design §2 "Ducking via sidechain (music dips under voice)" and the
+    // Gotchas entry "Ducking that overwrites the player's slider" — a dedicated bus
+    // multiplier between Music and Master, never a rewrite of the player's setting.
+    // A settlement cue (SOUND_GAME_GOAL_EXECUTION / SOUND_UI_LEVEL_COMPLETED /
+    // SOUND_UI_LEVEL_FAILED) is a one-off long-tail stinger that lands on the same block as
+    // the reward coin ding (MEOW_COIN_DING at 0.78) and on the music bed. Measured on the
+    // level-1 long probe (26000 frames): the cue alone peaks at -5.19 dBFS, and with music
+    // even fully muted the CUE + COIN floor still bites 22787 (-3.16 dBFS, 0.16 dB under
+    // the 23200 knee), so ducking the music alone can never make the limiter a safety net:
+    // -3 dB left prePeak 25009 with 2 bent blocks, -10 dB passed only by luck (22568), and
+    // the floor itself was 22787. The stinger owns the moment instead: while it plays the
+    // WHOLE rest of the mix (music bus + every non-settlement SFX, i.e. the reward ding)
+    // carries this multiplier, and the settlement cue itself stays at full level. Measured
+    // after the fix: peak 18038 (-5.19 dBFS) = the cue's own peak, 2.2 dB of knee margin.
+    static constexpr float kSettleDuckGain = 0.5623f;      // -5.0 dB (measured: see above)
+    static constexpr float kSettleDuckAttackSec = 0.010f;  // <= 50 ms: catches the sting onset
+    static constexpr float kSettleDuckReleaseSec = 0.500f; // upper end of 300-500 ms: no pumping
+
     ~SoundManager();
 
     bool Init(bool headless = false);
@@ -110,7 +133,11 @@ private:
     int CountSfxLocked() const;
     void EjectOldestSfxLocked();
     float SfxDuckLocked(int sfxCount) const;
-    void ApplySfxDuckLocked(float target);
+    // settleMul = 1.0 unless a settlement cue is live: then every non-settlement SFX voice
+    // (the reward coin ding in practice) also takes the settlement duck, because the cue
+    // + coin floor alone sits 0.16 dB under the limiter knee.
+    void ApplySfxDuckLocked(float target, float settleMul);
+    bool SettleLiveLocked() const;
 
     // Music slot pool: a fading-out track keeps its decoded PCM until its voice is
     // erased, so a crossfade needs two live slots at a time.
@@ -119,13 +146,28 @@ private:
     float MusicBusTarget() const;
     void SetMusicGainLocked(float target, bool retire);
 
+    // Settlement duck bookkeeping (caller holds mMutex). IsSettlementSoundLocked maps a
+    // loaded buffer id to the level-end cue set; UpdateMusicDuckTargetLocked picks the bus
+    // multiplier target from the live settlement voices; AdvanceMusicDuckLocked walks the
+    // per-sample ramp forward by the frames this block mixed.
+    bool IsSettlementSoundLocked(int soundId) const;
+    void UpdateMusicDuckTargetLocked();
+    void AdvanceMusicDuckLocked(int frameCount);
+
     void ProbeInit();
     void ProbePump(int blocks);
     void ProbeRunScenario();
     void ProbeShutdownDrain();
     void ProbeSummary();
-    void ProbeLogBlock(int voiceCount, int musicCount, float gain0, float gain1,
+    void ProbeLogBlock(int voiceCount, int musicCount, float gain0, float gain1, float musicDuck,
                        int prePeak, int outPeak, long long clips, unsigned long long hash);
+
+    // Music-bus duck multiplier: 1.0 = untouched, kSettleDuckGain while a settlement cue
+    // plays. Ramped per sample like the other gains; mMusicDuckTarget is the block's goal
+    // and mMusicDuckRampLeftFrames how much of the ramp is still ahead.
+    float mMusicDuck = 1.0f;
+    float mMusicDuckTarget = 1.0f;
+    double mMusicDuckRampLeftFrames = 0.0;
 
     std::vector<MusicSlot> mMusicSlots;
     std::vector<int32_t> mMixAcc; // reusable mix accumulator: no per-callback heap allocation

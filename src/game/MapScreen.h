@@ -15,6 +15,7 @@ public:
     Sexy::ButtonWidget* mMenuBtn = nullptr;    // ID 2
     Sexy::ButtonWidget* mThemeBtn = nullptr;   // ID 70
     Sexy::ButtonWidget* mAiForgeBtn = nullptr; // ID 71
+    Sexy::ButtonWidget* mDailyBtn = nullptr;   // ID 72: 每日喵镇（当日 aiforge 种子）
 
     // Modal replay confirm / M3 notice dialog
     bool mShowConfirmDialog = false;

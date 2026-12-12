@@ -11,10 +11,33 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 
 namespace Game {
 
 namespace {
+
+// 背景画布的真实边界（MeowburgTheme::DrawChapterBackdrop / DrawWorld 的硬坐标）：
+// 天空与地面都横铺 x=-360..1384，天空从 y=-96 起，地面贴图到 y=784（784..840 只剩一条平色）。
+// 「任何缩放比下不许露黑边/天空底缝」= 相机永远待在这个盒子内；它同时给出对称余光，
+// 双指锚点与惯性橡皮筋只能吃这块余光，绝不吃到画布外。
+constexpr float kArtL = -360.0f;
+constexpr float kArtR = 1384.0f;
+constexpr float kArtT = -96.0f;
+constexpr float kArtB = 784.0f;
+
+// 经典主题（--classic / 设置里关掉 meow）的世界画布 = assets/Images/Episodes/BG_01.jpg 的真实
+// 尺寸 1024x630（BG_02..BG_39 同尺寸）。来源：Renderer::DrawBoardWorld 在世界坐标 (0,0) 原样
+// 绘制这张图 —— BoardRenderer.cpp:599-601 的 g->DrawImage(bg, 0, 0)，不缩放、不铺满视口，
+// 所以画布边界 = 图片像素边界，而不是 meow 的 kArt*（-360..1384 / -96..784）。
+// 相机边界与 MinZoomNoGap 都必须按主题取画布：classic 若误用 kArt*，拖拽/滑行/双指会把相机
+// 推出这张图外（左侧 348、上方 84、下方 142 世界像素的纯黑，4:3 zoom 1 起步即露边）。
+// ★换背景图，或改 DrawImage 的尺寸/缩放/锚点时，必须同步这四个常量。★
+constexpr float kClassicArtL = 0.0f;
+constexpr float kClassicArtT = 0.0f;
+constexpr float kClassicArtR = 1024.0f;
+constexpr float kClassicArtB = 630.0f;
 
 enum BoardBtnId {
     BTN_MENU = 0,
@@ -70,10 +93,37 @@ static std::u16string ReplaceFirstU16(std::u16string s, const std::u16string& pa
     return s;
 }
 
+// Classic 4:3 keeps 36-38px pill art but must expose a >=52px touch target (M5 P1-2).
+// The widget rect is the hit box; Draw() paints the original-size art anchored at the
+// widget's top-left, so enlarging Resize()/mHeight never stretches the visible pill.
+class HitExpandButton : public Sexy::ButtonWidget {
+public:
+    HitExpandButton(int id, Sexy::ButtonListener* lst) : Sexy::ButtonWidget(id, lst) {}
+    void Draw(Sexy::Graphics* g) override {
+        if (!mKeepVisual || mVisualW <= 0 || mVisualH <= 0) {
+            Sexy::ButtonWidget::Draw(g);
+            return;
+        }
+        const int w = mWidth, h = mHeight;
+        mWidth = mVisualW;
+        mHeight = mVisualH;
+        Sexy::ButtonWidget::Draw(g);
+        mWidth = w;
+        mHeight = h;
+    }
+    bool mKeepVisual = false;
+    int mVisualW = 0;
+    int mVisualH = 0;
+};
+
+static void KeepButtonVisual(Sexy::ButtonWidget* b) {
+    if (auto* hb = dynamic_cast<HitExpandButton*>(b)) hb->mKeepVisual = true;
+}
+
 static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy::ImageFont* fnt,
                                          const std::u16string& label, Sexy::Image* norm,
                                          Sexy::Image* over, Sexy::Image* down, bool darkInk = false) {
-    auto* b = new Sexy::ButtonWidget(id, lst);
+    auto* b = new HitExpandButton(id, lst);
     b->SetFont(fnt);
     b->mLabel = label;
     b->mButtonImage = norm;
@@ -87,7 +137,11 @@ static Sexy::ButtonWidget* MakeStyledBtn(int id, Sexy::ButtonListener* lst, Sexy
         b->SetColor(Sexy::ButtonWidget::COLOR_LABEL, Sexy::Color::White);
         b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE, Sexy::Color(255, 255, 190));
     }
-    if (norm) b->Resize(0, 0, norm->GetCelWidth(), norm->GetCelHeight());
+    if (norm) {
+        b->Resize(0, 0, norm->GetCelWidth(), norm->GetCelHeight());
+        b->mVisualW = norm->GetCelWidth();
+        b->mVisualH = norm->GetCelHeight();
+    }
     return b;
 }
 
@@ -99,6 +153,63 @@ inline bool IsMeowWideHud(const Board& b) {
     return MeowburgTheme::Inst().mEnabled || b.IsWideLayout();
 }
 
+} // namespace
+
+// --- Mission 2 · Part 2 feedback chain: 视觉特效接口（定义在 BoardRenderer.cpp，纯视觉）------
+void FxReset();
+void FxUpdateVisual(float realDt);
+void FxHitStop(float sec);
+void FxSpawnRentCoins(float sx, float sy, int n);
+void FxSpawnBuildDebris(float wx, float wy, bool upgraded);
+void FxSpawnUncurseHalo(float wx, float wy);
+void FxStartPlotLanding(int plotIdx);
+float FxPlotLiftPx(int plotIdx);
+void FxDrawWorldFx(Sexy::Graphics* g, Sexy::ResourceManager* res);
+void FxDrawOverlayFx(Sexy::Graphics* g, Sexy::ResourceManager* res);
+float FxCapsulePulseScale();
+float FxCapsuleHighlight();
+void FxRecordCapsuleScreen(const Sexy::Graphics* g, float lx, float ly, float lw, float lh);
+std::string FxQaSummary();
+
+namespace {
+// 事件检测快照：只读 GameLogic（每帧 gl.Update 之前抓，之后做 diff），绝不回写模拟状态。
+constexpr int kFxPrevCap = 32;
+struct FxPrevPlot {
+    int bldg = 0;
+    int up = 0;
+    bool cursed = false;
+};
+FxPrevPlot sFxPrev[kFxPrevCap];
+float sFxPrevRent = 0.0f;
+bool sFxPrevValid = false;
+bool sFxCanDiff = false;
+
+// WB_FXLOG=1 时把每次特效触发/池占用打到 stdout（验收量化用，默认静默、不影响像素）
+bool FxLogOn() {
+    static int s = -1;
+    if (s < 0) s = (std::getenv("WB_FXLOG") != nullptr) ? 1 : 0;
+    return s == 1;
+}
+
+void FxPrevReset() {
+    sFxPrevRent = 0.0f;
+    sFxPrevValid = false;
+    sFxCanDiff = false;
+    for (int i = 0; i < kFxPrevCap; ++i) sFxPrev[i] = FxPrevPlot();
+    FxReset();
+}
+
+void FxSnapshotPrev(const GameLogic& gl) {
+    const int n = std::min((int)gl.mPlots.size(), kFxPrevCap);
+    for (int i = 0; i < n; ++i) {
+        sFxPrev[i].bldg = gl.mPlots[i].buildingType;
+        sFxPrev[i].up = gl.mPlots[i].upgradeLevel;
+        sFxPrev[i].cursed = gl.mPlots[i].isCursed;
+    }
+    sFxPrevRent = gl.mRentProgress;
+    sFxCanDiff = sFxPrevValid;
+    sFxPrevValid = true;
+}
 } // namespace
 
 Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelConfig* customCfg)
@@ -119,6 +230,7 @@ Board::Board(WonderburgApp* app, int levelIdx, bool skipTutorial, const LevelCon
         mLaunchConfig = GameLogic::Inst().mConfig;
     }
     MeowburgTheme::Inst().ResetLevelRuntime();
+    FxPrevReset();   // Mission 2 · Part 2：新关 = 清空视觉特效池与事件快照
 
     auto* res = (&mApp->mResourceMgr);
     const auto& db = MetaDB::Inst();
@@ -467,7 +579,9 @@ void Board::RebuildActionButtons() {
                 int reqW = (b - 1 < (int)gl.mEcon.workersReqBuild.size()) ? gl.mEcon.workersReqBuild[b - 1] : 1;
                 AddActionBtn(BTN_BUILD_BASE + b, name, unl ? (AsciiU16(std::to_string(wood)) + u"原木") : u"",
                              unl ? (name + u" (需 " + AsciiU16(std::to_string(wood)) + u" 原木)") : (name + u" (尚未解锁)"),
-                             card, card, card, res->GetImage("IMAGE_MEOW_SHOP_SPECIAL"), -1, x, slotY, !unl, gl.mWood >= wood && gl.mFreeWorkers >= reqW);
+                             // Per-type sprite (same source as the ground plot + atlas tile), not one
+                             // generic SHOP_SPECIAL for every functional building.
+                             card, card, card, MeowburgTheme::Inst().GetHouseImage(res, b), -1, x, slotY, !unl, gl.mWood >= wood && gl.mFreeWorkers >= reqW);
                 x += 96;
             }
         } else if (gl.mActiveTab == BottomTab::PLOT_BUILDING && gl.mSelectedPlot >= 0 && gl.mSelectedPlot < (int)gl.mPlots.size()) {
@@ -839,10 +953,16 @@ void Board::RebuildActionButtons() {
         // 【恢复 4:3 窄屏】只改匿名命名空间的 IsMeowWideHud() 单点。
         if (IsMeowWideHud(*this)) {
             int areaL = 360;
-            // Keep a 12px breathing gap to the bottom-right AI 喵管家 button (mWidth - 164).
-            int areaR = mWidth - 176;
+            // Keep a breathing gap to the bottom-right AI 喵管家 button (mWidth - 164).
+            // 4:3 docks 7 cards at 64px: 7*64 + 6*8 = 496 > 488, so the old 12px gaps +
+            // mWidth-176 right edge pushed the last card to x=864, under the butler hit
+            // box at x=860 (4x54 overlap, M5 P1-1). Pull the 4:3 dock edge in 4px and use
+            // 8px gaps: right edge 854 leaves 6px clear of the butler. Wide aspects keep
+            // the original 12px rhythm.
+            const bool narrow43 = (mWidth < 1180);
+            int areaR = mWidth - (narrow43 ? 172 : 176);
             int availW = std::max(200, areaR - areaL);
-            int gapW = 12;
+            int gapW = narrow43 ? 8 : 12;
             int maxCardW = std::max(72, (availW - gapW * (n - 1)) / std::max(1, n));
             int nw = std::clamp(maxCardW, 82, 126);
             if (n * nw + (n - 1) * gapW > availW) {
@@ -1107,6 +1227,7 @@ int Board::HudTopY() const {
 
 void Board::SetZoomMode(int mode, bool instant) {
     mZoomMode = ((mode % 3) + 3) % 3;
+    mPinchHold = false;
     const bool meow = MeowburgTheme::Inst().mEnabled;
     float fitW = (float)WorldViewW() / 1024.0f;
     float meowTopY = -66.0f;
@@ -1161,18 +1282,93 @@ void Board::SetZoomMode(int mode, bool instant) {
     }
 }
 
-void Board::ApplyPinchZoom(float delta) {
+float Board::MinZoomNoGap() const {
+    // 视口不能比背景画布还宽/还高，否则再怎么夹相机也会露边（黑边 / 底部平色补漆缝）。
+    // 竖直方向要用「视野比竖直跨度大时相机被钉在 minY」这个事实来算：
+    // 4:3 旧下限 0.88 会给出 visH=873 > 784-minY，底部露出 23px 平色缝 —— 这就是 E 组
+    // 像素统计抓到的唯一一处。实测下限（独立复核 wb78，逐位吻合）：4:3 = 0.9165（=768/(784+66-12)）、
+    // 20:9 = 0.9850（=1706/1732）；此处写「由 12px 余量反算」而非估计值，改前 0.978 是把余量在分子上
+    // 也减了一次的笔误（1694/1732），视觉无差但口径要对。
     const bool meow = MeowburgTheme::Inst().mEnabled;
-    float fitW = (float)WorldViewW() / 1024.0f;
+    float minY = meow ? -66.0f : 0.0f;
+    if (meow) {
+        for (const auto& p : GameLogic::Inst().mPlots) minY = std::min(minY, p.pos.y - 16.0f);
+        minY = std::max(-80.0f, minY);
+    }
+    // 留 12 屏幕像素余量（与世界单位换算），保证最小缩放静止时四边 12px 带内仍是画布内部。
+    // 画布按主题取（与 CameraBox 同一套边界）。classic 的 0.88 兜底是「按 meow 画布算」的旧值，
+    // 套在 1024x630 上本身就露边，所以 classic 不再有 0.88：下限完全按 BG_01 反算，且不带 meow 的
+    // 12px 余量（classic 紧盒=画布，任何 -12 都会把 idle 构图 1.0 顶到下限之上）：
+    //   4:3  = max(1024/1024, 598/630)  = 1.000（横向正好铺满）
+    //   16:9 = max(1069/1024, 608/630)  = 1.044（WorldViewW 已去掉两侧 148 停靠栏）
+    //   20:9 = max(1410/1024, 608/630)  = 1.377
+    // 与 SetZoomMode / ApplyPinchZoomAt 里 classic 的 max(1.0, WorldViewW/1024) 逐位一致。
+    const float artW = meow ? (kArtR - kArtL - 12.0f) : (kClassicArtR - kClassicArtL);
+    const float artH = meow ? (kArtB - minY - 12.0f) : (kClassicArtB - minY);
+    const float padW = (float)WorldViewW() / std::max(1.0f, artW);
+    const float padH = (float)HudTopY() / std::max(1.0f, artH);
+    return meow ? std::max({0.88f, padW, padH}) : std::max(padW, padH);
+}
+
+void Board::ApplyPinchZoomAt(int anchorX, int anchorY, float delta) {
+    const bool meow = MeowburgTheme::Inst().mEnabled;
+    const float fitW = (float)WorldViewW() / 1024.0f;
     float minZ = meow ? (IsWideLayout() ? 0.88f : 1.0f) : (IsWideLayout() ? std::max(1.0f, fitW) : 1.0f);
-    float nz = std::clamp(mTargetZoom + delta, minZ, 2.0f);
-    float oldCx = mTargetCamX + (WorldViewW() / std::max(0.1f, mTargetZoom)) * 0.5f;
-    float oldCy = mTargetCamY + (HudTopY() / std::max(0.1f, mTargetZoom)) * 0.5f;
-    mTargetZoom = nz;
-    mTargetCamX = oldCx - (WorldViewW() / mTargetZoom) * 0.5f;
-    mTargetCamY = oldCy - (HudTopY() / mTargetZoom) * 0.5f;
+    minZ = std::max(minZ, MinZoomNoGap());
+    const float z = std::clamp(mTargetZoom + delta, minZ, 2.0f);
+    // 两指中点（逻辑屏幕坐标）；<0 表示事件层没给，退回视野中心（滚轮/旧调用点）。
+    const float ax = (anchorX >= 0) ? (float)anchorX : (float)(WorldViewX() + WorldViewW() / 2);
+    const float ay = (anchorY >= 0) ? (float)anchorY : (float)(HudTopY() / 2);
+    // 锚点下的世界点用「目标相机」换算：连续多个 MULTIGESTURE 增量才能精确复合，
+    // 换完缩放再把同一个世界点摆回同一个屏幕位置，锚点误差 <1px。
+    const float wx = mTargetCamX + (ax - (float)WorldViewX()) / std::max(0.1f, mTargetZoom);
+    const float wy = mTargetCamY + ay / std::max(0.1f, mTargetZoom);
+    mTargetZoom = z;
+    mTargetCamX = wx - (ax - (float)WorldViewX()) / z;
+    mTargetCamY = wy - ay / z;
     mManualCam = true;
+    mGlideVX = mGlideVY = 0.0f; // 双指一落下就吃掉还没跑完的滑行
+    mPinchHold = true; // 锚点位置留在硬盒内，别被拖拽用的停靠盒往回夹
+    float loX = 0.0f, hiX = 0.0f, loY = 0.0f, hiY = 0.0f;
+    CameraBox(mTargetZoom, 2, loX, hiX, loY, hiY);
+    // 只有真的贴到画布边才丢锚点（此时镜头已无处可去）。
+    mTargetCamX = std::clamp(mTargetCamX, loX, hiX);
+    mTargetCamY = std::clamp(mTargetCamY, loY, hiY);
+}
+
+void Board::ApplyPinchZoom(float delta) { ApplyPinchZoomAt(-1, -1, delta); }
+
+void Board::SetZoomAbsolute(float zoom) {
+    // QA / 极限验收入口：把缩放硬切到指定比（含 1.0/1.32/1.44/1.65 与极限），
+    // 锚点与 SetZoomMode 的 instant 分支一致（视野中心），不做任何视觉效果改动。
+    mTargetZoom = std::clamp(zoom, MinZoomNoGap(), 2.0f);
+    const float anchorCx = mCamX + (WorldViewW() / std::max(0.1f, mCamZoom)) * 0.5f;
+    const float anchorCy = mCamY + (HudTopY() / std::max(0.1f, mCamZoom)) * 0.5f;
+    mTargetCamX = anchorCx - (WorldViewW() / mTargetZoom) * 0.5f;
+    mTargetCamY = anchorCy - (HudTopY() / mTargetZoom) * 0.5f;
     ClampCamera();
+    mCamZoom = mTargetZoom;
+    mCamX = mTargetCamX;
+    mCamY = mTargetCamY;
+    mManualCam = true;
+    mGlideVX = mGlideVY = 0.0f;
+    mPinchHold = false;
+}
+
+void Board::QaProbe(int ax, int ay) const {
+    const float wx = mCamX + (float)(ax - WorldViewX()) / std::max(0.1f, mCamZoom);
+    const float wy = mCamY + (float)ay / std::max(0.1f, mCamZoom);
+    std::printf("PROBE ax=%d ay=%d wx=%.4f wy=%.4f zoom=%.4f cam=%.4f,%.4f tz=%.4f tcam=%.4f,%.4f\n",
+                ax, ay, wx, wy, mCamZoom, mCamX, mCamY, mTargetZoom, mTargetCamX, mTargetCamY);
+    std::fflush(stdout);
+}
+
+void Board::QaCameraLine() const {
+    const float gl = std::sqrt(mGlideVX * mGlideVX + mGlideVY * mGlideVY);
+    std::printf("CAM t=%.2f x=%.3f y=%.3f z=%.4f glide_pxs=%.2f glide=%.4f,%.4f down=%d drag=%d\n",
+                mTouchClock, mCamX, mCamY, mCamZoom, gl * mCamZoom, mGlideVX, mGlideVY,
+                (int)mMapPointerDown, (int)mIsDraggingMap);
+    std::fflush(stdout);
 }
 
 void Board::SetManualCamera(float wx, float wy) {
@@ -1192,7 +1388,14 @@ void Board::OnViewportChanged(int newW) {
     RebuildActionButtons();
 }
 
-void Board::ClampCamera() {
+// 橡皮筋：停靠盒内 1:1 跟手，越界后 0.35 倍跟手，硬盒封顶（不瞬移、不露边）。
+static float RubberBand(float v, float lo, float hi, float hardLo, float hardHi) {
+    if (v < lo) return std::max(hardLo, lo - (lo - v) * 0.35f);
+    if (v > hi) return std::min(hardHi, hi + (v - hi) * 0.35f);
+    return v;
+}
+
+void Board::CameraBox(float z, int mode, float& loX, float& hiX, float& loY, float& hiY) const {
     const bool meow = MeowburgTheme::Inst().mEnabled;
     float minY = meow ? -66.0f : 0.0f;
     if (meow) {
@@ -1203,22 +1406,52 @@ void Board::ClampCamera() {
     }
     const float maxBottom = meow ? 614.0f : 630.0f;
     const float spanY = maxBottom - minY;
-    auto clampOne = [&](float& cx, float& cy, float z) {
-        float visW = (float)WorldViewW() / std::max(0.1f, z);
-        float visH = (float)HudTopY() / std::max(0.1f, z);
-        if (visW >= 1024.0f) {
-            cx = -(visW - 1024.0f) * 0.5f;
-        } else {
-            cx = std::clamp(cx, 0.0f, 1024.0f - visW);
-        }
-        if (visH >= spanY) {
-            cy = minY;
-        } else {
-            cy = std::clamp(cy, minY, maxBottom - visH);
-        }
-    };
-    clampOne(mTargetCamX, mTargetCamY, mTargetZoom);
-    clampOne(mCamX, mCamY, mCamZoom);
+    const float visW = (float)WorldViewW() / std::max(0.1f, z);
+    const float visH = (float)HudTopY() / std::max(0.1f, z);
+    // 紧盒 = 基线行为：视野正好装下 1024 宽的世界（装不下就居中），竖直回到地面。
+    if (visW >= 1024.0f) {
+        loX = hiX = -(visW - 1024.0f) * 0.5f;
+    } else {
+        loX = 0.0f;
+        hiX = 1024.0f - visW;
+    }
+    if (visH >= spanY) {
+        loY = hiY = minY;
+    } else {
+        loY = minY;
+        hiY = maxBottom - visH;
+    }
+    if (mode <= 0) return;
+    // 余光按画布四边各算各的（左右各 360，上 ~30，下 ~170 —— 画布本身就不对称），
+    // 再往里收 12 屏幕像素：拖到四角时屏幕四边 12px 带内仍是画布内部的像素，
+    // 而不是画布最外那一列/那一行。mode 1 只借 60%，留给松手回弹。
+    // 画布四边按主题取（meow 用 kArt*，classic 用 BG_01 的 1024x630）。
+    // classic 的紧盒本来就已经贴着画布（横向 0..1024、纵向 0..630），四边余量算出来恒为 0 ——
+    // 经典主题不做越界余光，橡皮筋退化成紧盒，相机永远离不开画布，就不会再露纯黑边/底部黑带。
+    const float artL = meow ? kArtL : kClassicArtL;
+    const float artR = meow ? kArtR : kClassicArtR;
+    const float artT = meow ? kArtT : kClassicArtT;
+    const float artB = meow ? kArtB : kClassicArtB;
+    const float inset = 12.0f / std::max(0.1f, z);
+    const float sl = std::max(0.0f, loX - artL - inset);
+    const float sr = std::max(0.0f, artR - (hiX + visW) - inset);
+    const float st = std::max(0.0f, loY - artT - inset);
+    const float sb = std::max(0.0f, artB - (hiY + visH) - inset);
+    const float k = (mode == 1) ? 0.6f : 1.0f;
+    loX -= sl * k; hiX += sr * k;
+    loY -= st * k; hiY += sb * k;
+}
+
+void Board::ClampCamera() {
+    // 取景、选中聚焦、关卡初始化、QA pan: 等「程序摆位」的路径继续用紧盒，
+    // 与基线构图逐像素一致；只有拖拽/滑行/双指锚点才吃余光。
+    float loX = 0.0f, hiX = 0.0f, loY = 0.0f, hiY = 0.0f;
+    CameraBox(mTargetZoom, 0, loX, hiX, loY, hiY);
+    mTargetCamX = std::clamp(mTargetCamX, loX, hiX);
+    mTargetCamY = std::clamp(mTargetCamY, loY, hiY);
+    CameraBox(mCamZoom, 0, loX, hiX, loY, hiY);
+    mCamX = std::clamp(mCamX, loX, hiX);
+    mCamY = std::clamp(mCamY, loY, hiY);
 }
 
 void Board::FocusWorldPoint(float wx, float wy, bool instant) {
@@ -1303,13 +1536,15 @@ void Board::LayoutHudWidgets() {
         // 进入本分支必为 !meow（上方条件含 mEnabled），原 meowNarrow 专属覆盖恒不执行，已删除：
         // 【meow-narrow 恢复点】tab 84x96；menu 784-min(w,128)-10 / y=768-h-10 / w=min(w,128)；
         // skip 784-sw-10 / y=640（sw=min(w,128)）。改 IsMeowWideHud() 让 meow 走 4:3 后需补回这三处。
-        const int tabX[4] = {20, 102, 186, 268};
+        // 92px pitch (was 82-84): the 84px cards overlapped their neighbour by 2px
+        // (M5 P1-3: id1 20..104 vs id2 102..186). 92 leaves an 8px gap and keeps the
+        // same 84x100 art untouched.
+        const int tabX[4] = {20, 112, 204, 296};
         for (int i = 0; i < 4; ++i) {
             if (!mTabBtns[i]) continue;
             int w = mTabBtns[i]->mButtonImage ? mTabBtns[i]->mButtonImage->mWidth : 84;
             int h = mTabBtns[i]->mButtonImage ? mTabBtns[i]->mButtonImage->mHeight : 100;
-            // tabX spacing is 82-84px, so cap the card width to that pitch to stop the
-            // cards from overlapping. Also lift them above the goals card (top y=617).
+            // Also lift them above the goals card (top y=617).
             int tabY = std::max(430, 612 - h);
             mTabBtns[i]->Resize(tabX[i], (i == activeIdx) ? tabY - 12 : tabY, w, h);
         }
@@ -1319,31 +1554,40 @@ void Board::LayoutHudWidgets() {
             int w = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelWidth() : 104;
             int h = mMenuBtn->mButtonImage ? mMenuBtn->mButtonImage->GetCelHeight() : 32;
             int mx = 871;
-            mMenuBtn->Resize(mx, 695, w, h);
+            // M5 P1-2: 86x38 art, but a 52px-tall hit box (art stays 86x38).
+            KeepButtonVisual(mMenuBtn);
+            mMenuBtn->Resize(mx, 695, w, std::max(52, h));
             mMenuBtn->mFontScale = 1.0f;
         }
         if (mSkipTutBtn) {
             int w = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelWidth() : 138;
             int h = mSkipTutBtn->mButtonImage ? mSkipTutBtn->mButtonImage->GetCelHeight() : 36;
-            mSkipTutBtn->Resize(534, 540, w, h);
+            // M5 P1-2: 138x36 art, 52px hit box.
+            KeepButtonVisual(mSkipTutBtn);
+            mSkipTutBtn->Resize(534, 540, w, std::max(52, h));
             mSkipTutBtn->mFontScale = 1.0f;
         }
         // Compact control row. The HUD pill chain ends at x=622, so start after it.
         int ctlX = 628;
         const int ctlGap = 8;
         if (mZoomBtn) {
-            mZoomBtn->Resize(ctlX, 8, 92, 36);
+            // M5 P1-2: 92x36 art, 52px hit box.
+            KeepButtonVisual(mZoomBtn);
+            mZoomBtn->Resize(ctlX, 8, 92, 52);
             mZoomBtn->mFontScale = 0.90f;
             ctlX += 92 + ctlGap;
         }
         if (mSpeedBtn) {
-            mSpeedBtn->Resize(ctlX, 8, 96, 36);
+            // M5 P1-2: 96x36 art, 52px hit box.
+            KeepButtonVisual(mSpeedBtn);
+            mSpeedBtn->Resize(ctlX, 8, 96, 52);
             mSpeedBtn->mFontScale = 0.90f;
             ctlX += 96 + ctlGap;
         }
         if (mAiButlerBtn) {
             const int avail = std::max(60, (mWidth - 12) - ctlX);
-            mAiButlerBtn->Resize(ctlX, 8, std::min(128, avail), 36);
+            KeepButtonVisual(mAiButlerBtn);
+            mAiButlerBtn->Resize(ctlX, 8, std::min(128, avail), 52);
             mAiButlerBtn->mFontScale = 0.88f;
         }
         if (mQuickActBtn) mQuickActBtn->mVisible = false;
@@ -1421,6 +1665,13 @@ void Board::UpdateModalButtons() {
     int baseH = mModalBtns[0]->mButtonImage ? mModalBtns[0]->mButtonImage->GetCelHeight() : 46;
     int bw = (int)std::round((float)baseW * mSc);
     int bh = (int)std::round((float)baseH * mSc);
+    // M5 P1-2: classic 4:3 modal pills are 138x36; keep that art but expose 52px targets.
+    // Wide classic keeps the 1.16x scaled layout untouched.
+    const bool classic43 = !IsWideLayout();
+    if (classic43) {
+        for (int i = 0; i < 3; ++i) KeepButtonVisual(mModalBtns[i]);
+        bh = std::max(52, bh);
+    }
     int cx = bx + (boxW - bw) / 2;
 
     for (int i = 0; i < 3; ++i) mModalBtns[i]->mFontScale = mSc;
@@ -1462,6 +1713,8 @@ void Board::UpdateF(float dtFrac) {
     bool prevPendM = gl.mPendingWood > 0;
     bool prevPendB = gl.mPendingBlueprint > 0;
 
+    // Mission 2 · Part 2：只读快照（收租回绕 + 每格完工/驱邪），gl.Update 之后做 diff。
+    FxSnapshotPrev(gl);
     gl.Update(dt);
     // Game-feel Pattern 1 (and its Gotcha): shake decay must run on REAL time. The trauma tiers are
     // tuned at 1x (0.30/0.60/0.90 trauma at 2.0/s -> 0.15/0.30/0.45 s), and MeowburgTheme::Update
@@ -1482,6 +1735,94 @@ void Board::UpdateF(float dtFrac) {
         mt.mShakeTrauma = std::max(0.0f, mt.mShakeTrauma - 2.0f * rawDt);
         if (mt.mShakeTrauma == 0.0f) mt.mShakeTime = 0.0f;
     }
+
+    // ==========================================================================================
+    // Mission 2 · Part 2 — 高回报反馈链（纯视觉）。所有事件都是「状态 diff」观察出来的：
+    // 这里只读 GameLogic/Economy，不写任何一个数值字段，判定与模拟保持逐位一致。
+    // ==========================================================================================
+    FxUpdateVisual(rawDt);   // hit-stop 由 fx 内部生效：只冻结金币/粒子/光环/胶囊，模拟照常
+    if (MeowburgTheme::Inst().mEnabled) {
+        // 竣工落震只走视觉字段：meow 主题按 mPlotLiftPx 抬建筑（经典主题在 DrawBuildingSprite 侧位移）
+        auto& mtLift = MeowburgTheme::Inst();
+        for (int i = 0; i < 32; ++i) mtLift.mPlotLiftPx[i] = FxPlotLiftPx(i);
+    }
+    if (sFxCanDiff) {
+        const int nPlots = std::min((int)gl.mPlots.size(), kFxPrevCap);
+
+        // (1) 收租：mRentProgress 越过 1.0 回绕的那一拍 —— 4–8 枚金币沿二次贝塞尔飞向顶栏胶囊
+        if (gl.mRentProgress < sFxPrevRent && gl.mRentProgress < 0.5f) {
+            float ox[kFxPrevCap];
+            float oy[kFxPrevCap];
+            int paying = 0;
+            for (int i = 0; i < nPlots; ++i) {
+                const auto& p = gl.mPlots[i];
+                // 与 GameLogic::UpdateRentCycle 的收租判定同一条过滤（只读复刻，不参与计算）
+                if (!p.isOwned || p.buildingType <= 0 || p.isBroken || p.isCursed || p.isForSale ||
+                    p.jobType != PlotJobType::NONE) {
+                    continue;
+                }
+                if (gl.mEcon.GetRent(p.buildingType, p.upgradeLevel) <= 0) continue;
+                int sx = 0, sy = 0;
+                WorldToScreen(p.pos.x + 128.0f, p.pos.y + 64.0f, sx, sy);   // 地块上方
+                if (sx < WorldViewX() - 60 || sx > WorldViewX() + WorldViewW() + 60) continue;
+                if (sy < -60 || sy > 768 + 60) continue;
+                ox[paying] = (float)sx;
+                oy[paying] = (float)sy;
+                ++paying;
+            }
+            if (paying > 0) {
+                const int total = std::clamp(paying * 2, 4, 8);   // 每回合 4–8 枚
+                int spawned = 0;
+                for (int k = 0; k < paying && spawned < total; ++k) {
+                    const int share = std::max(1, (total - spawned) / (paying - k));
+                    FxSpawnRentCoins(ox[k], oy[k], share);
+                    spawned += share;
+                }
+                if (FxLogOn()) {
+                    std::printf("FX rent t=%.2f plots=%d coins=%d from=(%.0f,%.0f)\n",
+                                gl.mElapsedTime, paying, spawned, ox[0], oy[0]);
+                    std::printf("FX pool %s\n", FxQaSummary().c_str());
+                    std::fflush(stdout);
+                }
+            }
+        }
+
+        // (2)(3) 逐格 diff：新建/升级竣工 → 木屑+金星+落震；诅咒解除 → 光环+hit-stop+微震
+        for (int i = 0; i < nPlots; ++i) {
+            const auto& p = gl.mPlots[i];
+            const bool justBuilt = (sFxPrev[i].bldg == 0 && p.buildingType > 0);
+            const bool justUpgraded = (p.buildingType > 0 && p.upgradeLevel > sFxPrev[i].up);
+            if (justBuilt || justUpgraded) {
+                FxSpawnBuildDebris(p.pos.x + 128.0f, p.pos.y + 196.0f, justUpgraded);
+                FxStartPlotLanding(i);
+                if (FxLogOn()) {
+                    std::printf("FX build t=%.2f plot=%d upgraded=%d particles=10..16wood+6..10star "
+                                "liftMaxPx=6.0 durMs=220\n", gl.mElapsedTime, i, (int)justUpgraded);
+                    std::printf("FX pool %s\n", FxQaSummary().c_str());
+                    std::fflush(stdout);
+                }
+            }
+            if (sFxPrev[i].cursed && !p.isCursed) {
+                FxSpawnUncurseHalo(p.pos.x + 128.0f, p.pos.y + 108.0f);
+                FxHitStop(0.08f);   // 80ms：只冻结视觉池时间（GameLogic::Update 已经跑完这一拍）
+                auto& mtShake = MeowburgTheme::Inst();
+                // AddShake 是叠加的：驱邪本身已有 0.90/7px 大档，硬补 1.5px 会把峰值抬到 8.5px，
+                // 所以只在没有大档在跑时补这一记微震（档案里写清）。
+                const float traumaBefore = mtShake.mShakeTrauma;
+                const bool stacked = (traumaBefore >= 0.35f);
+                if (!stacked) mtShake.AddShake(0.30f, 1.5f);
+                if (FxLogOn()) {
+                    std::printf("FX uncurse t=%.2f plot=%d rings=2 r=40..140 alpha=0.5..0 lifeMs=500 "
+                                "hitStopMs=80 shakePeakPx=%.1f shake=%s traumaBefore=%.2f\n",
+                                gl.mElapsedTime, i, stacked ? 0.0f : 1.5f,
+                                stacked ? "skipped(stacked-on-large-tier)" : "fired",
+                                traumaBefore);
+                    std::printf("FX pool %s\n", FxQaSummary().c_str());
+                    std::fflush(stdout);
+                }
+            }
+        }
+    }
     if (mAiButlerBtn && MeowburgTheme::Inst().mEnabled) {
         bool act = MeowburgTheme::Inst().mAIButlerEnabled;
         mAiButlerBtn->mLabel = act ? u"AI 代管中" : u"AI 喵管家";
@@ -1493,11 +1834,62 @@ void Board::UpdateF(float dtFrac) {
     // Smooth camera lerp: 1 - exp(-rate*dt) holds the same time constant if the tick
     // ever becomes variable. min(1, dt*10) only equalled it at the fixed 100 Hz step;
     // rate 10.5 reproduces the previous 0.1/frame at dt = 0.01.
-    float camAlpha = 1.0f - std::exp(-10.5f * rawDt);
+    const float camAlpha = 1.0f - std::exp(-10.5f * rawDt);
+    mTouchClock += rawDt;
+    // 相机三盒：停靠盒(1)是拖拽/滑行静止后允许待的范围，硬盒(2)是橡皮筋极限，
+    // 两者都在背景画布内留了 12 屏幕像素，所以任何缩放比下都不会露黑边/天空底缝。
+    float loR = 0.0f, hiR = 0.0f, loRY = 0.0f, hiRY = 0.0f, loH = 0.0f, hiH = 0.0f, loHY = 0.0f, hiHY = 0.0f;
+    CameraBox(mCamZoom, 1, loR, hiR, loRY, hiRY);       // 实际相机（可见视野）用的盒子
+    CameraBox(mCamZoom, 2, loH, hiH, loHY, hiHY);
+    // 目标位置必须按 **目标缩放** 的盒子来夹：缩放动画期间 mCamZoom 还没跟上，
+    // 拿旧缩放夹会把双指刚算好的锚点位置直接夹掉（1.0->1.4 时首帧就丢掉 340px）。
+    float loRT = 0.0f, hiRT = 0.0f, loRYT = 0.0f, hiRYT = 0.0f;
+    CameraBox(mTargetZoom, 1, loRT, hiRT, loRYT, hiRYT);
+    const bool dragging = mMapPointerDown && mIsDraggingMap;
+    float gSpeed = std::sqrt(mGlideVX * mGlideVX + mGlideVY * mGlideVY) * mCamZoom; // 屏幕 px/s
+    if (!mMapPointerDown && gSpeed > 0.0f) {
+        // 惯性滑行：位置按世界速度积分，速度 v *= exp(-k·dt)；撞到停靠盒速度 ×0.4
+        // 只衰减一次（每跨一次边界），谁都不瞬移。
+        mCamX += mGlideVX * rawDt;
+        mCamY += mGlideVY * rawDt;
+        const float gk = std::exp(-kGlideDecayK * rawDt);
+        mGlideVX *= gk;
+        mGlideVY *= gk;
+        if ((mCamX < loR || mCamX > hiR) && !mGlideHitX) { mGlideVX *= kGlideHitDamp; mGlideHitX = true; }
+        if ((mCamY < loRY || mCamY > hiRY) && !mGlideHitY) { mGlideVY *= kGlideHitDamp; mGlideHitY = true; }
+        if (mCamX > loR && mCamX < hiR) mGlideHitX = false;
+        if (mCamY > loRY && mCamY < hiRY) mGlideHitY = false;
+        gSpeed = std::sqrt(mGlideVX * mGlideVX + mGlideVY * mGlideVY) * mCamZoom;
+        if (gSpeed < kGlideStopPx) { mGlideVX = mGlideVY = 0.0f; gSpeed = 0.0f; }
+    }
+    if (dragging) {
+        // 拖动中实际位置由 MouseMove 直写（含橡皮筋），目标跟随以免阻尼跟手指打架。
+        mTargetCamX = mCamX;
+        mTargetCamY = mCamY;
+    } else if (gSpeed > 0.0f) {
+        // 滑行中：目标夹回停靠盒，越界部分交给下面同一条 1-exp(-10.5·dt) 指数回弹。
+        mTargetCamX = std::clamp(mCamX, loR, hiR);
+        mTargetCamY = std::clamp(mCamY, loRY, hiRY);
+    } else {
+        // 双指摆下的位置用硬盒（保锚点），其余（取景/点选/松手回弹）用停靠盒。
+        float loX = 0.0f, hiX = 0.0f, loY = 0.0f, hiY = 0.0f;
+        if (mPinchHold) {
+            CameraBox(mTargetZoom, 2, loX, hiX, loY, hiY);
+        } else {
+            loX = loRT; hiX = hiRT; loY = loRYT; hiY = hiRYT;
+        }
+        mTargetCamX = std::clamp(mTargetCamX, loX, hiX);
+        mTargetCamY = std::clamp(mTargetCamY, loY, hiY);
+    }
     mCamZoom += (mTargetZoom - mCamZoom) * camAlpha;
     mCamX += (mTargetCamX - mCamX) * camAlpha;
     mCamY += (mTargetCamY - mCamY) * camAlpha;
-    ClampCamera();
+    // 硬盒兜底（画布内再收 12 屏幕像素）：任何路径都不会把画面推出画布。
+    // 只在越过边界的那一步生效（位移 <= 一帧滑行量），并把朝外的速度零掉，不抖不瞬移。
+    if (mCamX < loH) { mCamX = loH; if (mGlideVX < 0.0f) mGlideVX = 0.0f; }
+    if (mCamX > hiH) { mCamX = hiH; if (mGlideVX > 0.0f) mGlideVX = 0.0f; }
+    if (mCamY < loHY) { mCamY = loHY; if (mGlideVY < 0.0f) mGlideVY = 0.0f; }
+    if (mCamY > hiHY) { mCamY = hiHY; if (mGlideVY > 0.0f) mGlideVY = 0.0f; }
 
     if (gl.mSelectedPlot != mLastFocusPlot) {
         mLastFocusPlot = gl.mSelectedPlot;
@@ -1744,6 +2136,9 @@ void Board::Draw(Sexy::Graphics* g) {
     } else {
         r.DrawBoardWorld(g, mGearAngle);
     }
+    // Mission 2 · Part 2：木屑 / 金星 / 驱邪光环留在世界层（在世界变换内画完，随后才画 HUD，
+    // 所以永远压在 HUD 之下，不会穿到顶栏/胶囊上）。
+    FxDrawWorldFx(g, &mApp->mResourceMgr);
     g->PopState();
 
     // Curse mood layer: while any owned house is wrapped by a yarn spirit the town gets a
@@ -1980,7 +2375,12 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                     : lerpHudCol(Sexy::Color(64, 36, 16, 255), Sexy::Color(242, 246, 255, 255), hudNight));
                 // +32 instead of +27: the card art's rounded top sits above the widget rect, so
                 // the blueprint names were touching the描边 (4:3 tab3 check).
-                g->DrawFittedString(a.titleLabel, bx + 8, bw - 16, by + 32, 0, 2, 0.68f);
+                // M5 P2-4: 4:3 cards are 64px wide and the 0.68 floor overflowed the 48px
+                // text box to 3px/1px side padding. 4px insets + 0.62 floor keep >=4px ink
+                // clearance on both sides; wide cards keep the original 8px insets.
+                const int namePad = wide ? 8 : 4;
+                g->DrawFittedString(a.titleLabel, bx + namePad, bw - namePad * 2, by + 32, 0, 2,
+                                    wide ? 0.68f : 0.62f);
             }
             if (fntLbl) {
                 std::u16string sub = a.locked ? u"未解锁" : a.subLabel;
@@ -1996,9 +2396,11 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                             : lerpHudCol(Sexy::Color(168, 44, 26, 255), Sexy::Color(255, 132, 118, 255), hudNight));
                     g->SetColor(subCol);
                     // 4:3 docks 71px cards: the 0.68 floor squeezed "$65,000" down to 9px glyphs
-                    // (native is 11px). Narrow layouts render the price at native size; it still
-                    // fits the 64px cream interior. Wide cards keep the old floor.
-                    g->DrawFittedString(sub, bx + 8, bw - 16, by + bh - 16, 0, 2, wide ? 0.68f : 1.0f);
+                    // (native is 11px). 1.0f fixed the height but every 8-char price ("$100,000")
+                    // then painted 2px past the 1px frame on both sides. 0.875f clears the frame
+                    // but its extra downscale blends the glyph to 4.24-4.56:1; 0.9f keeps 63px
+                    // ink inside the 66px cream interior with the full 5.4:1 ink. Wide keeps 0.68.
+                    g->DrawFittedString(sub, bx + 8, bw - 16, by + bh - 16, 0, 2, wide ? 0.68f : 0.9f);
                 }
             }
 
@@ -2050,6 +2452,9 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                 g->DrawFittedString(delivText, bx - 30, barW + 60, by + 60, 0, 4, 0.75f);
             }
         }
+        // Mission 2 · Part 2：收租金币在 DrawOverlay 里画 —— HUD 已经画完，金币因此能「落在」
+        // 顶栏金币胶囊之上；模态框（暂停/结算）由本函数开头的 return 挡住，不会穿模态框。
+        FxDrawOverlayFx(g, &mApp->mResourceMgr);
         return;
     }
 
@@ -2201,6 +2606,9 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             g->DrawFittedString(delivText, tBoxX, tBoxW, tY, 0, 8, wide ? 0.85f : 0.7f);
         }
     }
+
+    // Mission 2 · Part 2：经典主题同样在 HUD 之后画金币（终点 = 顶栏金币读数框中心）
+    FxDrawOverlayFx(g, &mApp->mResourceMgr);
 }
 
 int Board::HitTestPlot(int x, int y) const {
@@ -2268,20 +2676,41 @@ void Board::MouseMove(int x, int y) {
     const auto& db = MetaDB::Inst();
 
     if (mMapPointerDown) {
-        float dx = (float)(x - mDragStartSX);
-        float dy = (float)(y - mDragStartSY);
-        // 18px dead-zone (was 10px): thumb jitter on a phone frequently exceeded the old
-        // threshold and turned clean taps on a plot into accidental map pans.
-        if (!mIsDraggingMap && (dx * dx + dy * dy >= 324.0f)) {
-            mIsDraggingMap = true;
-            mManualCam = true;
+        const float dx = (float)(x - mDragStartSX);
+        const float dy = (float)(y - mDragStartSY);
+        // 11px 迟滞（原 18px）：拇指抖动常常超过旧阈值，干净的点地块被误判成拖图。
+        // 位移 <11px 且在 250ms 内松手 = 点选；跨过 11px 才进入拖拽。慢按（>=250ms）后
+        // 只要跨 6px 也算拖拽，免得慢速拖图被迟滞整段吞掉。
+        if (!mIsDraggingMap) {
+            const float need = (mTouchClock - mPressAt >= kTapWindowSec) ? kSlowDragPx : kDragDeadZonePx;
+            if (dx * dx + dy * dy >= need * need) {
+                mIsDraggingMap = true;
+                mManualCam = true;
+                mFlingVX = mFlingVY = 0.0f;
+            }
         }
+        // 松手要用的速度：最后一段位移 / 经过时间，约 20/s 的指数混合抹掉单帧抖动。
+        const float dtm = std::max(1.0f / 240.0f, mTouchClock - mLastMoveAt);
         if (mIsDraggingMap) {
-            mCamX = mDragStartCamX - dx / std::max(0.1f, mCamZoom);
-            mCamY = mDragStartCamY - dy / std::max(0.1f, mCamZoom);
+            const float blend = 1.0f - std::exp(-20.0f * dtm);
+            mFlingVX += ((float)(x - mLastMoveSX) / dtm - mFlingVX) * blend;
+            mFlingVY += ((float)(y - mLastMoveSY) / dtm - mFlingVY) * blend;
+            const float sp = std::sqrt(mFlingVX * mFlingVX + mFlingVY * mFlingVY);
+            if (sp > 4000.0f) { mFlingVX *= 4000.0f / sp; mFlingVY *= 4000.0f / sp; }
+        }
+        mLastMoveSX = x;
+        mLastMoveSY = y;
+        mLastMoveAt = mTouchClock;
+        if (mIsDraggingMap) {
+            const float z = std::max(0.1f, mCamZoom);
+            float loR = 0.0f, hiR = 0.0f, loH = 0.0f, hiH = 0.0f, loRY = 0.0f, hiRY = 0.0f, loHY = 0.0f, hiHY = 0.0f;
+            CameraBox(z, 1, loR, hiR, loRY, hiRY);
+            CameraBox(z, 2, loH, hiH, loHY, hiHY);
+            // 停靠盒内 1:1 跟手；越界只给 0.35 倍橡皮筋（硬盒封顶），松手由指数阻尼回弹。
+            mCamX = RubberBand(mDragStartCamX - dx / z, loR, hiR, loH, hiH);
+            mCamY = RubberBand(mDragStartCamY - dy / z, loRY, hiRY, loHY, hiHY);
             mTargetCamX = mCamX;
             mTargetCamY = mCamY;
-            ClampCamera();
             return;
         }
     }
@@ -2407,6 +2836,15 @@ void Board::MouseDown(int x, int y, int btn) {
         mDragStartSY = y;
         mDragStartCamX = mCamX;
         mDragStartCamY = mCamY;
+        // 迟滞/惯性的采样起点：用确定性的 mTouchClock 而不是 SDL_GetTicks，
+        // 这样 headless 的 wait:N 脚本（1 tick = 0.01s）能精确复现 250ms 窗口与速度。
+        mPressAt = mTouchClock;
+        mLastMoveAt = mTouchClock;
+        mLastMoveSX = x;
+        mLastMoveSY = y;
+        mFlingVX = mFlingVY = 0.0f;
+        mGlideVX = mGlideVY = 0.0f; // 手指按住地图 = 立刻吃掉还没跑完的滑行
+        mPinchHold = false;         // 手指接管：双指摆下的位置交还给停靠盒
     }
 }
 
@@ -2416,6 +2854,21 @@ void Board::MouseUp(int x, int y, int btn) {
     bool wasDrag = mIsDraggingMap;
     mMapPointerDown = false;
     mIsDraggingMap = false;
+
+    if (wasDown && wasDrag) {
+        // 松手 -> 惯性滑行。速度先按「最后一次移动到现在」的间隔再指数衰减一次：
+        // 手指停住再抬起不会让画面自己飘（这也是点按 250ms 窗口的物理含义）。
+        const float still = std::max(0.0f, mTouchClock - mLastMoveAt);
+        const float damp = std::exp(-kGlideDecayK * still);
+        const float z = std::max(0.1f, mCamZoom);
+        mGlideVX = -mFlingVX * damp / z; // 手指右滑 = 世界左移 = 相机 x 减小
+        mGlideVY = -mFlingVY * damp / z;
+        if (std::sqrt(mFlingVX * mFlingVX + mFlingVY * mFlingVY) * damp < kGlideStopPx) {
+            mGlideVX = mGlideVY = 0.0f; // <5px/s 直接停，不留「滑一点点」的悬浮尾巴
+        }
+        mGlideHitX = mGlideHitY = false;
+        mFlingVX = mFlingVY = 0.0f;
+    }
 
     auto& gl = GameLogic::Inst();
     if (!wasDown || wasDrag || mShowPauseModal || gl.mOutcome != LevelOutcome::PLAYING) return;
@@ -2479,6 +2932,7 @@ void Board::RestartCurrentLevel() {
         gl.InitLevel(gl.mConfig.levelIdx, mSkipTutorialOnLaunch);
     }
     MeowburgTheme::Inst().ResetLevelRuntime();
+    FxPrevReset();   // Mission 2 · Part 2：重开 = 清空视觉特效池与事件快照
     SetZoomMode(0, true);
     if (!(IsWideLayout() && MeowburgTheme::Inst().mEnabled)) {
         float fx = 512.0f, fy = 250.0f;

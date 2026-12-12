@@ -475,10 +475,13 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         int pa = (int)(paFloor + paAmp * (0.5f + 0.5f * std::sin(mPulseTime * 5.0f)));
         g->SetFont(hintFnt);
         g->SetColor(meow ? Sexy::Color(94, 48, 16, pa) : Sexy::Color(150, 82, 18, pa));
-        // Meow uses a 20px bottom inset (the hint used to sit 1px above the card edge and read as
-        // clipped); classic keeps the HEAD 14px line.
-        const int hintInset = meow ? 20 : 14;
-        g->DrawString(cont, boxR.mX + boxR.mWidth - cw - hintInset, boxR.mY + boxR.mHeight - hintInset);
+        // M5 P1-4：hintInset 拆上下。meow 原先横竖共用 20px，15px 字身墨迹离奶油纸面可见底缘
+        // 只剩 7px，贴着 9-slice 的深咖描边读起来像被裁掉；底部独立给 26px 后墨迹底抬到
+        // 纸面底上方 13px（≥8px 判据），三比例一致。classic 保持 HEAD 的 14px。
+        const int hintInsetX = meow ? 20 : 14;
+        const int hintInsetBottom = meow ? 26 : 14;
+        g->DrawString(cont, boxR.mX + boxR.mWidth - cw - hintInsetX,
+                      boxR.mY + boxR.mHeight - hintInsetBottom);
     }
 }
 

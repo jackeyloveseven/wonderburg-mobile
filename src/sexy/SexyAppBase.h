@@ -37,6 +37,12 @@ public:
     bool mEagerStart = false; // --eagerstart: keep the old eager load (for A/B measurement)
     bool mHiddenWindow = false; // --hidden-window: run the real-time loop without showing it
     int mFrameLimit = -1;       // --frames N: real-time loop runs N frames, then screenshots + quits
+    // --perf-bench N: hidden window + vsync off, time N frames after a short warm-up and print the
+    // per-stage percentiles ("PERF work/update/draw/present/split ..." in ms); the frame total is
+    // still printed as "PERF p50=...". --perf-bench-present N keeps the presented (vsync) path as the
+    // A/B control. -1 = off, which is the default, so normal startup is untouched.
+    int mPerfBench = -1;
+    bool mPerfBenchPresent = false; // true = --perf-bench-present: measure the presented path too
     std::function<void()> mDeferredInit;
     // Classic "Game" group loaded at first use instead of on frame 2 (see WonderburgApp):
     // the task is run by the first screen transition that needs classic assets, with the
@@ -48,6 +54,10 @@ public:
     int mStartLevel = 0;
     bool mSkipTutorial = false;
     std::string mScriptActions;
+    // Mission 4: `--qa-suite` sets this to the suite's result (0 = all four checks passed,
+    // 1 = at least one failed). -1 means "suite not requested", so the old script-path exit
+    // code (0, or 1/2 for screenshot/resize failures) is untouched for every other run.
+    int mQaSuiteExit = -1;
     int mUnlockChapter = -1;
     int mTargetTicks = -1;
     bool mHasHover = false;
@@ -71,7 +81,9 @@ public:
     virtual int RunSelfTest() { return 0; }
     virtual void RunScriptCommand(const std::string&) {}
     virtual void OnWindowResized() {}
-    virtual void OnZoomInput(float /*delta*/) {}
+    // 双指缩放的锚点（两指中点的**逻辑**屏幕坐标）一起传下去；默认 -1 = 没给，
+    // 滚轮与既有调用点保持原行为（以视野中心为锚）。
+    virtual void OnZoomInput(float /*delta*/, float /*anchorX*/ = -1.0f, float /*anchorY*/ = -1.0f) {}
     virtual void OnMultiTouchCancelDrag() {}
     virtual void OnDrawSideWings(int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) {}
     virtual bool OnSideWingClick(bool /*isRightWing*/, int /*wx*/, int /*wy*/, int /*outW*/, int /*outH*/, float /*offX*/, float /*dstW*/, float /*scale*/) { return false; }

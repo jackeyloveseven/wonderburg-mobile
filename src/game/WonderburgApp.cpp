@@ -2,12 +2,14 @@
 #include "MeowburgTheme.h"
 #include "MetaDB.h"
 #include "ProfileMgr.h"
+#include "QaSuite.h"
 #include "EffectsMgr.h"
 #include "Renderer.h"
 #include "MainScreen.h"
 #include "MapScreen.h"
 #include "Board.h"
 #include "ComicsScreen.h"
+#include "TownGen.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cstdio>
@@ -395,8 +397,20 @@ void WonderburgApp::StartCustomAILevel(int seed) {
         LevelConfig cfg = MeowburgTheme::Inst().GenerateVerifiedAILevel(seed, title);
         MeowburgTheme::Inst().mIsCustomAILevel = true;
         MeowburgTheme::Inst().mCustomLevelTitle = title;
+        // Mission 1: the generator picks a season from the seed; bind the level's weather to it so
+        // the title card's season suffix and the HUD weather chip agree instead of drifting apart.
+        // SetWeather(..., keepAuto=false) pins it for the level; the 26 s auto cycle would otherwise
+        // immediately walk the seed's weather away.
+        {
+            const int season = MeowburgTheme::Inst().mCustomLevelSeason;
+            if (season >= 0) MeowburgTheme::Inst().SetWeather(static_cast<CatWeatherType>(season), false);
+        }
         mBoard = new Board(this, cfg.levelIdx, true, &cfg);
         mWidgetMgr.AddWidget(mBoard);
+        {
+            const int season = MeowburgTheme::Inst().mCustomLevelSeason;
+            if (season >= 0) MeowburgTheme::Inst().SetWeather(static_cast<CatWeatherType>(season), false);
+        }
     };
     if (mInInit) fn();
     else QueueTransitionWithClassicLoad(this, std::move(fn));
@@ -439,8 +453,9 @@ void WonderburgApp::OnWindowResized() {
     }
 }
 
-void WonderburgApp::OnZoomInput(float delta) {
-    if (mBoard) mBoard->ApplyPinchZoom(delta);
+void WonderburgApp::OnZoomInput(float delta, float anchorX, float anchorY) {
+    // 锚点是两指中点的逻辑坐标（事件层换算好传进来），Board 负责让锚点下的世界点不动。
+    if (mBoard) mBoard->ApplyPinchZoomAt((int)std::lround(anchorX), (int)std::lround(anchorY), delta);
 }
 
 void WonderburgApp::OnMultiTouchCancelDrag() {
@@ -703,6 +718,56 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
         std::fflush(stdout);
         return;
     }
+    // --- towngen QA 钩子（纯数据城镇生成器 v2；不需要 Board，所以必须在 !mBoard 之前）---
+    //   towngen:<seed>        按固定格式打印 TOWN / PLOT / ROAD / DECOR / GOAL + CHECK
+    //   check                 （脚本 token 以逗号切分，所以 towngen:7,check 会先到
+    //                         towngen:7 再到这里）用同一 seed 重算并打印同样的 CHECK 行
+    //   towngensweep:<n>      seeds 0..n-1 逐个 TOWNCHK + 汇总（procedural-gen 的种子扫描）
+    //   towngen-selftest      SplitMix64 钉死输出 + 可重复性 + seed 1..10 + 200 seed 扫描
+    {
+        static int sLastTownSeed = -1;
+        if (cmd == "towngen-selftest") {
+            std::string report;
+            const bool ok = TownGen::SelfTest(&report);
+            std::fputs(report.c_str(), stdout);
+            std::printf("TOWNGEN SELFTEST pass=%s\n", ok ? "ok" : "FAIL");
+            std::fflush(stdout);
+            return;
+        }
+        if (cmd.rfind("towngen:", 0) == 0) {
+            int seed = 0;
+            std::string why;
+            if (!TownGen::ParseSeedCommand(cmd, seed, why)) {
+                std::printf("TOWNGEN reject cmd='%s' reason=%s\n", cmd.c_str(), why.c_str());
+                std::fflush(stdout);
+                return;
+            }
+            const TownGen::Result r = TownGen::Generate(seed);
+            sLastTownSeed = seed;
+            TownGen::PrintSpec(r);
+            TownGen::PrintCheck(r);
+            std::fflush(stdout);
+            return;
+        }
+        if (cmd.rfind("towngensweep:", 0) == 0) {
+            TownGen::Sweep(std::atoi(cmd.c_str() + 13)); // "towngensweep:" = 13 chars
+            return;
+        }
+        if (cmd == "check" && sLastTownSeed >= 0) {
+            const TownGen::Result r = TownGen::Generate(sLastTownSeed);
+            TownGen::PrintCheck(r);
+            std::fflush(stdout);
+            return;
+        }
+    }
+    // --- Mission 4: in-process four-piece QA suite (no Board required, so it must be
+    // handled before the board-only gate). `--qa-suite` reaches here as the script token
+    // "qa-suite"; it prints its own QA lines and reports PASS/FAIL through mQaSuiteExit,
+    // which SexyAppBase::Run() turns into the process exit code 0/1.
+    if (cmd == "qa-suite") {
+        mQaSuiteExit = QaSuite::Run(*this) ? 0 : 1;
+        return;
+    }
     if (!mBoard) return;
     if (cmd.rfind("tab:", 0) == 0) {
         gl.SetTab((BottomTab)std::atoi(cmd.c_str() + 4));
@@ -883,6 +948,33 @@ void WonderburgApp::RunScriptCommand(const std::string& cmd) {
         }
     } else if (cmd.rfind("zoom:", 0) == 0) {
         mBoard->SetZoomMode(std::atoi(cmd.c_str() + 5), true);
+    } else if (cmd.rfind("zoomabs:", 0) == 0) {
+        // QA: 把缩放硬切到指定比（1.0/1.32/1.44/1.65 与极限），边界扫图要按比例逐一验。
+        mBoard->SetZoomAbsolute((float)std::atof(cmd.c_str() + 8));
+    } else if (cmd.rfind("pinch:", 0) == 0) {
+        // QA: pinch:ax:ay:d —— 走真实的双指缩放路径（锚点 = 逻辑屏幕坐标）。
+        std::string rest = cmd.substr(6);
+        float vals[3] = {0.0f, 0.0f, 0.0f};
+        size_t start = 0;
+        for (int k = 0; k < 3; ++k) {
+            size_t col = rest.find(':', start);
+            std::string part = (col == std::string::npos) ? rest.substr(start) : rest.substr(start, col - start);
+            vals[k] = (float)std::atof(part.c_str());
+            if (col == std::string::npos) break;
+            start = col + 1;
+        }
+        mBoard->ApplyPinchZoomAt((int)std::lround(vals[0]), (int)std::lround(vals[1]), vals[2]);
+    } else if (cmd.rfind("probe:", 0) == 0) {
+        // QA: probe:ax:ay —— 打印该屏幕点下的世界坐标（锚点漂移验收用）。
+        std::string rest = cmd.substr(6);
+        size_t col = rest.find(':');
+        if (col != std::string::npos) {
+            mBoard->QaProbe(std::atoi(rest.substr(0, col).c_str()),
+                            std::atoi(rest.substr(col + 1).c_str()));
+        }
+    } else if (cmd == "camv") {
+        // QA: 打印相机与滑行速度（惯性何时收敛到 <5px/s）。
+        mBoard->QaCameraLine();
     } else if (cmd.rfind("pan:", 0) == 0) {
         std::string rest = cmd.substr(4);
         size_t col = rest.find(':');

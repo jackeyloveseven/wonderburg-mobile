@@ -13,6 +13,9 @@ namespace Game {
 
 namespace {
 
+// Button id for the daily-challenge entrance (the other ids are documented in MapScreen.h).
+constexpr int kDailyBtnId = 72;
+
 struct ChapterSpan {
     int firstLvl;
     int count;
@@ -111,6 +114,7 @@ MapScreen::~MapScreen() {
     delete mMenuBtn;
     delete mThemeBtn;
     delete mAiForgeBtn;
+    delete mDailyBtn;
     delete mDialogYesBtn;
     delete mDialogNoBtn;
     delete mDialogOkBtn;
@@ -151,6 +155,7 @@ void MapScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mMenuBtn = new Sexy::ButtonWidget(2, this);
     mThemeBtn = new Sexy::ButtonWidget(70, this);
     mAiForgeBtn = new Sexy::ButtonWidget(71, this);
+    mDailyBtn = new Sexy::ButtonWidget(kDailyBtnId, this);
     mDialogYesBtn = new Sexy::ButtonWidget(101, this);
     mDialogNoBtn  = new Sexy::ButtonWidget(102, this);
     mDialogOkBtn  = new Sexy::ButtonWidget(103, this);
@@ -159,11 +164,18 @@ void MapScreen::AddedToManager(Sexy::WidgetManager* wm) {
     wm->AddWidget(mMenuBtn);
     wm->AddWidget(mThemeBtn);
     wm->AddWidget(mAiForgeBtn);
+    wm->AddWidget(mDailyBtn);
     wm->AddWidget(mDialogYesBtn);
     wm->AddWidget(mDialogNoBtn);
     wm->AddWidget(mDialogOkBtn);
 
     LayoutWidgets();
+
+    // A run ends here (win/lose modal or pause menu -> 地图): fold it into the profile right
+    // away so the cumulative totals and a daily clear survive quitting from the map. The
+    // rollover is done inside Save(), and headless QA stays read-only without WBQA_SAVE.
+    ProfileMgr::Inst().HarvestLevelStats();
+    ProfileMgr::Inst().Save(mApp->mHeadless);
 }
 
 void MapScreen::LayoutWidgets() {
@@ -214,8 +226,16 @@ void MapScreen::LayoutWidgets() {
         mAiForgeBtn->mFontScale = 0.88f;
         mAiForgeBtn->mVisible = true;
 
+        // 每日喵镇 owns the top-right corner (198x52, 12px clear of the AI pill). The theme
+        // toggle moves down beside the bottom CTA: a third top-bar pill pushed the centred
+        // title below its 0.80 fitted floor at 4:3 (the title would spill out of its capsule).
+        styleBtn(mDailyBtn, "CREAM", fBtn, u"每日喵镇");
+        mDailyBtn->Resize(mWidth - 226, 18, 198, 52);
+        mDailyBtn->mFontScale = 1.0f;
+        mDailyBtn->mVisible = true;
+
         styleBtn(mThemeBtn, "CREAM", fTxt, u"切换：经典奇迹版");
-        mThemeBtn->Resize(mWidth - 226, 18, 198, 52);
+        mThemeBtn->Resize(mWidth - 226, 690, 198, 52);
 #if defined(__ANDROID__)
         mThemeBtn->mVisible = false;
 #else
@@ -237,19 +257,27 @@ void MapScreen::LayoutWidgets() {
         // through LayoutWidgets(), and the old code only ever set mUseImageTint, so after
         // tapping 「取消」 the menu / theme / play pills stayed grey for the rest of the visit
         // (20:9 sweep: 0.45-0.53x of their idle brightness, permanent).
+        // wb87/P2-1: this also repainted the labels to (126,118,102) on top of a 116/255 tint,
+        // which left the cream-pill labels at 1.07-1.09:1 against their own capsule face
+        // (measured, 4:3) - unreadable, and inconsistent with the home atlas modal, which only
+        // tints the capsule and keeps the idle label colours (5.38:1). Adopt that same 口径:
+        // tint 172/170/164 (identical to MainScreen::applyBgDim) and never touch the label
+        // colour, so dimmed cream pills stay ~5.4:1 and green/amber CTAs ~9:1, well over the
+        // 3:1 large-text floor. Brightening the label alone cannot work at the old tint:
+        // (150,144,132) on the (114,108,95) face that 116/255 produces is still only 1.53:1.
         const bool dimBg = mShowConfirmDialog || mShowNoticeDialog;
         auto paintBgPill = [&](Sexy::ButtonWidget* b, bool primary) {
             if (!b) return;
             b->mUseImageTint = dimBg;
-            b->mImageTint = Sexy::Color(116, 112, 104, 255);
+            b->mImageTint = Sexy::Color(172, 170, 164, 255);
             b->SetColor(Sexy::ButtonWidget::COLOR_LABEL,
-                        dimBg ? Sexy::Color(126, 118, 102, 255)
-                              : (primary ? Sexy::Color(255, 253, 246, 255) : darkInk));
+                        primary ? Sexy::Color(255, 253, 246, 255) : darkInk);
             b->SetColor(Sexy::ButtonWidget::COLOR_LABEL_HILITE,
                         primary ? Sexy::Color(255, 255, 255, 255) : hiInk);
         };
         paintBgPill(mPlayBtn, true);
         paintBgPill(mAiForgeBtn, true);
+        paintBgPill(mDailyBtn, false);
         paintBgPill(mMenuBtn, false);
         paintBgPill(mThemeBtn, false);
     } else {
@@ -315,6 +343,7 @@ void MapScreen::LayoutWidgets() {
         }
         mThemeBtn->mVisible = true;
         mAiForgeBtn->mVisible = false;
+        mDailyBtn->mVisible = false;
     }
 
     mDialogYesBtn->mVisible = mShowConfirmDialog;
@@ -328,6 +357,7 @@ void MapScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
     if (mMenuBtn) wm->RemoveWidget(mMenuBtn);
     if (mThemeBtn) wm->RemoveWidget(mThemeBtn);
     if (mAiForgeBtn) wm->RemoveWidget(mAiForgeBtn);
+    if (mDailyBtn) wm->RemoveWidget(mDailyBtn);
     if (mDialogYesBtn) wm->RemoveWidget(mDialogYesBtn);
     if (mDialogNoBtn) wm->RemoveWidget(mDialogNoBtn);
     if (mDialogOkBtn) wm->RemoveWidget(mDialogOkBtn);
@@ -344,6 +374,7 @@ void MapScreen::OpenConfirmDialog(int levelIdx) {
     if (mMenuBtn) mMenuBtn->mDisabled = true;
     if (mThemeBtn) mThemeBtn->mDisabled = true;
     if (mAiForgeBtn) mAiForgeBtn->mDisabled = true;
+    if (mDailyBtn) mDailyBtn->mDisabled = true;
     LayoutWidgets();
 }
 
@@ -358,6 +389,7 @@ void MapScreen::OpenNoticeDialog(const std::u16string& msg) {
     if (mMenuBtn) mMenuBtn->mDisabled = true;
     if (mThemeBtn) mThemeBtn->mDisabled = true;
     if (mAiForgeBtn) mAiForgeBtn->mDisabled = true;
+    if (mDailyBtn) mDailyBtn->mDisabled = true;
     LayoutWidgets();
 }
 
@@ -372,6 +404,7 @@ void MapScreen::CloseDialogs() {
     if (mMenuBtn) mMenuBtn->mDisabled = false;
     if (mThemeBtn) mThemeBtn->mDisabled = false;
     if (mAiForgeBtn) mAiForgeBtn->mDisabled = false;
+    if (mDailyBtn) mDailyBtn->mDisabled = false;
     LayoutWidgets();
 }
 
@@ -639,6 +672,7 @@ void MapScreen::MouseDown(int x, int y, int btn) {
                     }
                     mApp->mSoundMgr.PlaySound(mRes->GetSound("SOUND_UI_CLICK"));
                     if (mSelectedLevel == lvl) {
+                        ProfileMgr::Inst().CancelDailyAttempt();
                         mApp->StartLevel(lvl, false);
                     } else {
                         mSelectedLevel = lvl;
@@ -710,6 +744,9 @@ bool MapScreen::KeyDown(int key) {
 }
 
 void MapScreen::ButtonDepress(int id) {
+    // Any non-daily launch from the map abandons a pending daily attempt, so a later win in a
+    // story / random AI level can never be credited as today's daily clear.
+    if (id != kDailyBtnId) ProfileMgr::Inst().CancelDailyAttempt();
     if (id == 101) {
         int lvl = mPendingReplayLevel;
         CloseDialogs();
@@ -745,6 +782,12 @@ void MapScreen::ButtonDepress(int id) {
         mApp->ShowMapScreen();
     } else if (id == 71) {
         mApp->StartCustomAILevel();
+    } else if (id == kDailyBtnId) {
+        // Daily challenge: the local date is the seed, so every launch today opens the same
+        // 喵镇. BeginDailyAttempt() is what lets ProfileMgr credit the clear and best time.
+        const int seed = ProfileMgr::Inst().GetDailySeed();
+        ProfileMgr::Inst().BeginDailyAttempt();
+        mApp->StartCustomAILevel(seed);
     } else if (id == 2) {
         mApp->ShowMainScreen(true, false);
     } else if (id >= 4 && id <= 35) {
@@ -1159,6 +1202,7 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
         Sexy::Rect badgeR(cx + 16, rowY + cardH - 56, cardW - 32, 38);
         std::u16string badgeTxt = u"未解锁";
         Sexy::Image* badgeBg = btnCr;
+        bool readyBadge = false;
         if (st == 2) {
             badgeTxt = u"★ 金爪通关";
             badgeBg = btnAm;
@@ -1167,7 +1211,11 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
             badgeBg = btnGr;
         } else if (unlocked) {
             badgeTxt = u"可出发";
-            badgeBg = btnGr;
+            // M5 P2-5：原来「可出发」与底部「出发筑梦」两块森林绿实底胶囊并列，一屏两个主 CTA，
+            // 主次难分。状态徽章降为 cream 底、只用深森林绿文字保留语义，把唯一的森林绿
+            // 实底留给底部主按钮。
+            badgeBg = btnCr;
+            readyBadge = true;
         }
         if (badgeBg) DrawMapHorizontalPill(g, badgeBg, badgeR);
         if (fTxt) {
@@ -1179,7 +1227,11 @@ void MapScreen::DrawMeowburgMap(Sexy::Graphics* g) {
             // asks for - the label is the only thing that tells you the card is locked. Darken
             // it to (108,88,70) = 6.1:1 ideal / ~5.4:1 as rendered, still visibly softer than
             // the card title ink (68,38,16) so "locked" keeps reading as "quieter".
-            g->SetColor((badgeBg != btnCr) ? Sexy::Color(255, 253, 246, 255) : Sexy::Color(108, 88, 70, 255));
+            // cream 底两态：未解锁用灰褐 (108,88,70)，可出发用深森林绿 (20,100,60)
+            // （对奶油纸面实测 ≥6:1，且不再是一块绿色实底）。
+            g->SetColor((badgeBg != btnCr) ? Sexy::Color(255, 253, 246, 255)
+                                           : (readyBadge ? Sexy::Color(20, 100, 60, 255)
+                                                         : Sexy::Color(108, 88, 70, 255)));
             g->DrawFittedString(badgeTxt, badgeR.mX + 8, badgeR.mWidth - 16, badgeR.mY + 24, 0, 2, 0.72f);
         }
     }

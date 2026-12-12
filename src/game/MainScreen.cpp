@@ -24,6 +24,24 @@ static std::u16string AsciiU16(const std::string& s) {
     return out;
 }
 
+// 手账里的累计数：>=1 万压成"12.3 万"，否则原样加单位，避免 7 位数字把数值框（130px）撑破。
+// wb87/P2-5: 0 值原来只画一个「0」，是 8 条里程碑里唯一没有单位的一条（其余 7 条都带
+// 关/篇/座/章/座/次）。<1 万这一档补上「金爪币」，0 显示为「0 金爪币」，最长一档
+// 「9999 金爪币」仍落在 130px 数值框内，不触发 DrawFittedString 缩字。
+static std::u16string WanText(int v) {
+    if (v < 0) v = 0;
+    if (v < 10000) return AsciiU16(std::to_string(v)) + u" 金爪币";
+    // wb91/P1-5: 四舍五入到 0.1 万，不再截断（1,234,567 曾显示 123.4 万，应为 123.5 万：
+    // (4567+500)/1000 = 5）。tenth == 10 是进位边界（99,950..99,999 -> 10 万），必须把
+    // 10 折进整数万，否则会拼出 "9.10 万" 这种不存在的写法。
+    int whole = v / 10000;
+    int tenth = ((v % 10000) + 500) / 1000;
+    if (tenth >= 10) { ++whole; tenth = 0; }
+    std::string s = std::to_string(whole);
+    if (tenth > 0) { s += '.'; s += static_cast<char>('0' + tenth); }
+    return AsciiU16(s) + u" 万";
+}
+
 static void DrawNineSliceCard(Sexy::Graphics* g, Sexy::Image* img, const Sexy::Rect& dst, int corner) {
     if (!img || dst.mWidth <= 0 || dst.mHeight <= 0) return;
     int iw = img->mWidth, ih = img->mHeight;
@@ -109,6 +127,8 @@ MainScreen::~MainScreen() {
     delete mCreditsBtn;
     delete mOptShakeBtn;
     delete mOptCloseBtn;
+    delete mAtlasBtn;
+    delete mAtlasCloseBtn;
 }
 
 void MainScreen::InitIntro(bool fadeIn, bool playIntro) {
@@ -201,6 +221,12 @@ void MainScreen::AddedToManager(Sexy::WidgetManager* wm) {
     mCreditsBtn = new Sexy::ButtonWidget(26, this);
     wm->AddWidget(mCreditsBtn);
 
+    mAtlasBtn = new Sexy::ButtonWidget(27, this);
+    wm->AddWidget(mAtlasBtn);
+
+    mAtlasCloseBtn = new Sexy::ButtonWidget(28, this);
+    wm->AddWidget(mAtlasCloseBtn);
+
     mOptMusicBtn = new Sexy::ButtonWidget(21, this);
     mOptSfxBtn   = new Sexy::ButtonWidget(22, this);
     mOptSpeedBtn = new Sexy::ButtonWidget(23, this);
@@ -225,6 +251,8 @@ void MainScreen::RemovedFromManager(Sexy::WidgetManager* wm) {
     if (mAiQuickBtn) wm->RemoveWidget(mAiQuickBtn);
     if (mUpdateBtn) wm->RemoveWidget(mUpdateBtn);
     if (mCreditsBtn) wm->RemoveWidget(mCreditsBtn);
+    if (mAtlasBtn) wm->RemoveWidget(mAtlasBtn);
+    if (mAtlasCloseBtn) wm->RemoveWidget(mAtlasCloseBtn);
     if (mOptMusicBtn) wm->RemoveWidget(mOptMusicBtn);
     if (mOptSfxBtn) wm->RemoveWidget(mOptSfxBtn);
     if (mOptSpeedBtn) wm->RemoveWidget(mOptSpeedBtn);
@@ -317,10 +345,32 @@ void MainScreen::LayoutWidgets() {
         mMenuButtons[2]->mFontScale = 0.82f;
         mMenuButtons[2]->mVisible = !hideMain;
 
-        // Cocoa contour plate behind both cream tabs: raises their 1.54:1 meadow contrast past
-        // 2.0:1 and gives the secondary row a tactile edge without touching the CTA column.
-        mSecondaryTray = Sexy::Rect(rightX, 608, 312, 88);
+        // Cocoa contour plate behind the cream tabs: raises their 1.54:1 meadow contrast past
+        // 2.0:1 and gives the secondary column a tactile edge without touching the CTA column.
+        // wb73: the plate grows 88 -> 136 tall so the new read-only 「喵镇图鉴」 row lands on the
+        // same paper; a second stacked plate left a visible seam between the two translucent caps.
+        // wb87/P2-2: the 136-tall plate (608..744) kept 16px above the 制作手账 row but only
+        // 8px under the 喵镇图鉴 row, so the capsule leaked an 8px cocoa strip. Fix the
+        // asymmetry without moving any pill: pull the plate's top edge down to 616, giving
+        // 8px top + 8px bottom + 8px row gap (one 8px rhythm), and leaving 14px to the AI
+        // capsule above (was a tight 6px).
+        mSecondaryTray = Sexy::Rect(rightX, 616, 312, 128);
         mSecondaryTrayOn = !hideMain;
+
+        styleMeowBtn(mAtlasBtn, "CREAM", fBtn, u"喵镇图鉴");
+        mAtlasBtn->Resize(rightX, 684, 312, 52);
+        mAtlasBtn->mVisible = !hideMain;
+
+        // The 手账 sheet stays in the free meadow left of the CTA column instead of covering it,
+        // so the dimmed background pills remain on screen (and measurable) while the modal owns
+        // the input; no widget ever overlaps the card, so widget paint order stays correct.
+        // wb87/P2-3: 576 tall put the card's bottom at 660, only 6px above the 换称呼 pill
+        // (top 666) and 12px into the welcome plate (top 647). 556 closes both gaps: bottom
+        // 640 => 26px clear of 换称呼 and 4px clear of the plate's 4px cocoa outline. The
+        // close CTA moves up with the card (+480 below) so it keeps its 20px bottom inset.
+        const int kAtlasCardW = 616, kAtlasCardH = 556;
+        const int atlX = std::max(8, (mWidth - 344 - kAtlasCardW) / 2);
+        mAtlasCard = Sexy::Rect(atlX, 84, kAtlasCardW, kAtlasCardH);
 
         mMenuButtons[3]->mVisible = false;
 
@@ -365,6 +415,35 @@ void MainScreen::LayoutWidgets() {
         mOptSpeedBtn->Resize(obx, my + 224, obw, obh);
         mOptShakeBtn->Resize(obx, my + 288, obw, obh);
         mOptCloseBtn->Resize(obx, my + 354, obw, obh);
+
+        styleMeowBtn(mAtlasCloseBtn, "GREEN", fBtn, u"收好手账");
+        mAtlasCloseBtn->Resize(atlX + 148, 84 + 480, 320, 56);
+        // 和主页 CTA 同一处理：绿胶囊最深的那一层用 219 灰压 ~15%，暖白字 3.5:1 -> 4.6:1。
+        mAtlasCloseBtn->mUseImageTint = true;
+        mAtlasCloseBtn->mImageTint = Sexy::Color(219, 219, 219, 255);
+        mAtlasCloseBtn->mFontScale = 1.0f;
+        mAtlasCloseBtn->mVisible = mShowAtlasModal;
+
+        // 弹窗打开时把背景 CTA 压暗并置灰不可点。ButtonWidget 在 MainScreen::Draw 之后绘制，
+        // 全屏遮罩盖不到它们，所以压暗只能靠自己上 tint；关闭时逐位还原（主 CTA 本来就带
+        // 219 灰的"加深绿"，其它胶囊恢复成不带 tint），否则会复现 MapScreen 关闭后胶囊
+        // 永久发灰的老 bug。
+        const bool dimBg = mShowAtlasModal;
+        auto applyBgDim = [&](Sexy::ButtonWidget* b, bool keepTint) {
+            if (!b) return;
+            b->mDisabled = dimBg;
+            b->mUseImageTint = dimBg || keepTint;
+            b->mImageTint = dimBg ? Sexy::Color(172, 170, 164, 255)
+                                  : (keepTint ? Sexy::Color(219, 219, 219, 255) : Sexy::Color::White);
+        };
+        applyBgDim(mMenuButtons[0], true);   // 主 CTA 本来就靠 219 灰压深
+        applyBgDim(mAiQuickBtn, false);
+        applyBgDim(mMenuButtons[1], false);
+        applyBgDim(mMenuButtons[2], false);
+        applyBgDim(mAtlasBtn, false);
+        applyBgDim(mProfileBtn, false);
+        applyBgDim(mThemeBtn, false);
+        applyBgDim(mUpdateBtn, false);
     } else {
         auto* hdrFont = mRes->GetFont("FONT_HEADER");
         auto* btnFont = mRes->GetFont("FONT_BUTTON");
@@ -397,6 +476,9 @@ void MainScreen::LayoutWidgets() {
         // Classic has no credits CTA (HEAD parity); leaving the meow-only button at its default
         // mVisible=true exposed a 0x0 ghost widget to the UI audit.
         if (mCreditsBtn) mCreditsBtn->mVisible = false;
+        // 图鉴是喵镇专属手账：经典主题下必须同样隐藏，否则会留一个 0x0 幽灵按钮给 UI 审计。
+        if (mAtlasBtn) mAtlasBtn->mVisible = false;
+        if (mAtlasCloseBtn) mAtlasCloseBtn->mVisible = false;
 
         mProfileBtn->SetFont(btnFont);
         mProfileBtn->mLabel = (db.GetArrayLen(0x2d9) > 4 && labels) ? labels[4] : u"更换";
@@ -465,6 +547,11 @@ void MainScreen::LayoutWidgets() {
         if (mOptShakeBtn) mWidgetManager->BringToFront(mOptShakeBtn);
         mWidgetManager->BringToFront(mOptCloseBtn);
     }
+    // 图鉴弹窗的收好 CTA 永远压在最上面，避免被任何背景胶囊抢走点击。
+    if (mAtlasCloseBtn) {
+        mAtlasCloseBtn->mVisible = MeowburgTheme::Inst().mEnabled && mShowAtlasModal;
+        if (mShowAtlasModal && mWidgetManager) mWidgetManager->BringToFront(mAtlasCloseBtn);
+    }
 }
 
 void MainScreen::ApplyButtonColors(int alpha) {
@@ -487,7 +574,7 @@ void MainScreen::Update() {
         ++mCreditsTick;
         return;
     }
-    if (mShowOptionsModal) {
+    if (mShowOptionsModal || mShowAtlasModal) {
         ++mSteadyTick;
         return;
     }
@@ -854,7 +941,7 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
         g->DrawImageRotatedF(sb, 34.0f, 14.0f, sway, sb->mWidth * 0.5f, 16.0f);
     }
 
-    if (mShowOptionsModal || mShowingCredits) return;
+    if (mShowOptionsModal || mShowingCredits || mShowAtlasModal) return;
 
     // Top-right utility cluster. These two buttons used to float directly on the sky
     // with a 20px gap and no backing, which read as unfinished next to the framed menu
@@ -886,7 +973,9 @@ void MainScreen::DrawMeowburgHome(Sexy::Graphics* g) {
         }
         g->SetFont(fTxt);
         g->SetColor(Sexy::Color(118, 74, 38, 255));
-        g->DrawString(u"筑梦进度：" + AsciiU16(std::to_string(cleared)) + u" / 39 关", 114, 714);
+        // 同一批分母去字面量：首页这行也走 ProfileMgr::TOTAL_LEVELS（原写死 39）。
+        g->DrawString(u"筑梦进度：" + AsciiU16(std::to_string(cleared)) + u" / " +
+                          AsciiU16(std::to_string(ProfileMgr::TOTAL_LEVELS)) + u" 关", 114, 714);
     }
 
     // Right-side candy-clay menu buttons float directly over the village diorama.
@@ -971,6 +1060,237 @@ void MainScreen::DrawOptionsModal(Sexy::Graphics* g) {
     }
 }
 
+// ---- 图鉴/里程碑的常量与瓦片短名（wb91）----------------------------------------
+namespace {
+
+// P2-10：分母与网格不再写字面量。关数取 ProfileMgr::TOTAL_LEVELS（唯一真源），章节/正篇/
+// 番外都由它派生；建筑数用解锁表 0xfc 的实际长度（上限 = 网格容量），表变短时「/N 座」
+// 跟着变，不会出现「17 格却写 /18 座」。
+constexpr int kStoryLevels = 32; // ProfileMgr::GetCurrentActiveLevel() 的正篇上限（0..31 正篇）
+constexpr int kChapterCount = 7; // ProfileMgr.cpp CHAPTER_THRESHOLDS 的档数
+constexpr int kAtlasCols = 6;
+constexpr int kAtlasRows = 3;
+constexpr int kAtlasCells = kAtlasCols * kAtlasRows;                  // 18 格（72px 瓦片 / 80 pitch 不动）
+constexpr int kBonusLevels = ProfileMgr::TOTAL_LEVELS - kStoryLevels; // 39 - 32 = 7 篇番外
+
+// P0-2：18 格只有 10 张建筑图（7/12 工坊、9/10 神殿、11+13..17 共用一张、6/18 同图），满盘
+// 时有 8 格剪影完全相同。瓦片内底部给每格一条 2 字短名（全表唯一）当可分辨句柄；完整名仍
+// 只有 MeowburgTheme::ApplyCatEconomyNames 那张 19 项表一个真源，这里不复制完整名。
+const char16_t* const kAtlasShortName[kAtlasCells] = {
+    u"木屋", u"毛线", u"奶酪", u"别墅", u"洋房", u"庄园",
+    u"工坊", u"花园", u"神殿", u"市政", u"储蓄", u"消防",
+    u"烘焙", u"魔法", u"公寓", u"小筑", u"金像", u"城堡"
+};
+
+// 瓦片内排版（72px 八边形瓦片实测内轮廓：中段可见宽 62px，行 +62 起向底缘收窄）：
+// 名字条字身 13px（FONT_MEOW_TXT 17px × 0.76），墨迹落在 +46..+60，离底缘内轮廓还有 2px；
+// 图标让出上方 40px（44 × 40 等比，不拉伸），瓦片尺寸/网格 pitch/卡片尺寸均未改。
+constexpr int kAtlasIconLaneH = 40;
+constexpr int kAtlasNameInkTop = 47;
+constexpr float kAtlasNameScale = 0.85f;
+
+// DrawFittedString 没有显式缩放参数（只有 auto-fit 的 minScale），瓦片短名要固定 0.76 字身，
+// 所以这里按它的同一套做法手写：以 (cx, y0) 为缩放原点、在 y0 处画字身顶。
+void DrawAtlasShortName(Sexy::Graphics* g, Sexy::ImageFont* fnt, const char16_t* name,
+                        int cx, int y0, float scale, const Sexy::Color& col) {
+    if (!g || !fnt || !name || !*name) return;
+    const std::u16string s(name);
+    const int tw = fnt->StringWidth(s);
+    if (tw <= 0) return;
+    g->PushState();
+    g->SetFont(fnt);
+    g->SetColor(col);
+    g->SetScale(scale, scale, static_cast<float>(cx), static_cast<float>(y0));
+    fnt->DrawString(g, s, cx - tw / 2, y0, col);
+    g->PopState();
+}
+
+} // namespace
+
+// ---- 喵镇图鉴与里程碑（只读手账弹窗）-------------------------------------------
+// 数据全部只读：ProfileMgr 现有字段（mLevelStatus / mPlayerName / GetCurrentActiveLevel /
+// GetUnlockedBonusCount / GetChapterForLevel）+ MetaDB slice 0xfc（LevelConfig::Load 用的
+// 同一张建筑解锁表）。本文件不新增、不写回任何统计字段；没有落盘的"累计收租/建成数"就
+// 不摆出来，绝不用假数字凑数。
+void MainScreen::DrawAtlasTile(Sexy::Graphics* g, const Sexy::Rect& tile, int bldgType, bool unlocked,
+                              const char16_t* shortName) {
+    auto* panel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM");
+    if (!panel) return;
+    // 浓咖描边 + 暖纸纹瓦片：同一张卡纸先在外扩 2px 处染咖色当轮廓，再叠纸面当底。
+    g->SetColorizeImages(true);
+    g->SetColor(Sexy::Color(66, 38, 16, unlocked ? 214 : 132));
+    DrawNineSliceCard(g, panel, Sexy::Rect(tile.mX - 2, tile.mY - 2, tile.mWidth + 4, tile.mHeight + 4), 20);
+    g->SetColorizeImages(false);
+    if (unlocked) {
+        DrawNineSliceCard(g, panel, tile, 18);
+        DrawNineSliceCard(g, panel, tile, 18);
+    } else {
+        // 未解锁的瓦片压成凉一点的旧纸底 + 整块剪影，读起来是"还没点亮"，不是"图裂了"。
+        g->SetColorizeImages(true);
+        g->SetColor(Sexy::Color(206, 193, 175, 255));
+        DrawNineSliceCard(g, panel, tile, 18);
+        DrawNineSliceCard(g, panel, tile, 18);
+        g->SetColorizeImages(false);
+    }
+    auto* icon = MeowburgTheme::Inst().GetHouseImage(mRes, bldgType);
+    if (icon && icon->mWidth > 0 && icon->mHeight > 0) {
+        // 喵镇的建筑 PNG 都是 256x256，内容包围盒统一落在 (40,52)-(232,226)（下方 225 是落地线）。
+        // 缩略时先裁到这张公共包围盒再等比缩放，否则透明留白会把 72px 的瓦片缩成一颗小点。
+        const int srcX = std::min(40, std::max(0, icon->mWidth - 1));
+        const int srcY = std::min(52, std::max(0, icon->mHeight - 1));
+        const int srcW = std::min(192, icon->mWidth - srcX);
+        const int srcH = std::min(174, icon->mHeight - srcY);
+        if (srcW > 0 && srcH > 0) {
+            const Sexy::Rect src(srcX, srcY, srcW, srcH);
+            // P0-2：图标让出瓦片底部名字条后的可用高（40px），192:174 等比，不拉伸。
+            int ih = std::min(kAtlasIconLaneH, tile.mHeight - 8);
+            int iw = std::min(tile.mWidth - 8, static_cast<int>(std::lround(ih * 192.0 / 174.0)));
+            ih = static_cast<int>(std::lround(iw * 174.0 / 192.0));
+            const Sexy::Rect dst(tile.mX + (tile.mWidth - iw) / 2, tile.mY + 6, iw, ih);
+            if (!unlocked) {
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(66, 38, 16, 168));
+            }
+            g->DrawImageStretched(icon, dst, src);
+            if (!unlocked) g->SetColorizeImages(false);
+        }
+    }
+    // 图鉴短名条：14px 字身（17 × 0.85），居中落在瓦片内底部。未点亮瓦片的旧纸底经
+    // colorize 后只有 L≈0.29（实测 190,173,148），浅咖墨 (96,60,32) 只到 3.06:1；换深咖
+    // (46,25,9) 后设计色对照 5.4:1（点亮态暖纸底 12:1），0.85 缩放也不至于把字心冲淡。
+    const int nameY = tile.mY + kAtlasNameInkTop +
+                      static_cast<int>(std::lround(14.0f * kAtlasNameScale));
+    DrawAtlasShortName(g, mRes->GetFont("FONT_MEOW_TXT"), shortName, tile.mX + tile.mWidth / 2,
+                       nameY, kAtlasNameScale,
+                       unlocked ? Sexy::Color(66, 38, 16, 255) : Sexy::Color(46, 25, 9, 255));
+}
+
+void MainScreen::DrawAtlasModal(Sexy::Graphics* g) {
+    // 全屏遮罩：小屋场景和右侧果冻盘画在 MainScreen::Draw 里，会被这层压暗；按钮是 widget，
+    // 画在本函数之后，所以它们自己在 LayoutWidgets 里带 tint（关闭时逐位还原）。
+    g->SetColor(Sexy::Color(20, 12, 6, 150));
+    g->FillRect(Sexy::Rect(0, 0, mWidth, 768));
+
+    auto* panel = mRes->GetImage("IMAGE_MEOW_PANEL_CREAM");
+    auto* fHdr = mRes->GetFont("FONT_MEOW_HDR");
+    auto* fBtn = mRes->GetFont("FONT_MEOW_BTN");
+    auto* fTxt = mRes->GetFont("FONT_MEOW_TXT");
+    const Sexy::Rect& card = mAtlasCard;
+    if (panel && card.mWidth > 0) {
+        // 暖纸纹卡纸：先 4px 咖色轮廓，再叠两遍纸面（资产约 88% alpha，单遍会让草地/小屋
+        // 透上来，和 credits 弹窗同一个处理）。
+        g->SetColorizeImages(true);
+        g->SetColor(Sexy::Color(66, 38, 16, 214));
+        DrawNineSliceCard(g, panel, Sexy::Rect(card.mX - 4, card.mY - 4, card.mWidth + 8, card.mHeight + 8), 28);
+        g->SetColorizeImages(false);
+        DrawNineSliceCard(g, panel, card, 26);
+        DrawNineSliceCard(g, panel, card, 26);
+    }
+
+    auto& prof = ProfileMgr::Inst();
+    int cleared = 0, expert = 0;
+    for (int i = 0; i < ProfileMgr::TOTAL_LEVELS; ++i) {
+        if (prof.mLevelStatus[i] > 0) ++cleared;
+        if (prof.mLevelStatus[i] == 2) ++expert;
+    }
+    auto& db = MetaDB::Inst();
+    const int32_t* unlockLv = db.GetIntArray(0xfc);
+    // P2-10：分母同源。建筑数 = 解锁表实际长度（上限 = 网格容量 18），不再写死 18。
+    const int nBldg = std::min(db.GetArrayLen(0xfc), kAtlasCells);
+    const int activeLevel = prof.GetCurrentActiveLevel();
+    int unlockedBldg = 0;
+    for (int i = 0; i < nBldg; ++i) {
+        if (unlockLv && unlockLv[i] <= activeLevel) ++unlockedBldg;
+    }
+    // 图鉴按「第几关可建」升序排，可建的从左上角开始一格格点亮；只排表内条目，表短于
+    // 18 格时尾部留空、不画幽灵格，免得出现「17 格却写 /18 座」的反向不一致。
+    int order[kAtlasCells];
+    for (int i = 0; i < nBldg; ++i) order[i] = i;
+    for (int i = 0; i < nBldg; ++i) {
+        int best = i;
+        int lb = unlockLv ? unlockLv[order[i]] : 999;
+        for (int j = i + 1; j < nBldg; ++j) {
+            const int lj = unlockLv ? unlockLv[order[j]] : 999;
+            if (lj < lb) { lb = lj; best = j; }
+        }
+        if (best != i) std::swap(order[i], order[best]);
+    }
+
+    const Sexy::Color inkMain(66, 38, 16, 255), inkSoft(118, 74, 38, 255), inkNum(50, 28, 12, 255);
+    if (fHdr) {
+        g->SetFont(fHdr);
+        g->SetColor(inkMain);
+        g->DrawFittedString(u"喵镇图鉴 · 里程碑", card.mX + 24, card.mWidth - 48, card.mY + 45, -1, 0, 0.80f);
+    }
+    // 下一座：读解锁表的下一档，给一句可行动提示（用「点亮/可建」而不是「已解锁」）。
+    int nextLockedIdx = -1;
+    for (int k = 0; k < nBldg; ++k) {
+        if (unlockLv[order[k]] > activeLevel) { nextLockedIdx = order[k]; break; }
+    }
+    const std::u16string nextLine = (nextLockedIdx >= 0)
+        ? (u"下一座建筑：第 " + AsciiU16(std::to_string(unlockLv[nextLockedIdx] + 1)) + u" 关点亮")
+        : u"全部建筑都已点亮";
+    if (fTxt) {
+        g->SetFont(fTxt);
+        g->SetColor(inkSoft);
+        // P2-7：「已解锁/未解锁」语义不对——图鉴亮的是「按当前进度可建」，每关重算、关内
+        // 还能继续买，重玩旧关的玩家不该以为图鉴坏了。文案统一改成「点亮 = 可建」。
+        g->DrawFittedString(u"图鉴按当前进度点亮", card.mX + 24, card.mWidth - 48, card.mY + 45, 1, 0, 0.90f);
+        g->DrawFittedString(u"亮色 = 当前进度可建 · 暗色 = 未到关", card.mX + 24, card.mWidth - 48, card.mY + 74, -1, 0, 0.92f);
+        g->DrawFittedString(nextLine, card.mX + 24, card.mWidth - 48, card.mY + 74, 1, 0, 0.92f);
+    }
+
+    // 6 列 x 3 行 = 18 座（瓦片 72 / pitch 80 固定），按「可建关卡」从左到右逐格点亮。
+    const int gx = card.mX + 24;
+    const int gy = card.mY + 100;
+    const int tile = 72, gap = 8;
+    for (int k = 0; k < nBldg; ++k) {
+        const int bt = order[k] + 1;
+        const bool unlocked = (unlockLv[order[k]] <= activeLevel);
+        DrawAtlasTile(g, Sexy::Rect(gx + (k % kAtlasCols) * (tile + gap),
+                                    gy + (k / kAtlasCols) * (tile + gap), tile, tile),
+                      bt, unlocked, kAtlasShortName[order[k]]);
+    }
+
+    // 8 条里程碑，两列 x 四行；全部读现有存档字段（累计三项由 ProfileMgr v4 落盘），
+    // 没有落盘的指标一条都不编。
+    // P2-10：分母全部同源（关 = ProfileMgr::TOTAL_LEVELS，篇 = 总关 - 正篇 32，座 = 解锁表
+    // 长度，章 = CHAPTER_THRESHOLDS 档数），不再残留 39 / 7 / 18 / 7 四个字面量。
+    auto ratio = [](int v, int total, const char16_t* unit) {
+        return AsciiU16(std::to_string(v)) + u" / " + AsciiU16(std::to_string(total)) + u" " + unit;
+    };
+    // P0-1：满盘时 GetCurrentActiveLevel() 返回 32（正篇 32 关全清），GetChapterForLevel(32)
+    // 走番外分支返回 0，+1 就成了 1/7 章；满盘必须钉在最后一章。
+    const int chapterNow = (activeLevel >= kStoryLevels) ? kChapterCount
+                                                          : (prof.GetChapterForLevel(activeLevel) + 1);
+    const std::u16string labels[8] = {
+        u"通关进度", u"专家通关", u"番外解锁", u"建筑图鉴",
+        u"当前章节", u"累计收租金爪币", u"建成建筑", u"修缮次数"
+    };
+    const std::u16string values[8] = {
+        ratio(cleared, ProfileMgr::TOTAL_LEVELS, u"关"),
+        ratio(expert, ProfileMgr::TOTAL_LEVELS, u"关"),
+        ratio(prof.GetUnlockedBonusCount(), kBonusLevels, u"篇"),
+        ratio(unlockedBldg, nBldg, u"座"),
+        ratio(chapterNow, kChapterCount, u"章"),
+        WanText(prof.mTotalRentCollected),
+        AsciiU16(std::to_string(prof.mTotalHousesBuilt)) + u" 座",
+        AsciiU16(std::to_string(prof.mTotalRepairs)) + u" 次"
+    };
+    // 标签左对齐 / 数值右对齐。列距 284，格内只占 260（标签 130 + 数值 130），留 24px
+    // 让左右两列之间始终有空隙（实测最宽标签 119、最宽数值 100.3，都在框内不缩字）。
+    for (int i = 0; fTxt && fBtn && i < 8; ++i) {
+        const int cellX = card.mX + 24 + (i % 2) * 284;
+        const int by = card.mY + 366 + (i / 2) * 30;
+        g->SetFont(fTxt);
+        g->SetColor(inkSoft);
+        g->DrawFittedString(labels[i], cellX, 130, by, -1, 0, 0.90f);
+        g->SetFont(fBtn);
+        g->SetColor(inkNum);
+        g->DrawFittedString(values[i], cellX + 130, 130, by, 1, 0, 0.85f);
+    }
+}
+
 void MainScreen::Draw(Sexy::Graphics* g) {
     auto& ren = Renderer::Inst();
     const bool meow = MeowburgTheme::Inst().mEnabled;
@@ -1004,7 +1324,9 @@ void MainScreen::Draw(Sexy::Graphics* g) {
                 g->SetColor(Sexy::Color(255, 255, 255, 255));
             }
         }
-        if (mShowOptionsModal) {
+        if (mShowAtlasModal) {
+            DrawAtlasModal(g);
+        } else if (mShowOptionsModal) {
             DrawOptionsModal(g);
         }
         return;
@@ -1124,8 +1446,20 @@ void MainScreen::MouseMove(int x, int y) {
     }
 }
 
-void MainScreen::MouseDown(int, int, int btn) {
+void MainScreen::MouseDown(int x, int y, int btn) {
     if (btn != 0) return;
+    if (mShowAtlasModal) {
+        // 手账纸面上只有「收好手账」一个控件；点在纸面外的暗色区域才关闭（和 credits 的
+        // "点任意处返回"同一手感，但不会误伤纸面本身）。
+        const bool onCard = x >= mAtlasCard.mX && x < mAtlasCard.mX + mAtlasCard.mWidth &&
+                            y >= mAtlasCard.mY && y < mAtlasCard.mY + mAtlasCard.mHeight;
+        if (!onCard) {
+            mApp->mSoundMgr.PlaySound(mRes->GetSound("SOUND_UI_CLICK_WOOD"));
+            mShowAtlasModal = false;
+            LayoutWidgets();
+        }
+        return;
+    }
     if (mShowingCredits) {
         mApp->mSoundMgr.PlaySound(mRes->GetSound("SOUND_UI_CLICK_WOOD"));
         mShowingCredits = false;
@@ -1145,6 +1479,10 @@ bool MainScreen::KeyDown(int keyCode) {
             return true;
         } else if (mShowOptionsModal) {
             mShowOptionsModal = false;
+            LayoutWidgets();
+            return true;
+        } else if (mShowAtlasModal) {
+            mShowAtlasModal = false;
             LayoutWidgets();
             return true;
         }
@@ -1227,6 +1565,15 @@ void MainScreen::ButtonDepress(int id) {
         RefreshOptionLabels();
     } else if (id == 24) {
         mShowOptionsModal = false;
+        LayoutWidgets();
+    } else if (id == 27) {
+        // 只读手账：打开时不影响任何存档/关卡状态，纯展示。
+        if (!MeowburgTheme::Inst().mEnabled) return;
+        mShowAtlasModal = true;
+        mShowOptionsModal = false;
+        LayoutWidgets();
+    } else if (id == 28) {
+        mShowAtlasModal = false;
         LayoutWidgets();
     }
 }

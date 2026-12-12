@@ -72,6 +72,55 @@ struct WeatherCloud {
     int alpha = 210;
 };
 
+// [Mission 2] Living-world villager AI: an explicit state machine layered on the existing
+// road-graph wander. It only ever writes villager agent fields (speed / idleTimer / path / dir),
+// never money, rent, plots, goals or event timers, so the economy is untouched by construction.
+enum class CatLifeState {
+    WALK = 0,    // 沿路网走向目标节点
+    IDLE = 1,    // 在花丛/路灯旁驻足 2-5s（带张望小动作）
+    MEET = 2,    // 两猫相遇 <40px：双方停顿 1.2s + 1 个小气泡（爱心/音符）
+    SHELTER = 3, // 雨/雪：速度 x1.35、Idle 概率减半、优先走向有遮挡的路段
+    GATHER = 4,  // 夜间/星虫：向最近的亮灯 120px 内聚拢，Idle 时长 x1.6
+};
+
+struct CatLifeAgent {
+    int id = 0;
+    CatLifeState state = CatLifeState::WALK;
+    float stateTimer = 0.0f;  // seconds left before the next decision / state exit
+    float cooldown = 0.0f;    // anti-flicker: no voluntary switch while positive
+    float baseSpeed = 62.0f;  // spawn speed; all multipliers derive from it, never compound
+    float glancePhase = 0.0f; // idle 张望: drives the small head sway / facing flips
+    int partnerId = -1;       // MEET partner (both pause together)
+    int meetKind = 0;         // 1 = heart, 2 = music note
+    float lifeLeft = 12.0f;   // roaming budget (s): past it the cat walks out as it always did
+    int redirectsLeft = 2;    // how many times the machine may re-route this cat before it leaves
+    bool firstDecision = true; // first decision follows the cat's habit (variety)
+    int variety = 0;          // 0 shelter / 1 gather / 2 seek a neighbour / 3 idle (rotating habit)
+};
+
+struct CatMeetBubble {
+    float x = 0.0f;
+    float y = 0.0f;
+    float age = 0.0f;
+    float duration = 1.4f; // spec: stay <= 1.5 s
+    int kind = 1;          // 1 = heart, 2 = music note
+};
+
+struct EaveDrop {
+    float x = 0.0f;
+    float y = 0.0f;
+    float vy = 0.0f;
+    float fall = 18.0f; // 12..24 px, matching the spec
+    float age = 0.0f;
+    float life = 0.2f;
+};
+
+struct EaveRipple {
+    float x = 0.0f;
+    float y = 0.0f;
+    float age = 0.0f; // 3 discrete frames, 0.05 s each (total 0.15 s)
+};
+
 struct PlotOrientation {
     bool flipX = false;
     int doorRelX = 114;
@@ -120,6 +169,22 @@ public:
     std::vector<WeatherRipple> mWeatherRipples;
     std::vector<WeatherCloud> mClouds;
 
+    // --- [Mission 2] living-world eco AI + 2.5D breathing light (visual only) ---
+    std::vector<CatLifeAgent> mCatLife;
+    std::vector<CatMeetBubble> mMeetBubbles;
+    std::vector<EaveDrop> mEaveDrops;
+    std::vector<EaveRipple> mEaveRipples;
+    std::vector<int> mShelterNodes; // road nodes sitting under a roof eave
+    std::vector<int> mLitNodes;     // road nodes within 120 px of a lit window
+    uint32_t mCatLifeGeoStamp = 0;  // hash of the level/plot layout the node caches belong to
+    uint64_t mCatLifeRng = 0x9E3779B97F4A7C15ull; // own seeded SplitMix64 (never std::rand)
+    int mCatLifeTicks = 0;          // 100 Hz theme ticks seen this level (QA cadence)
+    int mCatLifeVarietySeq = 0;     // rotating habit id handed to each new cat
+    int mCatLifeEntered[5] = {0, 0, 0, 0, 0}; // cumulative entries per state (QA evidence)
+    int mCatLifeLive[5] = {0, 0, 0, 0, 0};    // current occupancy per state
+    float mEaveSpawnTimer = 0.0f;
+    int mEaveNextPlot = 0;
+
     Sexy::SoundManager* mSoundMgr = nullptr;
     int mSfxMeow = -1;
     int mSfxYip = -1;
@@ -143,6 +208,11 @@ public:
     PlotOrientation GetPlotOrientation(const GameLogic& gl, int plotIdx) const;
     Vec2f GetPlotDoorWorld(const GameLogic& gl, int plotIdx) const;
     void SetWeather(CatWeatherType w, bool keepAuto = false);
+    // Mission 1: season picked by TownGen for the current custom level (-1 = not a generated town).
+    int mCustomLevelSeason = -1;
+    // Mission 2: pure-visual building lift (px, >0 = up) written by Board for the landing bounce.
+    // Zero at rest, so static frames stay pixel-identical; the plot art moves as one block.
+    float mPlotLiftPx[32] = {};
     void CycleWeather();
     void WarmupWeather(const GameLogic& gl, float totalSec = 3.0f);
     std::u16string GetWeatherLabel() const;
@@ -174,6 +244,17 @@ public:
 
 private:
     void UpdateWeather(const GameLogic& gl, float dt);
+    // [Mission 2] villager state machine (Post-step: runs right after GameLogic::UpdateAgents).
+    void UpdateCatLife(GameLogic& gl, float dt);
+    void UpdateEaveDrip(const GameLogic& gl, float dt);
+    void EnsureCatLifeGeometry(const GameLogic& gl);
+    // 0.90..1.00 slow breathing for window/lamp emission, period 3..6 s hashed from the light's
+    // position so neighbouring lights never pulse in lockstep (spec: phase staggered by position).
+    float LightBreath(float x, float y, float animTime) const;
+    CatLifeAgent* EnsureCatLifeRecord(int id, float baseSpeed);
+    const CatLifeAgent* FindCatLife(int id) const;
+    void DrawMeetBubbles(Sexy::Graphics* g, Sexy::ResourceManager* res) const;
+    void DrawEaveDrip(Sexy::Graphics* g, Sexy::ResourceManager* res) const;
     void DrawChapterBackdrop(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& gl, float animTime) const;
     void DrawWeatherOverlay(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& gl, float animTime) const;
     void DrawRoadNetwork(Sexy::Graphics* g, Sexy::ResourceManager* res, const GameLogic& gl) const;
