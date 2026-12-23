@@ -603,8 +603,12 @@ bool WorldLabelSafe(Sexy::Rect& r, int topBandPx, float worldScale, float offX, 
 }
 } // namespace
 
-void MeowburgTheme::SetWeather(CatWeatherType w, bool keepAuto) {
-    if (mWeather != w) {
+void MeowburgTheme::SetWeather(CatWeatherType w, bool keepAuto, bool instant) {
+    if (instant) {
+        mPrevWeather = w;
+        mWeather = w;
+        mWeatherBlend = 1.0f;
+    } else if (mWeather != w) {
         mPrevWeather = mWeather;
         mWeather = w;
         mWeatherBlend = 0.0f;

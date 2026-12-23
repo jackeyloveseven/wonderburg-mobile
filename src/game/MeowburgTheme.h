@@ -207,7 +207,7 @@ public:
 
     PlotOrientation GetPlotOrientation(const GameLogic& gl, int plotIdx) const;
     Vec2f GetPlotDoorWorld(const GameLogic& gl, int plotIdx) const;
-    void SetWeather(CatWeatherType w, bool keepAuto = false);
+    void SetWeather(CatWeatherType w, bool keepAuto = false, bool instant = false);
     // Mission 1: season picked by TownGen for the current custom level (-1 = not a generated town).
     int mCustomLevelSeason = -1;
     // Mission 2: pure-visual building lift (px, >0 = up) written by Board for the landing bounce.

@@ -841,14 +841,11 @@ void Renderer::DrawBoardTopUI(Sexy::Graphics* g) {
                 g->DrawFittedString(txt, tx, x + w - tx - 12, y + h / 2 + 7, 0, 2, 0.72f);
             }
             if (barFrac >= 0.0f) {
-                // Keep the bar inside the capsule's rounded caps: the old 16px inset still let
-                // the green fill cover the pill outline at the bottom curve.
-                const int inset = h / 2 + 6;
+                // Keep the bar inside the capsule's rounded caps and clear of the bottom espresso keyline.
+                const int inset = h / 2 + 9;
                 int bw = std::max(8, w - inset * 2);
                 int fw = std::max(2, (int)(bw * barFrac));
-                // 4px higher: at -13 the 5px bar pressed the capsule's bottom outline (QA on 10
-                // frames). The pill art's visual body is inset from its rect.
-                const int barY = y + h - 17;
+                const int barY = y + h - 20;
                 g->SetColor(lerpCol(Sexy::Color(150, 116, 78, 88), Sexy::Color(30, 44, 74, 175), hudNight));
                 g->FillRect(Sexy::Rect(x + inset, barY, bw, 5));
                 g->SetColor(barCol);

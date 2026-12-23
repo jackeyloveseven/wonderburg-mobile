@@ -403,13 +403,16 @@ void WonderburgApp::StartCustomAILevel(int seed) {
         // immediately walk the seed's weather away.
         {
             const int season = MeowburgTheme::Inst().mCustomLevelSeason;
-            if (season >= 0) MeowburgTheme::Inst().SetWeather(static_cast<CatWeatherType>(season), false);
+            if (season >= 0) MeowburgTheme::Inst().SetWeather(static_cast<CatWeatherType>(season), false, true);
         }
         mBoard = new Board(this, cfg.levelIdx, true, &cfg);
         mWidgetMgr.AddWidget(mBoard);
         {
             const int season = MeowburgTheme::Inst().mCustomLevelSeason;
-            if (season >= 0) MeowburgTheme::Inst().SetWeather(static_cast<CatWeatherType>(season), false);
+            if (season >= 0) {
+                MeowburgTheme::Inst().SetWeather(static_cast<CatWeatherType>(season), false, true);
+                MeowburgTheme::Inst().WarmupWeather(GameLogic::Inst(), 2.5f);
+            }
         }
     };
     if (mInInit) fn();

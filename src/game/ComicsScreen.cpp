@@ -283,76 +283,223 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
     // transparent, so drawing them straight over the near-black FillRect above left
     // ragged dark patches wherever the clouds had holes. Lay down an actual sky
     // gradient first so transparency blends into blue instead of black.
-    {
-        const int skyX = wx + 16, skyY = wy + 16;
-        const int skyW = std::max(1, ww - 32), skyH = std::max(1, wh - 32);
-        const Sexy::Color skyTop(126, 186, 232, 255);
-        const Sexy::Color skyBot(206, 232, 246, 255);
-        const int bands = 24;
-        const int bandH = std::max(1, skyH / bands);
-        for (int b = 0; b < bands; ++b) {
-            const float t = static_cast<float>(b) / static_cast<float>(bands - 1);
-            g->SetColor(Sexy::Color(
-                static_cast<int>(skyTop.mRed + (skyBot.mRed - skyTop.mRed) * t),
-                static_cast<int>(skyTop.mGreen + (skyBot.mGreen - skyTop.mGreen) * t),
-                static_cast<int>(skyTop.mBlue + (skyBot.mBlue - skyTop.mBlue) * t),
-                255));
-            g->FillRect(Sexy::Rect(skyX, skyY + b * bandH, skyW, bandH));
-        }
-    }
-    const char* skyIds[3] = {"IMAGE_COMICS_SKY_BACK", "IMAGE_COMICS_SKY_MIDLE", "IMAGE_COMICS_SKY_FRONT"};
-    for (int i = 0; i < 3; ++i) {
-        if (Sexy::Image* sky = res->GetImage(skyIds[i])) {
-            const int w = std::max(1, sky->mWidth);
-            // Normalize the phase into [0,w) so the seam never drifts outside the
-            // clip rect, then anchor the run just left of the window.
-            const int phase = ((static_cast<int>(mSkyScroll[i]) % w) + w) % w;
-            const int startX = wx - phase;
-            for (int x = startX; x < wx + ww; x += w) {
-                g->DrawImage(sky, x, wy + 16);
-            }
-        }
-    }
-
-    // Comic background from MetaDB slice 0x24d
-    const std::u16string* bgIds = db.GetStrArray(0x24d);
-    int nBg = db.GetArrayLen(0x24d);
-    std::string bgId = (bgIds && mComicIdx < nBg) ? U16ToAscii(bgIds[mComicIdx]) : "IMAGE_COMICS_BG_EP_0";
     const int clipX = wx + 16, clipY = wy + 16;
     const int clipW = std::max(1, ww - 32), clipH = std::max(1, wh - 32);
-    auto drawCover = [&](Sexy::Image* art) {
-        if (!art || art->mWidth <= 0 || art->mHeight <= 0) return;
-        // Scale-to-cover instead of native-size centring: the episode art is shorter than the
-        // window, which left a pale sky-gradient band along the bottom edge.
-        float cover = std::max((float)clipW / (float)art->mWidth, (float)clipH / (float)art->mHeight);
-        int dw = std::max(clipW, (int)std::round((float)art->mWidth * cover));
-        int dh = std::max(clipH, (int)std::round((float)art->mHeight * cover));
-        g->DrawImageStretched(art, Sexy::Rect(clipX + (clipW - dw) / 2, clipY + (clipH - dh) / 2, dw, dh),
-                              Sexy::Rect(0, 0, art->mWidth, art->mHeight));
-    };
-    if (meow) {
-        if (Sexy::Image* bg = res->GetImage(bgId)) drawCover(bg);
-        if (Sexy::Image* mask = res->GetImage(bgId + "_MASK")) drawCover(mask);
-    } else {
+    if (!meow) {
+        // SkyBack/SkyMiddle are ~84% transparent and their left/right edges are fully
+        // transparent, so drawing them straight over the near-black FillRect above left
+        // ragged dark patches wherever the clouds had holes. Lay down an actual sky
+        // gradient first so transparency blends into blue instead of black.
+        {
+            const Sexy::Color skyTop(126, 186, 232, 255);
+            const Sexy::Color skyBot(206, 232, 246, 255);
+            const int bands = 24;
+            const int bandH = std::max(1, clipH / bands);
+            for (int b = 0; b < bands; ++b) {
+                const float t = static_cast<float>(b) / static_cast<float>(bands - 1);
+                g->SetColor(Sexy::Color(
+                    static_cast<int>(skyTop.mRed + (skyBot.mRed - skyTop.mRed) * t),
+                    static_cast<int>(skyTop.mGreen + (skyBot.mGreen - skyTop.mGreen) * t),
+                    static_cast<int>(skyTop.mBlue + (skyBot.mBlue - skyTop.mBlue) * t),
+                    255));
+                g->FillRect(Sexy::Rect(clipX, clipY + b * bandH, clipW, bandH));
+            }
+        }
+        const char* skyIds[3] = {"IMAGE_COMICS_SKY_BACK", "IMAGE_COMICS_SKY_MIDLE", "IMAGE_COMICS_SKY_FRONT"};
+        for (int i = 0; i < 3; ++i) {
+            if (Sexy::Image* sky = res->GetImage(skyIds[i])) {
+                const int w = std::max(1, sky->mWidth);
+                // Normalize the phase into [0,w) so the seam never drifts outside the
+                // clip rect, then anchor the run just left of the window.
+                const int phase = ((static_cast<int>(mSkyScroll[i]) % w) + w) % w;
+                const int startX = wx - phase;
+                for (int x = startX; x < wx + ww; x += w) {
+                    g->DrawImage(sky, x, wy + 16);
+                }
+            }
+        }
+
+        // Comic background from MetaDB slice 0x24d
+        const std::u16string* bgIds = db.GetStrArray(0x24d);
+        int nBg = db.GetArrayLen(0x24d);
+        std::string bgId = (bgIds && mComicIdx < nBg) ? U16ToAscii(bgIds[mComicIdx]) : "IMAGE_COMICS_BG_EP_0";
         // Classic keeps the HEAD 1:1 centring: the 800x532 episode art (ep0.jpg) is drawn at
-        // native size and cropped by the window clip, never scaled to cover (that scaling was a
-        // meow-only fix for the pale sky band under the shorter paper page).
+        // native size and cropped by the window clip, never scaled to cover.
         if (Sexy::Image* bg = res->GetImage(bgId)) {
             g->DrawImage(bg, (1024 - bg->mWidth) / 2, (768 - bg->mHeight) / 2);
         }
         if (Sexy::Image* mask = res->GetImage(bgId + "_MASK")) {
             g->DrawImage(mask, (1024 - mask->mWidth) / 2, (768 - mask->mHeight) / 2);
         }
-    }
-    if (meow) {
-        // Print-on-paper treatment. The episode art is a glossy digital painting that reads as a
-        // foreign asset inside the paper card; a faint warm veil plus 3px inner edge shading sits
-        // it "under" the paper rim. The asset itself is untouched (classic theme keeps it as-is).
-        g->SetColor(Sexy::Color(255, 232, 196, 26));
+    } else {
+        // 喵喵筑梦镇手账绘本插画: seasonal hills + meadow + Meowburg cottages/trees/lamp.
+        const int sceneKind = ((mComicIdx % 4) + 4) % 4; // 0: spring, 1: maple, 2: snow, 3: night
+        const Sexy::Color skyTops[4] = {
+            Sexy::Color(138, 200, 238, 255),
+            Sexy::Color(186, 198, 224, 255),
+            Sexy::Color(164, 198, 228, 255),
+            Sexy::Color(34, 52, 92, 255)
+        };
+        const Sexy::Color skyBots[4] = {
+            Sexy::Color(224, 242, 250, 255),
+            Sexy::Color(246, 218, 176, 255),
+            Sexy::Color(230, 240, 248, 255),
+            Sexy::Color(76, 102, 150, 255)
+        };
+        const Sexy::Color hillBackCols[4] = {
+            Sexy::Color(166, 206, 150, 255),
+            Sexy::Color(198, 158, 108, 255),
+            Sexy::Color(204, 218, 232, 255),
+            Sexy::Color(44, 64, 100, 255)
+        };
+        const Sexy::Color hillFrontCols[4] = {
+            Sexy::Color(138, 186, 122, 255),
+            Sexy::Color(178, 134, 86, 255),
+            Sexy::Color(188, 206, 224, 255),
+            Sexy::Color(34, 52, 84, 255)
+        };
+        const Sexy::Color meadowCols[4] = {
+            Sexy::Color(152, 198, 122, 255),
+            Sexy::Color(176, 156, 98, 255),
+            Sexy::Color(226, 235, 244, 255),
+            Sexy::Color(46, 68, 86, 255)
+        };
+
+        const int skyH = (int)(clipH * 0.62f);
+        const int bands = 24;
+        const int bandH = std::max(1, (skyH + bands - 1) / bands);
+        for (int b = 0; b < bands; ++b) {
+            const float t = static_cast<float>(b) / static_cast<float>(bands - 1);
+            g->SetColor(Sexy::Color(
+                static_cast<int>(skyTops[sceneKind].mRed + (skyBots[sceneKind].mRed - skyTops[sceneKind].mRed) * t),
+                static_cast<int>(skyTops[sceneKind].mGreen + (skyBots[sceneKind].mGreen - skyTops[sceneKind].mGreen) * t),
+                static_cast<int>(skyTops[sceneKind].mBlue + (skyBots[sceneKind].mBlue - skyTops[sceneKind].mBlue) * t),
+                255));
+            g->FillRect(Sexy::Rect(clipX, clipY + b * bandH, clipW, bandH));
+        }
+
+        if (sceneKind == 3) {
+            // Twinkling stars + warm crescent moon for the night storybook variant
+            for (int s = 0; s < 22; ++s) {
+                int sx = clipX + 28 + ((s * 97 + mComicIdx * 31) % std::max(1, clipW - 56));
+                int sy = clipY + 18 + ((s * 53) % std::max(1, skyH - 72));
+                int tw = 160 + (int)(85.0f * (0.5f + 0.5f * std::sin(mPulseTime * 2.4f + s * 0.9f)));
+                g->SetColor(Sexy::Color(255, 246, 206, tw));
+                g->FillRect(Sexy::Rect(sx, sy, (s % 3 == 0) ? 3 : 2, (s % 3 == 0) ? 3 : 2));
+            }
+            const int moonX = clipX + clipW - 108;
+            const int moonY = clipY + 34;
+            g->SetColor(Sexy::Color(255, 240, 186, 235));
+            g->FillRect(Sexy::Rect(moonX, moonY, 34, 34));
+            g->SetColor(skyTops[3]);
+            g->FillRect(Sexy::Rect(moonX + 12, moonY - 4, 28, 28));
+        } else {
+            // Soft storybook clouds drifting slowly across the sky
+            for (int c = 0; c < 4; ++c) {
+                int span = clipW + 160;
+                int cx = clipX - 80 + ((int)(mSkyScroll[0] * 0.35f + c * 210) % span + span) % span;
+                int cy = clipY + 28 + (c % 2) * 34;
+                g->SetColor(Sexy::Color(255, 252, 244, (sceneKind == 1) ? 145 : 185));
+                g->FillRect(Sexy::Rect(cx, cy, 88, 22));
+                g->FillRect(Sexy::Rect(cx + 16, cy - 10, 52, 16));
+            }
+        }
+
+        // Rolling distant & mid hills
+        const int horizonY = clipY + (int)(clipH * 0.56f);
+        const int stripW = 8;
+        for (int hx = 0; hx < clipW; hx += stripW) {
+            float u = (float)hx / (float)std::max(1, clipW);
+            int backH = (int)(36.0f + 24.0f * std::sin(u * 4.2f + 0.5f));
+            int frontH = (int)(20.0f + 16.0f * std::sin(u * 5.6f + 2.1f));
+            g->SetColor(hillBackCols[sceneKind]);
+            g->FillRect(Sexy::Rect(clipX + hx, horizonY - backH, stripW, backH + 40));
+            g->SetColor(hillFrontCols[sceneKind]);
+            g->FillRect(Sexy::Rect(clipX + hx, horizonY - frontH + 14, stripW, frontH + 40));
+        }
+
+        // Meadow floor + subtle hand-painted meadow texture tint
+        const int groundY = clipY + (int)(clipH * 0.68f);
+        g->SetColor(meadowCols[sceneKind]);
+        g->FillRect(Sexy::Rect(clipX, horizonY + 14, clipW, clipY + clipH - (horizonY + 14)));
+        if (Sexy::Image* meadow = res->GetImage("IMAGE_MEOW_BG_MEADOW")) {
+            g->SetColorizeImages(true);
+            g->SetColor(Sexy::Color(
+                sceneKind == 3 ? 110 : (sceneKind == 2 ? 235 : 255),
+                sceneKind == 3 ? 130 : (sceneKind == 1 ? 210 : 255),
+                sceneKind == 3 ? 175 : (sceneKind == 1 ? 170 : 255),
+                sceneKind == 2 ? 68 : 110));
+            g->DrawImageStretched(meadow,
+                Sexy::Rect(clipX, horizonY + 14, clipW, clipY + clipH - (horizonY + 14)),
+                Sexy::Rect(0, 0, meadow->mWidth, meadow->mHeight));
+            g->SetColorizeImages(false);
+        }
+
+        // Cozy stone lane across the meadow
+        g->SetColor(sceneKind == 3 ? Sexy::Color(64, 74, 96, 210)
+                                   : (sceneKind == 2 ? Sexy::Color(186, 194, 206, 215)
+                                                     : Sexy::Color(216, 198, 168, 220)));
+        g->FillRect(Sexy::Rect(clipX, groundY + 6, clipW, 30));
+
+        auto drawPropAnchored = [&](const char* id, int cx, int footY, int targetH) {
+            Sexy::Image* img = res->GetImage(id);
+            if (!img || img->mWidth <= 0 || img->mHeight <= 0) return;
+            int dh = targetH;
+            int dw = std::max(1, (int)std::round((float)img->mWidth * ((float)dh / (float)img->mHeight)));
+            g->DrawImageStretched(img, Sexy::Rect(cx - dw / 2, footY - dh, dw, dh),
+                                  Sexy::Rect(0, 0, img->mWidth, img->mHeight));
+        };
+        auto pickTree = [&](int idx) -> const char* {
+            if (sceneKind == 1) return (idx == 0) ? "IMAGE_MEOW_TREE_1_MAPLE" : "IMAGE_MEOW_TREE_2_MAPLE";
+            if (sceneKind == 2) return (idx == 0) ? "IMAGE_MEOW_TREE_1_SNOW" : "IMAGE_MEOW_TREE_2_SNOW";
+            return (idx == 0) ? "IMAGE_MEOW_TREE_1" : "IMAGE_MEOW_TREE_2";
+        };
+        const char* bushId = (sceneKind == 1) ? "IMAGE_MEOW_BUSH_1_MAPLE"
+                           : (sceneKind == 2 ? "IMAGE_MEOW_BUSH_1_SNOW" : "IMAGE_MEOW_BUSH_1");
+
+        // Back-row trees
+        drawPropAnchored(pickTree(0), clipX + 108, groundY - 4, 132);
+        drawPropAnchored(pickTree(1), clipX + clipW - 110, groundY - 2, 138);
+
+        // 3 Meowburg houses arranged along the storybook lane
+        const char* housePool[3] = {"IMAGE_MEOW_HOUSE_1", "IMAGE_MEOW_HOUSE_2", "IMAGE_MEOW_HOUSE_3"};
+        const int houseXs[3] = {clipX + 215, clipX + clipW / 2 + 12, clipX + clipW - 225};
+        const int houseHs[3] = {124, 136, 120};
+        for (int hIdx = 0; hIdx < 3; ++hIdx) {
+            const char* hId = housePool[(hIdx + mComicIdx) % 3];
+            drawPropAnchored(hId, houseXs[hIdx], groundY + 6, houseHs[hIdx]);
+            if (sceneKind == 3) {
+                if (Sexy::Image* glow = res->GetImage("IMAGE_MEOW_HOUSE_WARM_GLOW")) {
+                    g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
+                    g->SetColorizeImages(true);
+                    g->SetColor(Sexy::Color(255, 224, 156, 120));
+                    g->DrawImageStretched(glow, Sexy::Rect(houseXs[hIdx] - 58, groundY - houseHs[hIdx] + 8, 116, 108),
+                                          Sexy::Rect(0, 0, glow->mWidth, glow->mHeight));
+                    g->SetColorizeImages(false);
+                    g->SetDrawMode(Sexy::DRAWMODE_NORMAL);
+                }
+            }
+        }
+
+        // Foreground bushes & street lamp
+        drawPropAnchored(bushId, clipX + 148, groundY + 14, 48);
+        drawPropAnchored(bushId, clipX + clipW - 154, groundY + 14, 46);
+        drawPropAnchored("IMAGE_MEOW_PROP_LAMP", clipX + clipW / 2 - 120, groundY + 12, 92);
+        if (sceneKind == 3) {
+            if (Sexy::Image* lGlow = res->GetImage("IMAGE_MEOW_PROP_LAMP_GLOW")) {
+                g->SetDrawMode(Sexy::DRAWMODE_ADDITIVE);
+                g->SetColorizeImages(true);
+                g->SetColor(Sexy::Color(255, 228, 160, 155));
+                g->DrawImageStretched(lGlow, Sexy::Rect(clipX + clipW / 2 - 160, groundY - 96, 80, 80),
+                                      Sexy::Rect(0, 0, lGlow->mWidth, lGlow->mHeight));
+                g->SetColorizeImages(false);
+                g->SetDrawMode(Sexy::DRAWMODE_NORMAL);
+            }
+        }
+
+        // Print-on-paper warm veil so the illustration sits naturally inside the journal page.
+        g->SetColor(Sexy::Color(255, 232, 196, 22));
         g->FillRect(Sexy::Rect(clipX, clipY, clipW, clipH));
-        // (A 3px inner hairline was dropped: the paper rim is painted after the clip and simply
-        // covers the clip's edge pixels, so it measured zero darkening. The warm veil above does
-        // the print integration.)
     }
     g->PopState();
 
@@ -378,29 +525,39 @@ void ComicsScreen::Draw(Sexy::Graphics* g) {
         g->FillRect(Sexy::Rect(wx + ww - 14, wy + 12, 2, wh - 24));
     }
 
-    // Character portrait on bottom-left (cel 0 only, sprites are multi-row sheets)
-    const char* chIds[7] = {
-        "IMAGE_COMICS_CH_ALICE", "IMAGE_COMICS_CH_RUDY", "IMAGE_COMICS_CH_PIRATE",
-        "IMAGE_COMICS_CH_BUGABOO_01", "IMAGE_COMICS_CH_SNOWMAN", "IMAGE_COMICS_CH_WIZARD",
-        "IMAGE_COMICS_CH_ALICE"
-    };
-    int ep = std::clamp(mComicIdx / 3, 0, 6);
-    // The portrait used to be screen-anchored, so on the smaller meow page her shoes hung ~47px
-    // over the paper's white margin. She is scaled to 0.62 and stood ON the illustration frame
-    // instead: feet 18px above the frame bottom, top well inside it.
-    if (Sexy::Image* ch = res->GetImage(chIds[ep])) {
-        if (meow) {
-            constexpr float kScale = 0.62f;
-            const int feetY = wy + wh - 18;
-            const int celH = ch->GetCelHeight();
-            const int drawY = (int)std::round((float)feetY / kScale) - celH;
-            g->SetClipRect(wx - 26, wy - 26, ww + 52, wh + 52);   // stay on the paper card
-            g->PushState();
-            g->SetScale(kScale, kScale, 0, 0);
-            g->DrawImageCel(ch, (int)std::round(54.0f / kScale), drawY, 0);
-            g->PopState();
-            g->ClearClipRect();
-        } else {
+    if (meow) {
+        // Foreground Meowburg mascot characters with gentle idle breathing bob, kept inside the
+        // paper card and layered under the cardstock dialogue bubble.
+        g->SetClipRect(wx - 26, wy - 26, ww + 52, wh + 52);
+        const int feetY = wy + wh - 20;
+        if (Sexy::Image* hero = res->GetImage("IMAGE_MEOW_CAT_HERO")) {
+            if (hero->mWidth > 0 && hero->mHeight > 0) {
+                const int bob = (int)std::round(std::sin(mPulseTime * 2.6f) * 3.0f);
+                const int dh = 152;
+                const int dw = std::max(1, (int)std::round((float)hero->mWidth * ((float)dh / (float)hero->mHeight)));
+                g->DrawImageStretched(hero, Sexy::Rect(wx + 38, feetY - dh + bob, dw, dh),
+                                      Sexy::Rect(0, 0, hero->mWidth, hero->mHeight));
+            }
+        }
+        if (Sexy::Image* worker = res->GetImage("IMAGE_MEOW_CAT_WORKER")) {
+            if (worker->mWidth > 0 && worker->mHeight > 0) {
+                const int bob = (int)std::round(std::sin(mPulseTime * 3.1f + 1.2f) * 2.5f);
+                const int dh = 116;
+                const int dw = std::max(1, (int)std::round((float)worker->mWidth * ((float)dh / (float)worker->mHeight)));
+                g->DrawImageStretched(worker, Sexy::Rect(wx + 158, feetY - dh + bob, dw, dh),
+                                      Sexy::Rect(0, 0, worker->mWidth, worker->mHeight));
+            }
+        }
+        g->ClearClipRect();
+    } else {
+        // Character portrait on bottom-left (cel 0 only, sprites are multi-row sheets)
+        const char* chIds[7] = {
+            "IMAGE_COMICS_CH_ALICE", "IMAGE_COMICS_CH_RUDY", "IMAGE_COMICS_CH_PIRATE",
+            "IMAGE_COMICS_CH_BUGABOO_01", "IMAGE_COMICS_CH_SNOWMAN", "IMAGE_COMICS_CH_WIZARD",
+            "IMAGE_COMICS_CH_ALICE"
+        };
+        int ep = std::clamp(mComicIdx / 3, 0, 6);
+        if (Sexy::Image* ch = res->GetImage(chIds[ep])) {
             g->DrawImageCel(ch, 54, 768 - ch->GetCelHeight() - 40, 0);
         }
     }

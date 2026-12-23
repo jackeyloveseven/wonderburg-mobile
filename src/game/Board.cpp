@@ -2320,12 +2320,12 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
             int bh = mTabBtns[i]->mHeight;
             if (isAct) {
                 g->SetColor(Sexy::Color(52, 188, 118, 235));
-                g->FillRect(Sexy::Rect(bx + 6, by + 16, 4, bh - 32));
+                g->FillRect(Sexy::Rect(bx + 22, by + 5, bw - 44, 4));
             }
             if (Sexy::Image* ic = mApp->mResourceMgr.GetImage(tabIcons[i])) {
-                int iw = (i == 3) ? 46 : 40;
+                int iw = (i == 3) ? 44 : 38;
                 int ih = iw;
-                g->DrawImageStretched(ic, Sexy::Rect(bx + (bw - iw) / 2, by + 10, iw, ih),
+                g->DrawImageStretched(ic, Sexy::Rect(bx + (bw - iw) / 2, by + 12, iw, ih),
                                       Sexy::Rect(0, 0, ic->mWidth, ic->mHeight));
             }
             if (fntLbl) {
@@ -2334,8 +2334,7 @@ void Board::DrawOverlay(Sexy::Graphics* g) {
                     ? lerpHudCol(Sexy::Color(32, 148, 86, 255), Sexy::Color(148, 246, 188, 255), hudNight)
                     : lerpHudCol(Sexy::Color(58, 32, 12, 255), Sexy::Color(236, 242, 255, 255), hudNight));
                 std::u16string tName = (i == 1) ? u"猫工与魔法" : tabNames[i];
-                // 9px side inset (was 6): 「目标手账」 used to touch the card outline.
-                g->DrawFittedString(tName, bx + 9, bw - 18, by + bh - 12, 0, 2, 0.65f);
+                g->DrawFittedString(tName, bx + 8, bw - 16, by + bh - 16, 0, 2, 0.64f);
             }
         }
 
