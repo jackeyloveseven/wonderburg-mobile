@@ -32,7 +32,7 @@ r"""v2.0.0 Mission 3 —— 程序化环境音床（6 种天气，严格无缝�
      扫一遍所有候选起点，把拼接点放到 20ms 前后能量最对称的空档上。
 
 用法：
-  D:\software\miniconda\python.exe tools\meow3d\build_ambience_beds.py            # 合成 + 写 assets + 自检
+  D:\software\miniconda\python.exe tools\audio\build_ambience_beds.py             # 合成 + 写 assets + 自检
   ... build_ambience_beds.py --stage-only                                        # 只写 scratch 中间 wav
   ... build_ambience_beds.py --verify                                            # 解码已发布的 ogg 并复验 A/B/C
   ... build_ambience_beds.py --force-wav                                         # 强制 WAV 容器（无 soundfile 等价）
